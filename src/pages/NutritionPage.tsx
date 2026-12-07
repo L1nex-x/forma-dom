@@ -5,6 +5,7 @@ import {
   ChefHat,
   ChevronDown,
   Clock,
+  FishOff,
   Pill,
   Plus,
   RefreshCw,
@@ -26,19 +27,31 @@ import {
   SHOPPING_CATEGORY_ORDER,
   SUBSTITUTIONS,
 } from '../data/nutrition';
-import type { MealItem, Recipe, ShoppingCategory, ShoppingItem } from '../types/app';
+import type {
+  MealItem,
+  Recipe,
+  RecipeShoppingEntry,
+  ShoppingCategory,
+  ShoppingItem,
+} from '../types/app';
 
 type NutritionSubTab = 'plan' | 'recipes' | 'swaps' | 'shopping';
 
 const MealCard = memo(function MealCard({
   meal,
   checked,
+  cafeteriaFallback,
   onToggle,
 }: {
   meal: MealItem;
   checked: boolean;
+  cafeteriaFallback: boolean;
   onToggle: (mealId: string) => void;
 }) {
+  const isCafeteriaLunch = meal.label.toLowerCase().includes('столовой');
+  const isEveningProteinSlot =
+    meal.label.toLowerCase().includes('полдник') || meal.label.toLowerCase().includes('ужин');
+
   return (
     <button
       type="button"
@@ -62,6 +75,19 @@ const MealCard = memo(function MealCard({
         <p className={`text-xs leading-relaxed text-ink-muted ${checked ? 'line-through' : ''}`}>
           {meal.description}
         </p>
+
+        {cafeteriaFallback && isCafeteriaLunch ? (
+          <p className="rounded-lg border border-terracotta/35 bg-terracotta-soft px-2.5 py-1.5 text-[11px] font-semibold text-ink">
+            В столовой возьми только гарнир, суп, хлеб и компот — белок компенсируем дома.
+          </p>
+        ) : null}
+
+        {cafeteriaFallback && isEveningProteinSlot ? (
+          <p className="rounded-lg border border-amber/35 bg-amber-soft px-2.5 py-1.5 text-[11px] font-bold text-amber-bright">
+            Добор за столовую: добавь +50 г курицы или 1 баночку греческого йогурта.
+          </p>
+        ) : null}
+
         <p className="font-mono text-[11px] font-semibold text-ink-subtle">
           {meal.approxMacros}
           {meal.tip ? ` · ${meal.tip}` : ''}
@@ -85,12 +111,22 @@ const RecipeCard = memo(function RecipeCard({
   recipe,
   defaultOpen,
   onStartCookTimer,
+  onAddIngredients,
 }: {
   recipe: Recipe;
   defaultOpen: boolean;
   onStartCookTimer: (label: string, seconds: number) => void;
+  onAddIngredients: (entries: RecipeShoppingEntry[]) => { added: number; reactivated: number };
 }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [addedHint, setAddedHint] = useState<string | null>(null);
+
+  const handleAddClick = () => {
+    const { added, reactivated } = onAddIngredients(recipe.shoppingEntries);
+    const total = added + reactivated;
+    setAddedHint(total > 0 ? `Добавлено в покупки (${total})` : 'Всё уже есть в списке');
+    window.setTimeout(() => setAddedHint(null), 2600);
+  };
 
   return (
     <details
@@ -144,18 +180,42 @@ const RecipeCard = memo(function RecipeCard({
             </ol>
           </div>
 
-          {recipe.timerSeconds ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {recipe.timerSeconds ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onStartCookTimer(recipe.timerLabel ?? recipe.title, recipe.timerSeconds ?? 300)
+                }
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-steel px-3.5 text-xs font-extrabold text-[#0E161E] transition-transform duration-100 active:scale-95"
+              >
+                <Timer className="h-4 w-4 shrink-0" />
+                <span className="truncate">{recipe.timerLabel ?? `Засечь ${recipe.prepTime}`}</span>
+              </button>
+            ) : null}
+
             <button
               type="button"
-              onClick={() =>
-                onStartCookTimer(recipe.timerLabel ?? recipe.title, recipe.timerSeconds ?? 300)
-              }
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-steel px-4 text-xs font-extrabold text-[#0E161E] transition-transform duration-100 active:scale-95"
+              onClick={handleAddClick}
+              className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-transform duration-100 active:scale-95 ${
+                addedHint
+                  ? 'border-sage/45 bg-sage-soft text-sage'
+                  : 'border-white/15 bg-surface-raised text-ink'
+              } ${!recipe.timerSeconds ? 'sm:col-span-2' : ''}`}
             >
-              <Timer className="h-4 w-4" />
-              <span>{recipe.timerLabel ?? `Засечь ${recipe.prepTime}`}</span>
+              {addedHint ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0" />
+                  <span>{addedHint}</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBasket className="h-4 w-4 shrink-0 text-amber" />
+                  <span>Ингредиенты в покупки</span>
+                </>
+              )}
             </button>
-          ) : null}
+          </div>
         </div>
       ) : null}
     </details>
@@ -237,9 +297,11 @@ export function NutritionPage() {
     todayLog,
     selectMealPlan,
     toggleMealDone,
+    toggleCafeteriaFallback,
     toggleShoppingItem,
     resetShoppingChecks,
     addShoppingItem,
+    addRecipeToShopping,
     deleteShoppingItem,
   } = useApp();
   const { startTimer } = useTimerActions();
@@ -251,6 +313,8 @@ export function NutritionPage() {
   const currentPlan = MEAL_PLANS[todayLog.selectedMealPlanId];
   const doneMealsCount = currentPlan.meals.filter((m) => todayLog.mealsDone[m.id]).length;
   const checkedShopCount = state.shoppingItems.filter((i) => i.checked).length;
+  const hasCafeteriaInPlan = todayLog.selectedMealPlanId !== 'weekend';
+  const cafeteriaFallback = Boolean(todayLog.cafeteriaFallback) && hasCafeteriaInPlan;
 
   const handleStartCookTimer = useCallback(
     (label: string, seconds: number) => {
@@ -361,6 +425,46 @@ export function NutritionPage() {
             })}
           </div>
 
+          {/* Быстрый переключатель на день, если в столовой дали рыбу или сосиски */}
+          {hasCafeteriaInPlan ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={cafeteriaFallback}
+              onClick={toggleCafeteriaFallback}
+              className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-transform duration-100 active:scale-[0.99] ${
+                cafeteriaFallback
+                  ? 'border-terracotta/50 bg-terracotta-soft'
+                  : 'border-white/10 bg-surface'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <FishOff
+                  className={`h-4 w-4 shrink-0 ${
+                    cafeteriaFallback ? 'text-terracotta' : 'text-ink-muted'
+                  }`}
+                />
+                <div>
+                  <p className="text-xs font-bold text-ink">В столовой была рыба / сосиски</p>
+                  <p className="text-[11px] text-ink-muted">
+                    Подсветит, чем добрать белок вечером дома
+                  </p>
+                </div>
+              </div>
+              <div
+                className={`relative h-6 w-11 shrink-0 rounded-full ${
+                  cafeteriaFallback ? 'bg-terracotta' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-ink transition-transform duration-150 ${
+                    cafeteriaFallback ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </div>
+            </button>
+          ) : null}
+
           {/* Шапка выбранного дня */}
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-surface px-4 py-3">
             <div>
@@ -379,6 +483,7 @@ export function NutritionPage() {
                 key={meal.id}
                 meal={meal}
                 checked={Boolean(todayLog.mealsDone[meal.id])}
+                cafeteriaFallback={cafeteriaFallback}
                 onToggle={toggleMealDone}
               />
             ))}
@@ -401,6 +506,7 @@ export function NutritionPage() {
               recipe={recipe}
               defaultOpen={idx < 2}
               onStartCookTimer={handleStartCookTimer}
+              onAddIngredients={addRecipeToShopping}
             />
           ))}
         </div>

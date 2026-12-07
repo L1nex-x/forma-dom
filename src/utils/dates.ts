@@ -1,4 +1,4 @@
-import type { CompletedWorkoutLog, MealPlanId } from '../types/app';
+import type { CompletedWorkoutLog, MealPlanId, SickModeState } from '../types/app';
 
 export function toDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -93,8 +93,33 @@ export function getIsoWeekKey(date: Date): string {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-/** Серия подряд идущих недель, в которых выполнена хотя бы 1 тренировка */
-export function calculateWeekStreak(history: CompletedWorkoutLog[]): number {
+/** Возвращает все ключи ISO-недель между двумя датами включительно */
+export function getIsoWeeksBetween(startDateKey: string, endDateKey: string): string[] {
+  const start = parseDateKey(startDateKey);
+  const end = parseDateKey(endDateKey);
+  if (start > end) return [getIsoWeekKey(end)];
+
+  const result = new Set<string>();
+  const cursor = new Date(start);
+  let safety = 0;
+  while (cursor <= end && safety < 104) {
+    result.add(getIsoWeekKey(cursor));
+    cursor.setDate(cursor.getDate() + 7);
+    safety += 1;
+  }
+  result.add(getIsoWeekKey(end));
+  return [...result];
+}
+
+/**
+ * Серия подряд идущих недель с тренировками.
+ * Недели из `sickMode` (заморозка на время болезни) не разрывают серию,
+ * но и не накручивают её искусственно.
+ */
+export function calculateWeekStreak(
+  history: CompletedWorkoutLog[],
+  sickMode?: SickModeState,
+): number {
   if (history.length === 0) return 0;
 
   const activeWeeks = new Set<string>();
@@ -102,16 +127,34 @@ export function calculateWeekStreak(history: CompletedWorkoutLog[]): number {
     activeWeeks.add(getIsoWeekKey(parseDateKey(item.dateKey)));
   }
 
+  const frozenWeeks = new Set<string>(sickMode?.pausedWeekKeys ?? []);
+  if (sickMode?.active) {
+    const todayKey = toDateKey();
+    const startKey = sickMode.startedDateKey ?? todayKey;
+    for (const wk of getIsoWeeksBetween(startKey, todayKey)) {
+      frozenWeeks.add(wk);
+    }
+  }
+
   let streak = 0;
   const cursor = new Date();
-  // Если на текущей неделе ещё нет тренировок, проверяем начиная с прошлой недели
-  if (!activeWeeks.has(getIsoWeekKey(cursor))) {
+  const currentKey = getIsoWeekKey(cursor);
+
+  // Если на текущей неделе ещё нет тренировок и она не заморожена — начинаем с прошлой
+  if (!activeWeeks.has(currentKey) && !frozenWeeks.has(currentKey)) {
     cursor.setDate(cursor.getDate() - 7);
   }
 
-  while (activeWeeks.has(getIsoWeekKey(cursor))) {
-    streak += 1;
+  let steps = 0;
+  while (steps < 260) {
+    const key = getIsoWeekKey(cursor);
+    if (activeWeeks.has(key)) {
+      streak += 1;
+    } else if (!frozenWeeks.has(key)) {
+      break;
+    }
     cursor.setDate(cursor.getDate() - 7);
+    steps += 1;
   }
 
   return streak;

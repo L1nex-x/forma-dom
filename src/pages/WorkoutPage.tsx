@@ -1,60 +1,91 @@
 import {
   AlertTriangle,
+  ArrowDown,
   BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   Clock,
+  CopyCheck,
   Eye,
   Flame,
   History,
   Minus,
   Plus,
   RotateCcw,
+  ShieldCheck,
+  Sparkles,
   Timer,
   TrendingUp,
+  Trophy,
   Wind,
 } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { ExerciseDiagram } from '../components/ExerciseDiagram';
 import { ProgressionModal } from '../components/ProgressionModal';
+import { WorkoutSummaryModal } from '../components/WorkoutSummaryModal';
 import { useApp } from '../context/AppContext';
 import { useTimerActions } from '../context/TimerContext';
 import { WARMUPS, WORKOUT_ORDER, WORKOUT_PLANS } from '../data/workouts';
-import type { Exercise, SetLog } from '../types/app';
-import { formatSeconds } from '../utils/dates';
+import type { Exercise, SetLog, WorkoutSummaryData } from '../types/app';
+import { formatSeconds, formatShortDate } from '../utils/dates';
+import {
+  type ExerciseHistoryEntry,
+  getEffectiveSetCount,
+  getExerciseBestTotal,
+  getExerciseHistory,
+  parseUpperRepBound,
+  shouldSuggestProgression,
+} from '../utils/workoutStats';
 
 interface ExerciseCardProps {
   ex: Exercise;
   exIndex: number;
+  hasNext: boolean;
   sets: SetLog[];
-  lastSets: SetLog[] | null;
+  historyEntries: ExerciseHistoryEntry[];
+  bestTotal: number;
+  progressionReady: boolean;
   onUpdateLoad: (exerciseId: string, setIndex: number, nextLoad: string) => void;
   onUpdateReps: (exerciseId: string, setIndex: number, nextReps: number) => void;
+  onApplyLast: (exerciseId: string) => void;
   onToggleSet: (ex: Exercise, setIndex: number) => void;
   onStartPlank: (seconds: number) => void;
+  onJumpNext: (nextIndex: number) => void;
 }
 
 const ExerciseCard = memo(function ExerciseCard({
   ex,
   exIndex,
+  hasNext,
   sets,
-  lastSets,
+  historyEntries,
+  bestTotal,
+  progressionReady,
   onUpdateLoad,
   onUpdateReps,
+  onApplyLast,
   onToggleSet,
   onStartPlank,
+  onJumpNext,
 }: ExerciseCardProps) {
-  // Скрытая SVG-диаграмма и текст техники монтируются в DOM только при раскрытии
+  // Скрытая SVG-диаграмма и мини-история монтируются в DOM только при раскрытии
   const [techOpen, setTechOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [plankPreset, setPlankPreset] = useState<number>(45);
 
+  const lastEntry = historyEntries[0] ?? null;
   const exDoneCount = sets.filter((s) => s.completed).length;
   const allExDone = exDoneCount === sets.length && sets.length > 0;
 
+  const currentCompletedSum = sets.reduce((acc, s) => (s.completed ? acc + s.reps : acc), 0);
+  const isNewPrLive = bestTotal > 0 && currentCompletedSum > bestTotal;
+  const upperRepCap = parseUpperRepBound(ex.repsLabel);
+
   return (
     <article
-      className={`card-contain rounded-3xl border p-4 ${
+      id={`exercise-card-${exIndex}`}
+      className={`card-contain scroll-mt-16 rounded-3xl border p-4 ${
         allExDone ? 'border-sage/35 bg-[#151E19]' : 'border-white/10 bg-surface'
       }`}
     >
@@ -67,11 +98,17 @@ const ExerciseCard = memo(function ExerciseCard({
               {ex.equipment}
             </span>
             <span className="rounded-md bg-white/6 px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted tabular-nums">
-              {ex.sets} × {ex.repsLabel}
+              {sets.length} × {ex.repsLabel}
             </span>
             <span className="rounded-md bg-white/6 px-2 py-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
               отдых {formatSeconds(ex.restSeconds)}
             </span>
+            {isNewPrLive ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber px-2 py-0.5 text-[10px] font-extrabold text-[#14120E]">
+                <Trophy className="h-3 w-3" />
+                Новый PR!
+              </span>
+            ) : null}
           </div>
           <h3 className="text-base font-extrabold leading-snug text-ink">{ex.name}</h3>
           <p className="text-xs text-ink-muted">{ex.shortCue}</p>
@@ -84,22 +121,97 @@ const ExerciseCard = memo(function ExerciseCard({
         ) : null}
       </div>
 
-      {/* Подсказка «Прошлый раз» */}
-      <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-white/6 bg-canvas px-3 py-1.5 text-xs">
-        <History className="h-3.5 w-3.5 shrink-0 text-amber" />
-        {lastSets ? (
-          <span className="font-mono text-ink-muted tabular-nums">
-            Прошлый раз:{' '}
-            <strong className="text-ink">
-              {lastSets.map((s) => (ex.isTimed ? `${s.reps}с` : `${s.reps}`)).join(' / ')}
-            </strong>
-            {lastSets[0]?.load ? ` (${lastSets[0].load})` : ''}
-          </span>
-        ) : (
-          <span className="text-ink-muted">
-            Первый раз — отмечай фактические повторения, чтобы видеть рост
-          </span>
-        )}
+      {/* Автоматическая мягкая подсказка прогрессии (2 раза подряд закрыта верхняя граница) */}
+      {progressionReady ? (
+        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber/35 bg-amber-soft px-3 py-2 text-xs">
+          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-bright" />
+          <p className="leading-snug text-ink">
+            <strong className="text-amber-bright">Готов к прогрессии:</strong> 2 тренировки подряд
+            закрыта верхняя граница ({upperRepCap}
+            {ex.isTimed ? 'с' : ''}). Добавь медленный темп 3с вниз или перейди на следующую
+            ступень.
+          </p>
+        </div>
+      ) : null}
+
+      {/* Подсказка «Прошлый раз» + кнопка «Как в прошлый раз» + мини-история */}
+      <div className="mt-2.5 rounded-xl border border-white/6 bg-canvas px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <History className="h-3.5 w-3.5 shrink-0 text-amber" />
+            {lastEntry ? (
+              <span className="truncate font-mono text-ink-muted tabular-nums">
+                Прошлый раз:{' '}
+                <strong className="text-ink">
+                  {lastEntry.sets.map((s) => (ex.isTimed ? `${s.reps}с` : `${s.reps}`)).join(' / ')}
+                </strong>
+              </span>
+            ) : (
+              <span className="text-ink-muted">Первый раз — запиши фактические повторы</span>
+            )}
+          </div>
+
+          {lastEntry ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onApplyLast(ex.id)}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-amber/35 bg-amber-soft px-2 text-[11px] font-bold text-amber-bright transition-transform duration-100 active:scale-95"
+              >
+                <CopyCheck className="h-3 w-3" />
+                <span>Как в прошлый раз</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((v) => !v)}
+                aria-expanded={historyOpen}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-surface px-2 text-[11px] font-semibold text-ink-muted transition-transform duration-100 active:scale-95"
+              >
+                <span>История ({historyEntries.length})</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Лениво монтируемая мини-история (3–5 последних записей + PR) */}
+        {historyOpen && historyEntries.length > 0 ? (
+          <div className="mt-2 space-y-1 border-t border-white/8 pt-2">
+            {historyEntries.map((item) => {
+              const isPrRow = bestTotal > 0 && item.totalReps === bestTotal;
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 text-[11px] text-ink-muted"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 font-mono text-ink-subtle">
+                      {formatShortDate(item.dateKey)}
+                    </span>
+                    <span className="truncate font-mono font-semibold text-ink tabular-nums">
+                      {item.sets.map((s) => (ex.isTimed ? `${s.reps}с` : `${s.reps}`)).join(' / ')}
+                    </span>
+                    {item.load ? (
+                      <span className="hidden truncate text-ink-subtle sm:inline">
+                        · {item.load}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-mono text-ink-subtle tabular-nums">
+                      Σ {item.totalReps}
+                      {ex.isTimed ? 'с' : ''}
+                    </span>
+                    {isPrRow ? (
+                      <span className="rounded bg-amber-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-bright">
+                        PR
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
       {/* Ленивая памятка «Как делать правильно» + SVG-схема (рендерится только при открытии) */}
@@ -278,6 +390,18 @@ const ExerciseCard = memo(function ExerciseCard({
             </div>
           ))}
       </div>
+
+      {/* Быстрый переход к следующему упражнению после закрытия всех подходов */}
+      {allExDone && hasNext ? (
+        <button
+          type="button"
+          onClick={() => onJumpNext(exIndex + 1)}
+          className="mt-3 flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-sage/35 bg-sage-soft text-xs font-bold text-sage transition-transform duration-100 active:scale-95"
+        >
+          <span>К следующему упражнению</span>
+          <ArrowDown className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
     </article>
   );
 });
@@ -291,35 +415,39 @@ export function WorkoutPage() {
     toggleWarmupItem,
     updateSetReps,
     updateSetLoad,
+    applyLastExerciseSets,
     toggleSetCompleted,
     finishWorkout,
     discardActiveSession,
-    getLastExerciseSets,
+    clearRampUp,
     setActiveTab,
   } = useApp();
   const { startTimer, stopTimer } = useTimerActions();
 
   const [progressionOpen, setProgressionOpen] = useState(false);
-  const [savedNotice, setSavedNotice] = useState<{ title: string; sets: number } | null>(null);
+  const [summaryData, setSummaryData] = useState<WorkoutSummaryData | null>(null);
 
   const plan = WORKOUT_PLANS[selectedWorkoutId];
   const warmup = WARMUPS[plan.warmupType];
 
   const isSessionForSelected = state.activeSession?.workoutId === selectedWorkoutId;
   const activeSession = isSessionForSelected ? state.activeSession : null;
+  const isRampUpActive = activeSession
+    ? Boolean(activeSession.isRampUp)
+    : state.sickMode.rampUpRemaining > 0 && selectedWorkoutId !== 'planB';
 
   const { totalSets, doneSets } = useMemo(() => {
     let total = 0;
     let done = 0;
     for (const ex of plan.exercises) {
-      total += ex.sets;
       const logged = activeSession?.sets[ex.id];
+      total += logged ? logged.length : getEffectiveSetCount(ex.sets, isRampUpActive);
       if (logged) {
         done += logged.filter((s) => s.completed).length;
       }
     }
     return { totalSets: total, doneSets: done };
-  }, [activeSession, plan.exercises]);
+  }, [activeSession, isRampUpActive, plan.exercises]);
 
   const warmupDoneCount = activeSession
     ? warmup.items.filter((i) => activeSession.warmupDone.includes(i.id)).length
@@ -331,7 +459,7 @@ export function WorkoutPage() {
   // Стабильные коллбэки, чтобы React.memo на ExerciseCard не сбрасывался
   const handleToggleSet = useCallback(
     (ex: Exercise, setIndex: number) => {
-      const nowCompleted = toggleSetCompleted(ex.id, setIndex);
+      const { nowCompleted } = toggleSetCompleted(ex.id, setIndex);
       if (nowCompleted && ex.restSeconds > 0) {
         startTimer('rest', `Отдых · ${ex.name}`, ex.restSeconds);
       }
@@ -346,11 +474,16 @@ export function WorkoutPage() {
     [startTimer],
   );
 
+  const handleJumpNext = useCallback((nextIndex: number) => {
+    const el = document.getElementById(`exercise-card-${nextIndex}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
   const handleFinish = () => {
     const result = finishWorkout();
     if (result) {
       stopTimer();
-      setSavedNotice({ title: plan.title, sets: result.totalSetsDone });
+      setSummaryData(result);
     }
   };
 
@@ -360,16 +493,38 @@ export function WorkoutPage() {
   };
 
   const handleCloseProgression = useCallback(() => setProgressionOpen(false), []);
+  const handleCloseSummary = useCallback(() => setSummaryData(null), []);
+  const handleGoProgress = useCallback(() => setActiveTab('progress'), [setActiveTab]);
 
-  // Мемоизированные массивы подходов для каждого упражнения
+  // Мемоизированные данные истории, PR и подсказок прогрессии по упражнениям
+  const exerciseMeta = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        history: ExerciseHistoryEntry[];
+        bestTotal: number;
+        progressionReady: boolean;
+      }
+    > = {};
+    for (const ex of plan.exercises) {
+      map[ex.id] = {
+        history: getExerciseHistory(state.workoutHistory, ex.id, 5),
+        bestTotal: getExerciseBestTotal(state.workoutHistory, ex.id),
+        progressionReady: shouldSuggestProgression(state.workoutHistory, ex),
+      };
+    }
+    return map;
+  }, [plan.exercises, state.workoutHistory]);
+
   const setsByExercise = useMemo(() => {
     const map: Record<string, SetLog[]> = {};
     for (const ex of plan.exercises) {
       if (activeSession?.sets[ex.id]) {
         map[ex.id] = activeSession.sets[ex.id];
       } else {
-        const last = getLastExerciseSets(ex.id);
-        map[ex.id] = Array.from({ length: ex.sets }, (_, idx) => ({
+        const last = exerciseMeta[ex.id]?.history[0]?.sets;
+        const count = getEffectiveSetCount(ex.sets, isRampUpActive);
+        map[ex.id] = Array.from({ length: count }, (_, idx) => ({
           reps: last?.[idx]?.reps ?? ex.defaultReps,
           load: last?.[idx]?.load ?? ex.defaultLoad,
           completed: false,
@@ -377,15 +532,7 @@ export function WorkoutPage() {
       }
     }
     return map;
-  }, [activeSession?.sets, getLastExerciseSets, plan.exercises]);
-
-  const lastSetsByExercise = useMemo(() => {
-    const map: Record<string, SetLog[] | null> = {};
-    for (const ex of plan.exercises) {
-      map[ex.id] = getLastExerciseSets(ex.id);
-    }
-    return map;
-  }, [getLastExerciseSets, plan.exercises]);
+  }, [activeSession?.sets, exerciseMeta, isRampUpActive, plan.exercises]);
 
   return (
     <div className="space-y-4">
@@ -417,10 +564,7 @@ export function WorkoutPage() {
             <button
               key={id}
               type="button"
-              onClick={() => {
-                setSelectedWorkoutId(id);
-                setSavedNotice(null);
-              }}
+              onClick={() => setSelectedWorkoutId(id)}
               className={`relative flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl border px-3.5 text-xs font-bold transition-transform duration-100 active:scale-95 ${
                 selected
                   ? 'border-amber bg-amber text-[#14120E]'
@@ -439,26 +583,29 @@ export function WorkoutPage() {
         })}
       </div>
 
-      {/* Уведомление об успешно сохранённой тренировке */}
-      {savedNotice ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-sage/45 bg-sage-soft p-4">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-sage" />
+      {/* Плашка режима вкатывания */}
+      {isRampUpActive ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-sage/40 bg-sage-soft px-4 py-3 text-xs">
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sage" />
             <div>
-              <p className="text-sm font-bold text-ink">Тренировка сохранена!</p>
-              <p className="text-xs text-ink-muted">
-                {savedNotice.title} · выполнено подходов: {savedNotice.sets}. Не забудь ужин и 5 г
-                креатина.
+              <p className="font-bold text-ink">
+                Вкатывание (50–60% нагрузки) · осталось трен.: {state.sickMode.rampUpRemaining}
+              </p>
+              <p className="mt-0.5 text-ink-muted">
+                Подходы сокращены до 2. Останавливайся с запасом 3–4 повторения, без отказа.
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('progress')}
-            className="shrink-0 rounded-xl bg-sage px-3 py-2 text-xs font-bold text-[#101712] transition-transform duration-100 active:scale-95"
-          >
-            Прогресс
-          </button>
+          {!activeSession ? (
+            <button
+              type="button"
+              onClick={clearRampUp}
+              className="shrink-0 rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 font-bold text-ink-muted"
+            >
+              Обычная
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -471,7 +618,7 @@ export function WorkoutPage() {
           </div>
           <span className="flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-surface-raised px-2.5 py-1.5 font-mono text-xs font-semibold text-ink-muted">
             <Clock className="h-3.5 w-3.5 text-amber" />
-            {plan.durationLabel}
+            {isRampUpActive ? '~25 мин' : plan.durationLabel}
           </span>
         </div>
 
@@ -509,7 +656,9 @@ export function WorkoutPage() {
             className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-amber px-4 text-sm font-extrabold text-[#14120E] transition-transform duration-100 active:scale-[0.98]"
           >
             <Flame className="h-4 w-4" />
-            <span>Начать «{plan.title}»</span>
+            <span>
+              {isRampUpActive ? `Начать вкатывание «${plan.title}»` : `Начать «${plan.title}»`}
+            </span>
           </button>
         ) : (
           <div className="mt-3.5 flex items-center justify-between gap-2">
@@ -586,19 +735,27 @@ export function WorkoutPage() {
 
       {/* Карточки упражнений */}
       <div className="space-y-3.5">
-        {plan.exercises.map((ex, exIndex) => (
-          <ExerciseCard
-            key={ex.id}
-            ex={ex}
-            exIndex={exIndex}
-            sets={setsByExercise[ex.id] ?? []}
-            lastSets={lastSetsByExercise[ex.id] ?? null}
-            onUpdateLoad={updateSetLoad}
-            onUpdateReps={updateSetReps}
-            onToggleSet={handleToggleSet}
-            onStartPlank={handleStartPlank}
-          />
-        ))}
+        {plan.exercises.map((ex, exIndex) => {
+          const meta = exerciseMeta[ex.id];
+          return (
+            <ExerciseCard
+              key={ex.id}
+              ex={ex}
+              exIndex={exIndex}
+              hasNext={exIndex < plan.exercises.length - 1}
+              sets={setsByExercise[ex.id] ?? []}
+              historyEntries={meta?.history ?? []}
+              bestTotal={meta?.bestTotal ?? 0}
+              progressionReady={Boolean(meta?.progressionReady)}
+              onUpdateLoad={updateSetLoad}
+              onUpdateReps={updateSetReps}
+              onApplyLast={applyLastExerciseSets}
+              onToggleSet={handleToggleSet}
+              onStartPlank={handleStartPlank}
+              onJumpNext={handleJumpNext}
+            />
+          );
+        })}
       </div>
 
       {/* Кнопка завершения тренировки */}
@@ -623,6 +780,11 @@ export function WorkoutPage() {
       </div>
 
       <ProgressionModal open={progressionOpen} onClose={handleCloseProgression} />
+      <WorkoutSummaryModal
+        summary={summaryData}
+        onClose={handleCloseSummary}
+        onGoToProgress={handleGoProgress}
+      />
     </div>
   );
 }

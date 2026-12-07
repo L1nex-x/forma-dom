@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActiveTimerBar } from './components/ActiveTimerBar';
 import { BottomNav } from './components/BottomNav';
 import { SettingsModal } from './components/SettingsModal';
+import { WakeLockIndicator } from './components/WakeLockIndicator';
 import { useApp } from './context/AppContext';
 import { NutritionPage } from './pages/NutritionPage';
 import { ProgressPage } from './pages/ProgressPage';
@@ -52,6 +53,8 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            <WakeLockIndicator />
+
             {isOffline ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-sage/35 bg-sage-soft px-2.5 py-1 text-[11px] font-bold text-sage">
                 <WifiOff className="h-3 w-3" />

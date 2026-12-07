@@ -90,6 +90,7 @@ export interface ActiveWorkoutSession {
   warmupDone: string[];
   sets: Record<string, SetLog[]>;
   startedAt: string;
+  isRampUp?: boolean;
 }
 
 export interface CompletedWorkoutLog {
@@ -97,9 +98,30 @@ export interface CompletedWorkoutLog {
   dateKey: string;
   workoutId: WorkoutId;
   isPlanB: boolean;
+  isRampUp?: boolean;
+  durationMinutes?: number;
   completedAt: string;
   totalSetsDone: number;
   exercises: Record<string, SetLog[]>;
+}
+
+export interface WorkoutPrItem {
+  exerciseId: string;
+  exerciseName: string;
+  isTimed: boolean;
+  previousBest: number;
+  newBest: number;
+}
+
+export interface WorkoutSummaryData {
+  workoutTitle: string;
+  durationMinutes: number;
+  totalSetsDone: number;
+  totalReps: number;
+  totalPlankSeconds: number;
+  isRampUp: boolean;
+  isPlanB: boolean;
+  newPrs: WorkoutPrItem[];
 }
 
 export type MealPlanId = 'classic' | 'lavash' | 'homestyle' | 'weekend';
@@ -123,6 +145,13 @@ export interface MealPlan {
   meals: MealItem[];
 }
 
+export type ShoppingCategory = 'proteins' | 'carbs' | 'fats' | 'produce' | 'snacks';
+
+export interface RecipeShoppingEntry {
+  category: ShoppingCategory;
+  name: string;
+}
+
 export interface Recipe {
   id: string;
   title: string;
@@ -131,10 +160,9 @@ export interface Recipe {
   timerLabel?: string;
   yieldNote: string;
   ingredients: string[];
+  shoppingEntries: RecipeShoppingEntry[];
   steps: string[];
 }
-
-export type ShoppingCategory = 'proteins' | 'carbs' | 'fats' | 'produce' | 'snacks';
 
 export interface ShoppingItem {
   id: string;
@@ -152,6 +180,7 @@ export interface DailyLog {
   selectedMealPlanId: MealPlanId;
   mealsDone: Record<string, boolean>;
   planBActive: boolean;
+  cafeteriaFallback?: boolean;
 }
 
 export interface WeightEntry {
@@ -170,11 +199,20 @@ export interface ActiveTimer {
   endsAtMs: number | null;
 }
 
+export interface SickModeState {
+  active: boolean;
+  startedDateKey: string | null;
+  pausedWeekKeys: string[];
+  rampUpRemaining: number;
+}
+
 export interface AppState {
   version: number;
   progressionStage: 1 | 2 | 3 | 4;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
+  keepScreenAwake: boolean;
+  sickMode: SickModeState;
   dailyLogs: Record<string, DailyLog>;
   activeSession: ActiveWorkoutSession | null;
   workoutHistory: CompletedWorkoutLog[];

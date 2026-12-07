@@ -7,6 +7,7 @@ import {
   Flame,
   Plus,
   Scale,
+  Snowflake,
   Trash2,
   Zap,
 } from 'lucide-react';
@@ -56,10 +57,10 @@ export function ProgressPage() {
     return null;
   }, [sortedWeights]);
 
-  // Статистика тренировок
+  // Статистика тренировок (с учётом заморозки стрика во время болезни)
   const weekStreak = useMemo(
-    () => calculateWeekStreak(state.workoutHistory),
-    [state.workoutHistory],
+    () => calculateWeekStreak(state.workoutHistory, state.sickMode),
+    [state.sickMode, state.workoutHistory],
   );
   const planBCount = useMemo(
     () => state.workoutHistory.filter((w) => w.isPlanB).length,
@@ -159,11 +160,21 @@ export function ProgressPage() {
 
         <div className="rounded-2xl border border-white/10 bg-surface p-3.5">
           <p className="text-[11px] font-semibold text-ink-muted">Серия недель</p>
-          <p className="mt-1 flex items-center gap-1 font-mono text-xl font-extrabold text-sage tabular-nums">
-            <Flame className="h-4 w-4" />
+          <p
+            className={`mt-1 flex items-center gap-1 font-mono text-xl font-extrabold tabular-nums ${
+              state.sickMode.active ? 'text-steel' : 'text-sage'
+            }`}
+          >
+            {state.sickMode.active ? (
+              <Snowflake className="h-4 w-4" />
+            ) : (
+              <Flame className="h-4 w-4" />
+            )}
             {weekStreak}
           </p>
-          <p className="mt-0.5 text-[11px] text-ink-muted">без пропусков</p>
+          <p className="mt-0.5 text-[11px] text-ink-muted">
+            {state.sickMode.active ? 'заморожена' : 'без пропусков'}
+          </p>
         </div>
       </section>
 
@@ -383,15 +394,20 @@ export function ProgressPage() {
                       </p>
                       <p className="font-mono text-[11px] text-ink-muted">
                         {formatShortDate(entry.dateKey)} · подходов: {entry.totalSetsDone}
+                        {entry.durationMinutes ? ` · ${entry.durationMinutes} мин` : ''}
                       </p>
                     </div>
                   </div>
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                      entry.isPlanB ? 'bg-steel-soft text-steel' : 'bg-amber-soft text-amber-bright'
+                      entry.isPlanB
+                        ? 'bg-steel-soft text-steel'
+                        : entry.isRampUp
+                          ? 'bg-sage-soft text-sage'
+                          : 'bg-amber-soft text-amber-bright'
                     }`}
                   >
-                    {entry.isPlanB ? 'План Б' : 'Основная'}
+                    {entry.isPlanB ? 'План Б' : entry.isRampUp ? 'Вкатывание' : 'Основная'}
                   </span>
                 </div>
               );

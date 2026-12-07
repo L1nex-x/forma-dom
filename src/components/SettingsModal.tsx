@@ -2,7 +2,10 @@ import {
   Check,
   Copy,
   Download,
+  HeartPulse,
   Smartphone,
+  Snowflake,
+  Sun,
   Trash2,
   Upload,
   Vibrate,
@@ -26,6 +29,10 @@ export const SettingsModal = memo(function SettingsModal({ open, onClose }: Sett
     state,
     toggleSound,
     toggleVibration,
+    toggleKeepScreenAwake,
+    enableSickMode,
+    disableSickMode,
+    clearRampUp,
     exportBackupJson,
     importBackupJson,
     resetAllData,
@@ -92,10 +99,77 @@ export const SettingsModal = memo(function SettingsModal({ open, onClose }: Sett
       subtitle="Все данные хранятся локально на телефоне · работает офлайн"
     >
       <div className="space-y-5">
-        {/* Звук и вибрация таймера */}
+        {/* Режим болезни / паузы */}
+        <section className="space-y-2.5 rounded-2xl border border-white/10 bg-surface-raised p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {state.sickMode.active ? (
+                <Snowflake className="h-4 w-4 text-steel" />
+              ) : (
+                <HeartPulse className="h-4 w-4 text-sage" />
+              )}
+              <h2 className="text-xs font-bold uppercase tracking-wider text-ink">Болею / Пауза</h2>
+            </div>
+            {state.sickMode.active ? (
+              <span className="rounded-full bg-steel-soft px-2 py-0.5 text-[10px] font-bold text-steel">
+                Стрик заморожен
+              </span>
+            ) : state.sickMode.rampUpRemaining > 0 ? (
+              <span className="rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
+                Вкатывание: {state.sickMode.rampUpRemaining} трен.
+              </span>
+            ) : null}
+          </div>
+          <p className="text-xs leading-relaxed text-ink-muted">
+            Ставит серию недель на заморозку во время простуды или усталости, а при возврате
+            включает мягкое вкатывание (50–60% подходов) на 2 тренировки.
+          </p>
+          {state.sickMode.active ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => disableSickMode(true)}
+                className="min-h-[42px] rounded-xl bg-sage px-3 text-xs font-extrabold text-[#101712] transition-transform duration-100 active:scale-95"
+              >
+                Поправился (вкатывание)
+              </button>
+              <button
+                type="button"
+                onClick={() => disableSickMode(false)}
+                className="min-h-[42px] rounded-xl border border-white/12 bg-surface px-3 text-xs font-semibold text-ink transition-transform duration-100 active:scale-95"
+              >
+                Выйти без вкатывания
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  enableSickMode();
+                  stopTimer();
+                }}
+                className="min-h-[42px] flex-1 rounded-xl border border-steel/40 bg-steel-soft px-3 text-xs font-bold text-steel transition-transform duration-100 active:scale-95"
+              >
+                Включить режим «Болею / Пауза»
+              </button>
+              {state.sickMode.rampUpRemaining > 0 ? (
+                <button
+                  type="button"
+                  onClick={clearRampUp}
+                  className="min-h-[42px] rounded-xl border border-white/12 bg-surface px-3 text-xs font-semibold text-ink-muted"
+                >
+                  Снять вкатывание
+                </button>
+              ) : null}
+            </div>
+          )}
+        </section>
+
+        {/* Звук, вибрация и экран */}
         <section className="space-y-2.5">
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-            Сигналы таймера
+            Таймер и экран
           </h2>
           <div className="grid grid-cols-2 gap-2.5">
             <button
@@ -128,6 +202,23 @@ export const SettingsModal = memo(function SettingsModal({ open, onClose }: Sett
               <span>Вибро {state.vibrationEnabled ? 'вкл' : 'выкл'}</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={toggleKeepScreenAwake}
+            className={`flex min-h-[46px] w-full items-center justify-between gap-2 rounded-xl border px-3.5 text-xs font-bold transition-transform duration-100 active:scale-[0.99] ${
+              state.keepScreenAwake
+                ? 'border-amber/35 bg-amber-soft text-amber-bright'
+                : 'border-white/10 bg-surface-raised text-ink-muted'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <Sun className="h-4 w-4" />
+              Не гасить экран на тренировке и таймере
+            </span>
+            <span>{state.keepScreenAwake ? 'Вкл' : 'Выкл'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => playTimerDoneFeedback(state.soundEnabled, state.vibrationEnabled)}
