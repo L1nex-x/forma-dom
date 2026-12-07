@@ -1,0 +1,124 @@
+import type { CompletedWorkoutLog, MealPlanId } from '../types/app';
+
+export function toDateKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function parseDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+const WEEKDAY_NAMES_FULL = [
+  'Воскресенье',
+  'Понедельник',
+  'Вторник',
+  'Среда',
+  'Четверг',
+  'Пятница',
+  'Суббота',
+];
+
+const MONTHS_GENITIVE = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+];
+
+const MONTHS_NOMINATIVE = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+];
+
+export function formatRussianDateLong(date: Date = new Date()): string {
+  const weekday = WEEKDAY_NAMES_FULL[date.getDay()];
+  const day = date.getDate();
+  const month = MONTHS_GENITIVE[date.getMonth()];
+  return `${weekday}, ${day} ${month}`;
+}
+
+export function formatShortDate(dateKey: string): string {
+  const date = parseDateKey(dateKey);
+  return `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()].slice(0, 3)}`;
+}
+
+export function formatMonthYear(year: number, monthIndex: number): string {
+  return `${MONTHS_NOMINATIVE[monthIndex]} ${year}`;
+}
+
+export function getDefaultMealPlanForDate(date: Date = new Date()): MealPlanId {
+  const day = date.getDay();
+  if (day === 0 || day === 6) return 'weekend';
+  if (day === 2 || day === 4) return 'lavash';
+  if (day === 3 || day === 5) return 'homestyle';
+  return 'classic';
+}
+
+export function formatSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+/** ISO-неделя в формате YYYY-Www (понедельник — первый день недели) */
+export function getIsoWeekKey(date: Date): string {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/** Серия подряд идущих недель, в которых выполнена хотя бы 1 тренировка */
+export function calculateWeekStreak(history: CompletedWorkoutLog[]): number {
+  if (history.length === 0) return 0;
+
+  const activeWeeks = new Set<string>();
+  for (const item of history) {
+    activeWeeks.add(getIsoWeekKey(parseDateKey(item.dateKey)));
+  }
+
+  let streak = 0;
+  const cursor = new Date();
+  // Если на текущей неделе ещё нет тренировок, проверяем начиная с прошлой недели
+  if (!activeWeeks.has(getIsoWeekKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 7);
+  }
+
+  while (activeWeeks.has(getIsoWeekKey(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 7);
+  }
+
+  return streak;
+}
+
+export function daysBetween(aKey: string, bKey: string): number {
+  const a = parseDateKey(aKey).getTime();
+  const b = parseDateKey(bKey).getTime();
+  return Math.round((b - a) / 86400000);
+}

@@ -1,0 +1,153 @@
+@import "tailwindcss";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --font-sans:
+    "Manrope Variable", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #121417;
+  --color-surface: #181b20;
+  --color-surface-raised: #20242b;
+  --color-surface-pressed: #272c35;
+  --color-ink: #f1efea;
+  --color-ink-muted: #9da4b0;
+  --color-ink-subtle: #6e7684;
+
+  --color-amber: #d99b3c;
+  --color-amber-bright: #e9b45e;
+  --color-amber-soft: #2c2418;
+  --color-sage: #5fa87d;
+  --color-sage-soft: #182921;
+  --color-terracotta: #d46a50;
+  --color-terracotta-soft: #2d1c18;
+  --color-steel: #6894b8;
+  --color-steel-soft: #18242e;
+}
+
+:root {
+  color-scheme: dark;
+  accent-color: #d99b3c;
+  --scrollbar-track: #14171b;
+  --scrollbar-thumb: #313742;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: #121417;
+  color: #f1efea;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+  overflow-x: clip;
+}
+
+/* Мгновенный отклик на тап без 300ms/double-tap задержек на Android */
+button,
+a,
+summary,
+input,
+select,
+label {
+  touch-action: manipulation;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Изоляция перерисовки карточек и секций при 120 Гц скролле */
+.card-contain {
+  contain: layout style paint;
+}
+
+/* Нативные раскрывающиеся блоки <details>: без анимации высоты/layout, только transform на стрелке */
+details.disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.disclosure[open] > summary .disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.disclosure .disclosure-chevron {
+    transition: transform 0.16s ease-out;
+  }
+}
+
+/* Нативный модальный <dialog> без backdrop-blur и тяжёлых теней */
+dialog.app-dialog {
+  padding: 0;
+  margin: auto;
+  border: 1px solid rgba(241, 239, 234, 0.14);
+  border-radius: 1.25rem;
+  background-color: #181b20;
+  color: #f1efea;
+  width: min(calc(100vw - 1.5rem), 27rem);
+  max-height: min(86dvh, 46rem);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+dialog.app-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.app-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.app-dialog::backdrop {
+  background-color: rgba(8, 10, 13, 0.84);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Убираем стрелки у number input */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Скрытый горизонтальный скроллбар для полос чипов */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-bottom-nav {
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
