@@ -3,3 +3,14 @@ dist
 .env
 .env.*
 *.local
+
+# Android build artifacts and local secrets (project files themselves are committed for CI APK builds)
+android/.gradle
+android/build
+android/app/build
+android/app/src/main/assets/public
+android/local.properties
+android/.idea
+*.keystore
+*.jks
+*.apk

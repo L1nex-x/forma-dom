@@ -2,6 +2,16 @@ export type TabId = 'today' | 'workout' | 'nutrition' | 'progress';
 
 export type WorkoutId = 'upper1' | 'lower1' | 'upper2' | 'lower2' | 'bonus' | 'planB';
 
+export type ThemeId = 'graphite' | 'amoled' | 'light' | 'warm';
+
+export type AccentId = 'ochre' | 'sage' | 'cobalt' | 'terracotta' | 'steel' | 'plum';
+
+export type DensityMode = 'standard' | 'compact';
+
+export type FontSizeMode = 'normal' | 'large';
+
+export type MuscleGroup = 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'legs' | 'core';
+
 export type DiagramKey =
   | 'pushup'
   | 'barbell-row'
@@ -23,7 +33,16 @@ export type DiagramKey =
   | 'leg-raise'
   | 'crunches'
   | 'upright-row'
-  | 'bench-dip';
+  | 'bench-dip'
+  | 'pike-pushup'
+  | 'floor-fly'
+  | 'rear-delt-fly'
+  | 'hammer-curl'
+  | 'wall-sit'
+  | 'sumo-squat'
+  | 'dead-bug'
+  | 'side-plank'
+  | 'superman';
 
 export interface ExerciseTechnique {
   steps: string[];
@@ -35,6 +54,7 @@ export interface ExerciseTechnique {
 export interface Exercise {
   id: string;
   name: string;
+  muscleGroup: MuscleGroup;
   equipment: string;
   defaultLoad: string;
   loadOptions: string[];
@@ -47,6 +67,7 @@ export interface Exercise {
   diagram: DiagramKey;
   shortCue: string;
   technique: ExerciseTechnique;
+  isCustom?: boolean;
 }
 
 export interface WarmupItem {
@@ -67,7 +88,7 @@ export interface WorkoutPlan {
   isPlanB?: boolean;
   isBonus?: boolean;
   note?: string;
-  exercises: Exercise[];
+  exerciseIds: string[];
 }
 
 export interface ProgressionStage {
@@ -88,6 +109,8 @@ export interface ActiveWorkoutSession {
   dateKey: string;
   workoutId: WorkoutId;
   warmupDone: string[];
+  /** Итоговый порядок упражнений в текущей сессии (с учётом замен) */
+  exerciseIds?: string[];
   sets: Record<string, SetLog[]>;
   startedAt: string;
   isRampUp?: boolean;
@@ -102,6 +125,7 @@ export interface CompletedWorkoutLog {
   durationMinutes?: number;
   completedAt: string;
   totalSetsDone: number;
+  exerciseIds?: string[];
   exercises: Record<string, SetLog[]>;
 }
 
@@ -132,6 +156,8 @@ export interface MealItem {
   label: string;
   description: string;
   approxMacros: string;
+  approxKcal: number;
+  approxProtein: number;
   hasCreatine?: boolean;
   tip?: string;
 }
@@ -147,6 +173,8 @@ export interface MealPlan {
 
 export type ShoppingCategory = 'proteins' | 'carbs' | 'fats' | 'produce' | 'snacks';
 
+export type RecipeCategory = 'breakfast' | 'snack' | 'main' | 'evening';
+
 export interface RecipeShoppingEntry {
   category: ShoppingCategory;
   name: string;
@@ -155,13 +183,41 @@ export interface RecipeShoppingEntry {
 export interface Recipe {
   id: string;
   title: string;
+  category: RecipeCategory;
   prepTime: string;
   timerSeconds?: number;
   timerLabel?: string;
   yieldNote: string;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  /** Нормализованные теги продуктов для 100% офлайн-подбора и фильтра нелюбимого */
+  ingredientTags: string[];
+  /** Короткие подсказки замены, если какого-то продукта нет дома */
+  substitutes?: Record<string, string>;
   ingredients: string[];
   shoppingEntries: RecipeShoppingEntry[];
   steps: string[];
+}
+
+export interface CafeteriaCatalogItem {
+  id: string;
+  name: string;
+  category: 'first' | 'garnish' | 'protein' | 'salad' | 'bakery' | 'drink';
+  defaultGrams: number;
+  kcalPer100g: number;
+  proteinPer100g: number;
+  tags: string[];
+}
+
+export interface CafeteriaLogEntry {
+  id: string;
+  itemId?: string;
+  name: string;
+  grams: number;
+  kcal: number;
+  protein: number;
 }
 
 export interface ShoppingItem {
@@ -181,6 +237,9 @@ export interface DailyLog {
   mealsDone: Record<string, boolean>;
   planBActive: boolean;
   cafeteriaFallback?: boolean;
+  cafeteriaEntries: CafeteriaLogEntry[];
+  note: string;
+  sickDay?: boolean;
 }
 
 export interface WeightEntry {
@@ -203,19 +262,47 @@ export interface SickModeState {
   active: boolean;
   startedDateKey: string | null;
   pausedWeekKeys: string[];
+  /** Конкретные даты (YYYY-MM-DD), помеченные как «Болел / Пауза» для календаря */
+  sickDateKeys: string[];
   rampUpRemaining: number;
 }
 
+export interface TipPreferences {
+  showCafeteriaWarning: boolean;
+  showSleepHint: boolean;
+  showProgressionHints: boolean;
+  showEyeSafetyHint: boolean;
+}
+
+export interface AppearancePreferences {
+  theme: ThemeId;
+  accent: AccentId;
+  density: DensityMode;
+  fontSize: FontSizeMode;
+}
+
 export interface AppState {
+  schemaVersion: number;
+  /** Дублируется для совместимости со старыми v1/v2 бэкапами */
   version: number;
   progressionStage: 1 | 2 | 3 | 4;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
   keepScreenAwake: boolean;
+  appearance: AppearancePreferences;
+  tips: TipPreferences;
   sickMode: SickModeState;
+  /** Список нелюбимых продуктов (нормализованные строки в нижнем регистре) */
+  dislikedFoods: string[];
+  /** Постоянные замены упражнений по дням: workoutId -> Record<originalExId, replacementExId> */
+  workoutOverrides: Partial<Record<WorkoutId, Record<string, string>>>;
+  /** Пользовательские упражнения, добавленные вручную */
+  customExercises: Exercise[];
   dailyLogs: Record<string, DailyLog>;
   activeSession: ActiveWorkoutSession | null;
   workoutHistory: CompletedWorkoutLog[];
   shoppingItems: ShoppingItem[];
   weightEntries: WeightEntry[];
 }
+
+export type CalendarDayStatus = 'full' | 'quick' | 'sick' | 'rest' | 'none';

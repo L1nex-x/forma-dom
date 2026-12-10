@@ -1,20 +1,32 @@
-import { registerSW } from 'virtual:pwa-register';
+import { Capacitor } from '@capacitor/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { AppProvider } from './context/AppContext';
 import './index.css';
 
-// Автоматическая регистрация Service Worker для 100% офлайн-работы
-registerSW({ immediate: true });
+// Регистрируем Service Worker только для веб-PWA (внутри Android APK ассеты уже 100% локальные)
+if (!Capacitor.isNativePlatform() && import.meta.env.MODE !== 'capacitor') {
+  void import('virtual:pwa-register').then(({ registerSW }) => {
+    registerSW({
+      immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+        window.setInterval(
+          () => {
+            void registration.update();
+          },
+          60 * 60 * 1000,
+        );
+      },
+    });
+  });
+}
 
-const rootEl = document.getElementById('root');
-if (rootEl) {
-  createRoot(rootEl).render(
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  createRoot(rootElement).render(
     <StrictMode>
-      <AppProvider>
-        <App />
-      </AppProvider>
+      <App />
     </StrictMode>,
   );
 }

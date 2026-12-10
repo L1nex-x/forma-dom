@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { isNativeApp, setNativeKeepAwake } from '../storage/native';
 
 /**
- * Управляет Screen Wake Lock API: удерживает экран включённым во время активной тренировки
- * или таймера, освобождает при сворачивании вкладки и безопасно деградирует при отсутствии API.
+ * Удерживает экран включённым во время активной тренировки или таймера:
+ * — на Android (Capacitor) использует нативный @capacitor-community/keep-awake;
+ * — в браузере/PWA использует Screen Wake Lock API с безопасной деградацией.
  */
 export function useWakeLock(shouldLock: boolean): { isLocked: boolean; isSupported: boolean } {
-  const isSupported =
+  const native = isNativeApp();
+  const webSupported =
     typeof navigator !== 'undefined' &&
     'wakeLock' in navigator &&
     typeof navigator.wakeLock?.request === 'function';
+  const isSupported = native || webSupported;
 
   const [isLocked, setIsLocked] = useState(false);
   const sentinelRef = useRef<WakeLockSentinel | null>(null);
@@ -18,6 +22,16 @@ export function useWakeLock(shouldLock: boolean): { isLocked: boolean; isSupport
 
     let cancelled = false;
 
+    if (native) {
+      void setNativeKeepAwake(shouldLock).then((active) => {
+        if (!cancelled) setIsLocked(active);
+      });
+      return () => {
+        cancelled = true;
+        void setNativeKeepAwake(false);
+      };
+    }
+
     const releaseCurrent = async () => {
       const current = sentinelRef.current;
       sentinelRef.current = null;
@@ -25,7 +39,7 @@ export function useWakeLock(shouldLock: boolean): { isLocked: boolean; isSupport
         try {
           await current.release();
         } catch {
-          // Игнорируем ошибку, если блокировка уже снята браузером
+          // Блокировка уже снята браузером
         }
       }
       if (!cancelled) setIsLocked(false);
@@ -50,7 +64,6 @@ export function useWakeLock(shouldLock: boolean): { isLocked: boolean; isSupport
         };
         sentinel.addEventListener('release', onRelease);
       } catch {
-        // Например, низкий заряд батареи или политика энергосбережения
         if (!cancelled) setIsLocked(false);
       }
     };
@@ -75,7 +88,7 @@ export function useWakeLock(shouldLock: boolean): { isLocked: boolean; isSupport
       document.removeEventListener('visibilitychange', handleVisibility);
       void releaseCurrent();
     };
-  }, [isSupported, shouldLock]);
+  }, [isSupported, native, shouldLock]);
 
   return { isLocked, isSupported };
 }

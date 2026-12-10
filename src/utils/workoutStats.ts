@@ -1,12 +1,18 @@
+import { getExerciseById, normalizeExerciseId } from '../data/exercises';
+import { getScheduleForWeekday, WORKOUT_PLANS } from '../data/workouts';
 import type {
   ActiveWorkoutSession,
+  AppState,
+  CalendarDayStatus,
   CompletedWorkoutLog,
   Exercise,
   SetLog,
+  WorkoutId,
   WorkoutPlan,
   WorkoutPrItem,
   WorkoutSummaryData,
 } from '../types/app';
+import { parseDateKey } from './dates';
 
 export interface ExerciseHistoryEntry {
   id: string;
@@ -16,6 +22,25 @@ export interface ExerciseHistoryEntry {
   maxRep: number;
   load: string;
   isRampUp: boolean;
+}
+
+/** Возвращает актуальный список упражнений для плана с учётом пользовательских замен */
+export function resolveWorkoutExercises(
+  workoutId: WorkoutId,
+  workoutOverrides: AppState['workoutOverrides'],
+  customExercises: Exercise[],
+  sessionExerciseIds?: string[],
+): Exercise[] {
+  const plan = WORKOUT_PLANS[workoutId];
+  const overrides = workoutOverrides[workoutId] ?? {};
+  const ids = sessionExerciseIds ?? plan.exerciseIds.map((baseId) => overrides[baseId] ?? baseId);
+
+  const result: Exercise[] = [];
+  for (const id of ids) {
+    const ex = getExerciseById(id, customExercises);
+    if (ex) result.push(ex);
+  }
+  return result;
 }
 
 /** Целевое число подходов с учётом режима мягкого вкатывания (50–60% объёма) */
@@ -32,6 +57,16 @@ export function parseUpperRepBound(repsLabel: string): number {
   return Number(nums[nums.length - 1]);
 }
 
+/** Находит подходы упражнения в логе (учитывая старые v1/v2 alias ID) */
+function findSetsForExercise(log: CompletedWorkoutLog, exerciseId: string): SetLog[] | undefined {
+  if (log.exercises[exerciseId]) return log.exercises[exerciseId];
+  const canonical = normalizeExerciseId(exerciseId);
+  for (const [key, value] of Object.entries(log.exercises)) {
+    if (normalizeExerciseId(key) === canonical) return value;
+  }
+  return undefined;
+}
+
 /** Последние N записей по конкретному упражнению (от новых к старым) */
 export function getExerciseHistory(
   history: CompletedWorkoutLog[],
@@ -40,7 +75,7 @@ export function getExerciseHistory(
 ): ExerciseHistoryEntry[] {
   const result: ExerciseHistoryEntry[] = [];
   for (const log of history) {
-    const sets = log.exercises[exerciseId];
+    const sets = findSetsForExercise(log, exerciseId);
     if (!sets) continue;
     const completed = sets.filter((s) => s.completed);
     if (completed.length === 0) continue;
@@ -71,7 +106,7 @@ export function getExerciseHistory(
 export function getExerciseBestTotal(history: CompletedWorkoutLog[], exerciseId: string): number {
   let best = 0;
   for (const log of history) {
-    const sets = log.exercises[exerciseId];
+    const sets = findSetsForExercise(log, exerciseId);
     if (!sets) continue;
     let sum = 0;
     for (const s of sets) {
@@ -96,7 +131,7 @@ export function shouldSuggestProgression(
 
   for (const log of history) {
     if (log.isRampUp) continue;
-    const sets = log.exercises[exercise.id];
+    const sets = findSetsForExercise(log, exercise.id);
     if (!sets) continue;
     const completed = sets.filter((s) => s.completed);
     if (completed.length === 0) continue;
@@ -119,6 +154,7 @@ export function shouldSuggestProgression(
 export function buildWorkoutSummary(
   session: ActiveWorkoutSession,
   plan: WorkoutPlan,
+  exercises: Exercise[],
   previousHistory: CompletedWorkoutLog[],
 ): WorkoutSummaryData {
   const startedMs = Date.parse(session.startedAt);
@@ -131,7 +167,7 @@ export function buildWorkoutSummary(
   let totalPlankSeconds = 0;
   const newPrs: WorkoutPrItem[] = [];
 
-  for (const ex of plan.exercises) {
+  for (const ex of exercises) {
     const sets = session.sets[ex.id] ?? [];
     const completed = sets.filter((s) => s.completed);
     if (completed.length === 0) continue;
@@ -167,4 +203,41 @@ export function buildWorkoutSummary(
     isPlanB: session.workoutId === 'planB',
     newPrs,
   };
+}
+
+/** Автоматически вычисляет статус дня для живого календаря */
+export function getCalendarDayStatus(
+  dateKey: string,
+  todayKey: string,
+  logsForDay: CompletedWorkoutLog[],
+  state: AppState,
+): CalendarDayStatus {
+  if (logsForDay.length > 0) {
+    const hasFull = logsForDay.some((l) => !l.isPlanB && !l.isRampUp);
+    return hasFull ? 'full' : 'quick';
+  }
+
+  const dailyLog = state.dailyLogs[dateKey];
+  const isMarkedSick =
+    Boolean(dailyLog?.sickDay) ||
+    state.sickMode.sickDateKeys.includes(dateKey) ||
+    (state.sickMode.active &&
+      state.sickMode.startedDateKey !== null &&
+      dateKey >= state.sickMode.startedDateKey &&
+      dateKey <= todayKey);
+
+  if (isMarkedSick) {
+    return 'sick';
+  }
+
+  // Плановый день отдыха (Ср / Вс) для прошедших или сегодняшнего дня
+  if (dateKey <= todayKey) {
+    const weekday = parseDateKey(dateKey).getDay();
+    const schedule = getScheduleForWeekday(weekday);
+    if (!schedule.workoutId) {
+      return 'rest';
+    }
+  }
+
+  return 'none';
 }

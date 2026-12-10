@@ -8,163 +8,174 @@ import {
   useRef,
   useState,
 } from 'react';
-import { getScheduleForWeekday, WORKOUT_PLANS } from '../data/workouts';
-import type {
-  ActiveWorkoutSession,
-  AppState,
-  CompletedWorkoutLog,
-  DailyLog,
-  MealPlanId,
-  RecipeShoppingEntry,
-  SetLog,
-  ShoppingCategory,
-  TabId,
-  WorkoutId,
-  WorkoutSummaryData,
-} from '../types/app';
-import { getIsoWeekKey, getIsoWeeksBetween, toDateKey } from '../utils/dates';
-import { playMilestoneFeedback, playSoftTick, playTimerDoneFeedback } from '../utils/feedback';
+import { CAFETERIA_CATALOG, computeCafeteriaMacros } from '../data/cafeteria';
+import { getExerciseById } from '../data/exercises';
+import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
+import { WORKOUT_PLANS } from '../data/workouts';
+import { syncSystemThemeBar } from '../storage/native';
 import {
   createDeferredSaver,
   createEmptyDailyLog,
   createInitialState,
   loadState,
-  parseBackupJson,
-} from '../utils/storage';
-import { buildWorkoutSummary, getEffectiveSetCount } from '../utils/workoutStats';
-import { TimerProvider } from './TimerContext';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
+  saveState,
+} from '../storage/storage';
+import type {
+  AccentId,
+  ActiveWorkoutSession,
+  AppState,
+  CafeteriaLogEntry,
+  CompletedWorkoutLog,
+  DailyLog,
+  DensityMode,
+  Exercise,
+  FontSizeMode,
+  MealPlanId,
+  RecipeShoppingEntry,
+  SetLog,
+  ShoppingCategory,
+  ThemeId,
+  TipPreferences,
+  WorkoutId,
+  WorkoutSummaryData,
+} from '../types/app';
+import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
+import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
+import {
+  buildWorkoutSummary,
+  getEffectiveSetCount,
+  getExerciseHistory,
+  resolveWorkoutExercises,
+} from '../utils/workoutStats';
 
 interface AppContextValue {
   state: AppState;
   todayKey: string;
   todayLog: DailyLog;
-  activeTab: TabId;
-  setActiveTab: (tab: TabId) => void;
-  selectedWorkoutId: WorkoutId;
-  setSelectedWorkoutId: (id: WorkoutId) => void;
-  openWorkoutDay: (id: WorkoutId, autoStart?: boolean) => void;
-
-  // Ежедневный чек-лист и режим болезни
+  // Чек-лист дня и заметки
   toggleCreatine: () => void;
-  addWater: (deltaMl: number) => void;
-  toggleSleepChecked: () => void;
-  toggleTodayPlanB: () => void;
+  addWater: (ml: number) => void;
+  resetWater: () => void;
+  toggleSleep: () => void;
+  togglePlanB: () => void;
   toggleCafeteriaFallback: () => void;
-  selectMealPlan: (planId: MealPlanId) => void;
+  setDayNote: (dateKey: string, note: string) => void;
+  // Режим болезни и мягкое вкатывание
+  toggleSickMode: (enableRampUpOnExit?: boolean) => void;
+  setRampUpRemaining: (count: number) => void;
+  // Питание и столовая
+  setMealPlan: (planId: MealPlanId) => void;
   toggleMealDone: (mealId: string) => void;
-  enableSickMode: () => void;
-  disableSickMode: (withRampUp?: boolean) => void;
-  clearRampUp: () => void;
-
-  // Тренировка
-  startOrResumeWorkout: (workoutId: WorkoutId) => void;
+  addCafeteriaEntry: (entry: Omit<CafeteriaLogEntry, 'id'>) => void;
+  updateCafeteriaEntryGrams: (entryId: string, grams: number) => void;
+  removeCafeteriaEntry: (entryId: string) => void;
+  clearTodayCafeteria: () => void;
+  addDislikedFood: (food: string) => void;
+  removeDislikedFood: (food: string) => void;
+  resetDislikedFoods: () => void;
+  // Тренировка, замены и пользовательские упражнения
+  startWorkout: (workoutId: WorkoutId, forceRampUp?: boolean) => void;
+  swapExerciseInWorkout: (
+    workoutId: WorkoutId,
+    slotIndex: number,
+    newExerciseId: string,
+    saveForFuture: boolean,
+  ) => void;
+  resetWorkoutOverrides: (workoutId: WorkoutId) => void;
+  addCustomExercise: (draft: Omit<Exercise, 'id' | 'isCustom'>) => Exercise;
   toggleWarmupItem: (itemId: string) => void;
-  updateSetReps: (exerciseId: string, setIndex: number, nextReps: number) => void;
-  updateSetLoad: (exerciseId: string, setIndex: number, nextLoad: string) => void;
-  applyLastExerciseSets: (exerciseId: string) => void;
-  /** Переключает подход и синхронно возвращает { nowCompleted, exerciseFinished } */
-  toggleSetCompleted: (
-    exerciseId: string,
-    setIndex: number,
-  ) => { nowCompleted: boolean; exerciseFinished: boolean };
+  updateSet: (exerciseId: string, setIndex: number, patch: Partial<SetLog>) => void;
+  toggleSetComplete: (exerciseId: string, setIndex: number) => boolean;
+  copyLastWorkoutForExercise: (exerciseId: string) => boolean;
   finishWorkout: () => WorkoutSummaryData | null;
-  discardActiveSession: () => void;
-  getLastExerciseSets: (exerciseId: string) => SetLog[] | null;
-
-  // Прогрессия, покупки, вес, настройки
+  cancelActiveWorkout: () => void;
   setProgressionStage: (stage: 1 | 2 | 3 | 4) => void;
+  // Список покупок
   toggleShoppingItem: (id: string) => void;
-  resetShoppingChecks: () => void;
   addShoppingItem: (category: ShoppingCategory, name: string, note?: string) => void;
-  addRecipeToShopping: (entries: RecipeShoppingEntry[]) => { added: number; reactivated: number };
-  deleteShoppingItem: (id: string) => void;
+  addRecipeIngredientsToShopping: (entries: RecipeShoppingEntry[]) => {
+    added: number;
+    unchecked: number;
+  };
+  removeShoppingItem: (id: string) => void;
+  resetShoppingChecks: () => void;
+  // Вес
   addWeightEntry: (kg: number, dateKey?: string, note?: string) => void;
-  deleteWeightEntry: (id: string) => void;
+  removeWeightEntry: (id: string) => void;
+  // Внешний вид, подсказки и системные настройки
+  setTheme: (theme: ThemeId) => void;
+  setAccent: (accent: AccentId) => void;
+  setDensity: (density: DensityMode) => void;
+  setFontSize: (fontSize: FontSizeMode) => void;
+  toggleTip: (key: keyof TipPreferences) => void;
   toggleSound: () => void;
   toggleVibration: () => void;
   toggleKeepScreenAwake: () => void;
-  exportBackupJson: () => string;
-  importBackupJson: (raw: string) => { ok: boolean; error?: string };
+  importState: (nextState: AppState) => void;
   resetAllData: () => void;
-
-  // PWA установка
-  canInstallPwa: boolean;
-  promptInstallPwa: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function buildInitialSets(
-  workoutId: WorkoutId,
+function makeInitialSetsForExercises(
+  exercises: Exercise[],
   history: CompletedWorkoutLog[],
   isRampUp: boolean,
 ): Record<string, SetLog[]> {
-  const plan = WORKOUT_PLANS[workoutId];
-  const setsMap: Record<string, SetLog[]> = {};
-
-  for (const ex of plan.exercises) {
-    const prevLog = history.find((item) => item.exercises[ex.id]?.some((s) => s.completed));
-    const prevSets = prevLog?.exercises[ex.id];
-    const targetCount = getEffectiveSetCount(ex.sets, isRampUp);
-    setsMap[ex.id] = Array.from({ length: targetCount }, (_, idx) => ({
-      reps: prevSets?.[idx]?.reps ?? ex.defaultReps,
-      load: prevSets?.[idx]?.load ?? ex.defaultLoad,
-      completed: false,
-    }));
+  const sets: Record<string, SetLog[]> = {};
+  for (const ex of exercises) {
+    const prevList = getExerciseHistory(history, ex.id, 1);
+    const prevSets = prevList[0]?.sets;
+    const targetSets = getEffectiveSetCount(ex.sets, isRampUp);
+    sets[ex.id] = Array.from({ length: targetSets }, (_, idx) => {
+      const prev = prevSets?.[idx] ?? prevSets?.[prevSets.length - 1];
+      return {
+        reps: prev ? prev.reps : ex.defaultReps,
+        load: prev?.load || ex.defaultLoad,
+        completed: false,
+      };
+    });
   }
-
-  return setsMap;
+  return sets;
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(() => loadState());
-  const [todayKey] = useState<string>(() => toDateKey());
-  const [activeTab, setActiveTab] = useState<TabId>('today');
-
-  const initialWorkoutId = useMemo<WorkoutId>(() => {
-    const todaySchedule = getScheduleForWeekday(new Date().getDay());
-    return todaySchedule.workoutId ?? 'upper1';
-  }, []);
-
-  const [selectedWorkoutId, setSelectedWorkoutId] = useState<WorkoutId>(
-    () => state.activeSession?.workoutId ?? initialWorkoutId,
-  );
-  const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const stateRef = useRef<AppState>(state);
+  stateRef.current = state;
 
   const saverRef = useRef<ReturnType<typeof createDeferredSaver> | null>(null);
   if (!saverRef.current) {
     saverRef.current = createDeferredSaver(450);
   }
+  const isFirstRenderRef = useRef(true);
 
-  const isFirstMountRef = useRef(true);
-  const soundRef = useRef(state.soundEnabled);
-  const vibrationRef = useRef(state.vibrationEnabled);
-  const stateRef = useRef(state);
-  soundRef.current = state.soundEnabled;
-  vibrationRef.current = state.vibrationEnabled;
-  stateRef.current = state;
+  const todayKey = toDateKey();
 
-  // Неблокирующее отложенное сохранение в localStorage (без синхронного JSON.stringify на каждый тап)
+  // Синхронизация темы, акцента, плотности, шрифта и системного статус-бара Android
   useEffect(() => {
-    if (isFirstMountRef.current) {
-      isFirstMountRef.current = false;
+    const root = document.documentElement;
+    root.dataset.theme = state.appearance.theme;
+    root.dataset.accent = state.appearance.accent;
+    root.dataset.density = state.appearance.density;
+    root.dataset.fontSize = state.appearance.fontSize;
+    void syncSystemThemeBar(state.appearance.theme);
+  }, [state.appearance]);
+
+  // Неблокирующее сохранение состояния
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
       return;
     }
     saverRef.current?.schedule(state);
   }, [state]);
 
-  // Гарантированный синхронный сброс при сворачивании или закрытии приложения на телефоне
+  // Мгновенный сброс при сворачивании/закрытии
   useEffect(() => {
     const flushNow = () => saverRef.current?.flush();
     const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        flushNow();
-      }
+      if (document.visibilityState === 'hidden') flushNow();
     };
     window.addEventListener('pagehide', flushNow);
     document.addEventListener('visibilitychange', handleVisibility);
@@ -175,30 +186,114 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Перехват beforeinstallprompt для кнопки «Установить приложение»
-  useEffect(() => {
-    const handleBeforeInstall = (event: Event) => {
-      event.preventDefault();
-      setInstallEvent(event as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+  const todayLog = useMemo<DailyLog>(() => {
+    return state.dailyLogs[todayKey] ?? createEmptyDailyLog();
+  }, [state.dailyLogs, todayKey]);
+
+  const updateDayLog = useCallback((dateKey: string, updater: (prev: DailyLog) => DailyLog) => {
+    setState((prev) => {
+      const current = prev.dailyLogs[dateKey] ?? createEmptyDailyLog();
+      return {
+        ...prev,
+        dailyLogs: {
+          ...prev.dailyLogs,
+          [dateKey]: updater(current),
+        },
+      };
+    });
   }, []);
 
-  const todayLog: DailyLog = useMemo(
-    () => state.dailyLogs[todayKey] ?? createEmptyDailyLog(),
-    [state.dailyLogs, todayKey],
+  const updateTodayLog = useCallback(
+    (updater: (prev: DailyLog) => DailyLog) => updateDayLog(todayKey, updater),
+    [todayKey, updateDayLog],
   );
 
-  const updateTodayLog = useCallback(
-    (updater: (prev: DailyLog) => DailyLog) => {
+  const toggleCreatine = useCallback(() => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    updateTodayLog((log) => ({ ...log, creatineDone: !log.creatineDone }));
+  }, [updateTodayLog]);
+
+  const addWater = useCallback(
+    (ml: number) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      updateTodayLog((log) => ({
+        ...log,
+        waterMl: Math.max(0, Math.min(4500, log.waterMl + ml)),
+      }));
+    },
+    [updateTodayLog],
+  );
+
+  const resetWater = useCallback(() => {
+    updateTodayLog((log) => ({ ...log, waterMl: 0 }));
+  }, [updateTodayLog]);
+
+  const toggleSleep = useCallback(() => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    updateTodayLog((log) => ({ ...log, sleepChecked: !log.sleepChecked }));
+  }, [updateTodayLog]);
+
+  const togglePlanB = useCallback(() => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    updateTodayLog((log) => ({ ...log, planBActive: !log.planBActive }));
+  }, [updateTodayLog]);
+
+  const toggleCafeteriaFallback = useCallback(() => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    updateTodayLog((log) => ({ ...log, cafeteriaFallback: !log.cafeteriaFallback }));
+  }, [updateTodayLog]);
+
+  const setDayNote = useCallback(
+    (dateKey: string, note: string) => {
+      updateDayLog(dateKey, (log) => ({ ...log, note: note.slice(0, 280) }));
+    },
+    [updateDayLog],
+  );
+
+  const toggleSickMode = useCallback(
+    (enableRampUpOnExit = true) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
       setState((prev) => {
-        const current = prev.dailyLogs[todayKey] ?? createEmptyDailyLog();
+        if (!prev.sickMode.active) {
+          const nextSickDates = Array.from(new Set([...prev.sickMode.sickDateKeys, todayKey]));
+          const existingDay = prev.dailyLogs[todayKey] ?? createEmptyDailyLog();
+          return {
+            ...prev,
+            sickMode: {
+              ...prev.sickMode,
+              active: true,
+              startedDateKey: todayKey,
+              sickDateKeys: nextSickDates,
+            },
+            dailyLogs: {
+              ...prev.dailyLogs,
+              [todayKey]: { ...existingDay, sickDay: true },
+            },
+          };
+        }
+
+        const startKey = prev.sickMode.startedDateKey ?? todayKey;
+        const weeksToFreeze = getIsoWeeksBetween(startKey, todayKey);
+        const datesToMark = getDateKeysBetween(startKey, todayKey);
+        const mergedWeeks = Array.from(
+          new Set([...prev.sickMode.pausedWeekKeys, ...weeksToFreeze]),
+        );
+        const mergedDates = Array.from(new Set([...prev.sickMode.sickDateKeys, ...datesToMark]));
+
         return {
           ...prev,
-          dailyLogs: {
-            ...prev.dailyLogs,
-            [todayKey]: updater(current),
+          sickMode: {
+            active: false,
+            startedDateKey: null,
+            pausedWeekKeys: mergedWeeks,
+            sickDateKeys: mergedDates,
+            rampUpRemaining: enableRampUpOnExit ? 2 : 0,
           },
         };
       });
@@ -206,38 +301,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [todayKey],
   );
 
-  const toggleCreatine = useCallback(() => {
-    playSoftTick(soundRef.current, vibrationRef.current);
-    updateTodayLog((log) => ({ ...log, creatineDone: !log.creatineDone }));
-  }, [updateTodayLog]);
+  const setRampUpRemaining = useCallback((count: number) => {
+    const safe = Math.max(0, Math.min(3, Math.round(count)));
+    setState((prev) => ({
+      ...prev,
+      sickMode: {
+        ...prev.sickMode,
+        rampUpRemaining: safe,
+      },
+    }));
+  }, []);
 
-  const addWater = useCallback(
-    (deltaMl: number) => {
-      playSoftTick(soundRef.current, vibrationRef.current);
-      updateTodayLog((log) => ({
-        ...log,
-        waterMl: Math.max(0, Math.min(5000, log.waterMl + deltaMl)),
-      }));
-    },
-    [updateTodayLog],
-  );
-
-  const toggleSleepChecked = useCallback(() => {
-    playSoftTick(soundRef.current, vibrationRef.current);
-    updateTodayLog((log) => ({ ...log, sleepChecked: !log.sleepChecked }));
-  }, [updateTodayLog]);
-
-  const toggleTodayPlanB = useCallback(() => {
-    playSoftTick(soundRef.current, vibrationRef.current);
-    updateTodayLog((log) => ({ ...log, planBActive: !log.planBActive }));
-  }, [updateTodayLog]);
-
-  const toggleCafeteriaFallback = useCallback(() => {
-    playSoftTick(soundRef.current, vibrationRef.current);
-    updateTodayLog((log) => ({ ...log, cafeteriaFallback: !log.cafeteriaFallback }));
-  }, [updateTodayLog]);
-
-  const selectMealPlan = useCallback(
+  const setMealPlan = useCallback(
     (planId: MealPlanId) => {
       updateTodayLog((log) => ({ ...log, selectedMealPlanId: planId }));
     },
@@ -246,7 +321,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const toggleMealDone = useCallback(
     (mealId: string) => {
-      playSoftTick(soundRef.current, vibrationRef.current);
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
       updateTodayLog((log) => ({
         ...log,
         mealsDone: {
@@ -258,299 +334,480 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [updateTodayLog],
   );
 
-  // Режим «Болею / Пауза» с заморозкой стрика недель и мягким вкатыванием
-  const enableSickMode = useCallback(() => {
-    playSoftTick(soundRef.current, vibrationRef.current);
-    const currentWeek = getIsoWeekKey(new Date());
-    setState((prev) => {
-      const paused = new Set(prev.sickMode.pausedWeekKeys);
-      paused.add(currentWeek);
-      return {
-        ...prev,
-        activeSession: null,
-        sickMode: {
-          active: true,
-          startedDateKey: prev.sickMode.startedDateKey ?? todayKey,
-          pausedWeekKeys: [...paused],
-          rampUpRemaining: 0,
-        },
-      };
-    });
-  }, [todayKey]);
-
-  const disableSickMode = useCallback(
-    (withRampUp = true) => {
-      playMilestoneFeedback(soundRef.current, vibrationRef.current);
-      setState((prev) => {
-        const paused = new Set(prev.sickMode.pausedWeekKeys);
-        const startKey = prev.sickMode.startedDateKey ?? todayKey;
-        for (const wk of getIsoWeeksBetween(startKey, todayKey)) {
-          paused.add(wk);
-        }
-        return {
-          ...prev,
-          sickMode: {
-            active: false,
-            startedDateKey: null,
-            pausedWeekKeys: [...paused],
-            rampUpRemaining: withRampUp ? 2 : 0,
+  const addCafeteriaEntry = useCallback(
+    (entry: Omit<CafeteriaLogEntry, 'id'>) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      updateTodayLog((log) => ({
+        ...log,
+        cafeteriaEntries: [
+          ...log.cafeteriaEntries,
+          {
+            ...entry,
+            id: `caf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           },
-        };
-      });
+        ],
+      }));
     },
-    [todayKey],
+    [updateTodayLog],
   );
 
-  const clearRampUp = useCallback(() => {
-    playSoftTick(soundRef.current, vibrationRef.current);
+  const updateCafeteriaEntryGrams = useCallback(
+    (entryId: string, grams: number) => {
+      const safeGrams = Math.max(25, Math.min(800, Math.round(grams)));
+      updateTodayLog((log) => ({
+        ...log,
+        cafeteriaEntries: log.cafeteriaEntries.map((item) => {
+          if (item.id !== entryId) return item;
+          const catalogItem = item.itemId
+            ? CAFETERIA_CATALOG.find((c) => c.id === item.itemId)
+            : undefined;
+          if (catalogItem) {
+            const { kcal, protein } = computeCafeteriaMacros(
+              safeGrams,
+              catalogItem.kcalPer100g,
+              catalogItem.proteinPer100g,
+            );
+            return { ...item, grams: safeGrams, kcal, protein };
+          }
+          const ratio = safeGrams / Math.max(10, item.grams);
+          return {
+            ...item,
+            grams: safeGrams,
+            kcal: Math.round(item.kcal * ratio),
+            protein: Math.round(item.protein * ratio),
+          };
+        }),
+      }));
+    },
+    [updateTodayLog],
+  );
+
+  const removeCafeteriaEntry = useCallback(
+    (entryId: string) => {
+      updateTodayLog((log) => ({
+        ...log,
+        cafeteriaEntries: log.cafeteriaEntries.filter((item) => item.id !== entryId),
+      }));
+    },
+    [updateTodayLog],
+  );
+
+  const clearTodayCafeteria = useCallback(() => {
+    updateTodayLog((log) => ({ ...log, cafeteriaEntries: [] }));
+  }, [updateTodayLog]);
+
+  const addDislikedFood = useCallback((food: string) => {
+    const normalized = food.trim().toLowerCase();
+    if (!normalized) return;
+    setState((prev) => {
+      if (prev.dislikedFoods.includes(normalized)) return prev;
+      return {
+        ...prev,
+        dislikedFoods: [...prev.dislikedFoods, normalized],
+      };
+    });
+  }, []);
+
+  const removeDislikedFood = useCallback((food: string) => {
+    const normalized = food.trim().toLowerCase();
     setState((prev) => ({
       ...prev,
-      sickMode: { ...prev.sickMode, rampUpRemaining: 0 },
+      dislikedFoods: prev.dislikedFoods.filter((item) => item !== normalized),
     }));
   }, []);
 
-  const ensureSession = useCallback(
-    (prev: AppState, workoutId: WorkoutId): ActiveWorkoutSession => {
-      if (prev.activeSession && prev.activeSession.workoutId === workoutId) {
-        return prev.activeSession;
-      }
-      const isRampUp = prev.sickMode.rampUpRemaining > 0 && workoutId !== 'planB';
-      return {
-        dateKey: todayKey,
-        workoutId,
-        warmupDone: [],
-        sets: buildInitialSets(workoutId, prev.workoutHistory, isRampUp),
-        startedAt: new Date().toISOString(),
-        isRampUp,
-      };
-    },
-    [todayKey],
-  );
+  const resetDislikedFoods = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      dislikedFoods: [...DEFAULT_DISLIKED_FOODS],
+    }));
+  }, []);
 
-  const startOrResumeWorkout = useCallback(
-    (workoutId: WorkoutId) => {
-      setSelectedWorkoutId(workoutId);
+  const startWorkout = useCallback(
+    (workoutId: WorkoutId, forceRampUp?: boolean) => {
       setState((prev) => {
         if (prev.activeSession && prev.activeSession.workoutId === workoutId) {
           return prev;
         }
-        return { ...prev, activeSession: ensureSession(prev, workoutId) };
-      });
-    },
-    [ensureSession],
-  );
+        const isRampUp =
+          forceRampUp !== undefined
+            ? forceRampUp
+            : prev.sickMode.rampUpRemaining > 0 && workoutId !== 'planB';
 
-  const openWorkoutDay = useCallback(
-    (id: WorkoutId, autoStart = false) => {
-      setSelectedWorkoutId(id);
-      if (autoStart) {
-        startOrResumeWorkout(id);
-      }
-      setActiveTab('workout');
-    },
-    [startOrResumeWorkout],
-  );
-
-  const toggleWarmupItem = useCallback(
-    (itemId: string) => {
-      playSoftTick(soundRef.current, vibrationRef.current);
-      setState((prev) => {
-        const session = ensureSession(prev, selectedWorkoutId);
-        const exists = session.warmupDone.includes(itemId);
-        const warmupDone = exists
-          ? session.warmupDone.filter((id) => id !== itemId)
-          : [...session.warmupDone, itemId];
-        return { ...prev, activeSession: { ...session, warmupDone } };
-      });
-    },
-    [ensureSession, selectedWorkoutId],
-  );
-
-  const updateSetReps = useCallback(
-    (exerciseId: string, setIndex: number, nextReps: number) => {
-      const clamped = Math.max(1, Math.min(180, Math.round(nextReps)));
-      setState((prev) => {
-        const session = ensureSession(prev, selectedWorkoutId);
-        const currentSets = session.sets[exerciseId] ?? [];
-        const updatedSets = currentSets.map((set, idx) =>
-          idx === setIndex ? { ...set, reps: clamped } : set,
+        const exercises = resolveWorkoutExercises(
+          workoutId,
+          prev.workoutOverrides,
+          prev.customExercises,
         );
-        return {
-          ...prev,
-          activeSession: {
-            ...session,
-            sets: { ...session.sets, [exerciseId]: updatedSets },
-          },
+
+        const session: ActiveWorkoutSession = {
+          dateKey: todayKey,
+          workoutId,
+          warmupDone: [],
+          exerciseIds: exercises.map((ex) => ex.id),
+          sets: makeInitialSetsForExercises(exercises, prev.workoutHistory, isRampUp),
+          startedAt: new Date().toISOString(),
+          isRampUp,
         };
+        return { ...prev, activeSession: session };
       });
     },
-    [ensureSession, selectedWorkoutId],
+    [todayKey],
   );
 
-  const updateSetLoad = useCallback(
-    (exerciseId: string, setIndex: number, nextLoad: string) => {
+  const swapExerciseInWorkout = useCallback(
+    (workoutId: WorkoutId, slotIndex: number, newExerciseId: string, saveForFuture: boolean) => {
       setState((prev) => {
-        const session = ensureSession(prev, selectedWorkoutId);
-        const currentSets = session.sets[exerciseId] ?? [];
-        const updatedSets = currentSets.map((set, idx) =>
-          idx === setIndex ? { ...set, load: nextLoad } : set,
-        );
-        return {
-          ...prev,
-          activeSession: {
-            ...session,
-            sets: { ...session.sets, [exerciseId]: updatedSets },
-          },
-        };
-      });
-    },
-    [ensureSession, selectedWorkoutId],
-  );
+        const plan = WORKOUT_PLANS[workoutId];
+        const baseId = plan.exerciseIds[slotIndex];
+        const newEx = getExerciseById(newExerciseId, prev.customExercises);
+        if (!baseId || !newEx) return prev;
 
-  const applyLastExerciseSets = useCallback(
-    (exerciseId: string) => {
-      playSoftTick(soundRef.current, vibrationRef.current);
-      setState((prev) => {
-        const lastLog = prev.workoutHistory.find((entry) =>
-          entry.exercises[exerciseId]?.some((s) => s.completed),
-        );
-        const prevSets = lastLog?.exercises[exerciseId];
-        if (!prevSets || prevSets.length === 0) return prev;
+        const nextOverrides = { ...prev.workoutOverrides };
+        if (saveForFuture) {
+          const planOverrides = { ...(nextOverrides[workoutId] ?? {}) };
+          if (newExerciseId === baseId) {
+            delete planOverrides[baseId];
+          } else {
+            planOverrides[baseId] = newExerciseId;
+          }
+          nextOverrides[workoutId] = planOverrides;
+        }
 
-        const session = ensureSession(prev, selectedWorkoutId);
-        const currentSets = session.sets[exerciseId] ?? [];
-        const updatedSets = currentSets.map((set, idx) => {
-          const source = prevSets[idx] ?? prevSets[prevSets.length - 1];
-          return {
-            ...set,
-            reps: source.reps,
-            load: source.load,
+        let nextSession = prev.activeSession;
+        if (nextSession && nextSession.workoutId === workoutId) {
+          const currentIds =
+            nextSession.exerciseIds ??
+            resolveWorkoutExercises(workoutId, prev.workoutOverrides, prev.customExercises).map(
+              (e) => e.id,
+            );
+          const updatedIds = [...currentIds];
+          updatedIds[slotIndex] = newExerciseId;
+
+          const nextSets = { ...nextSession.sets };
+          if (!nextSets[newExerciseId]) {
+            const generated = makeInitialSetsForExercises(
+              [newEx],
+              prev.workoutHistory,
+              Boolean(nextSession.isRampUp),
+            );
+            nextSets[newExerciseId] = generated[newExerciseId];
+          }
+
+          nextSession = {
+            ...nextSession,
+            exerciseIds: updatedIds,
+            sets: nextSets,
           };
-        });
+        }
 
         return {
           ...prev,
-          activeSession: {
-            ...session,
-            sets: { ...session.sets, [exerciseId]: updatedSets },
-          },
+          workoutOverrides: nextOverrides,
+          activeSession: nextSession,
         };
       });
     },
-    [ensureSession, selectedWorkoutId],
+    [],
   );
 
-  const toggleSetCompleted = useCallback(
-    (
-      exerciseId: string,
-      setIndex: number,
-    ): { nowCompleted: boolean; exerciseFinished: boolean } => {
-      const currentState = stateRef.current;
-      const currentSession = currentState.activeSession;
-      const matchingSession =
-        currentSession && currentSession.workoutId === selectedWorkoutId ? currentSession : null;
-      const existingSets = matchingSession?.sets[exerciseId];
-      const wasCompleted = Boolean(existingSets?.[setIndex]?.completed);
-      const nowCompleted = !wasCompleted;
+  const resetWorkoutOverrides = useCallback((workoutId: WorkoutId) => {
+    setState((prev) => {
+      const nextOverrides = { ...prev.workoutOverrides };
+      delete nextOverrides[workoutId];
 
-      // Проверяем, закрыт ли только что последний подход этого упражнения
-      const exPlan = WORKOUT_PLANS[selectedWorkoutId].exercises.find((e) => e.id === exerciseId);
-      const isRampUp = matchingSession
-        ? Boolean(matchingSession.isRampUp)
-        : currentState.sickMode.rampUpRemaining > 0 && selectedWorkoutId !== 'planB';
-      const totalTarget = exPlan ? getEffectiveSetCount(exPlan.sets, isRampUp) : 1;
-      const completedBefore = existingSets
-        ? existingSets.filter((s, idx) => idx !== setIndex && s.completed).length
-        : 0;
-      const exerciseFinished = nowCompleted && completedBefore + 1 >= totalTarget;
-
-      setState((prev) => {
-        const session = ensureSession(prev, selectedWorkoutId);
-        const currentSets = session.sets[exerciseId] ?? [];
-        const updatedSets = currentSets.map((set, idx) =>
-          idx === setIndex ? { ...set, completed: nowCompleted } : set,
-        );
-        return {
-          ...prev,
-          activeSession: {
-            ...session,
-            sets: { ...session.sets, [exerciseId]: updatedSets },
-          },
+      let nextSession = prev.activeSession;
+      if (nextSession && nextSession.workoutId === workoutId) {
+        const defaultExercises = resolveWorkoutExercises(workoutId, {}, prev.customExercises);
+        nextSession = {
+          ...nextSession,
+          exerciseIds: defaultExercises.map((e) => e.id),
+          sets: makeInitialSetsForExercises(
+            defaultExercises,
+            prev.workoutHistory,
+            Boolean(nextSession.isRampUp),
+          ),
         };
-      });
-
-      if (exerciseFinished) {
-        playMilestoneFeedback(soundRef.current, vibrationRef.current);
-      } else {
-        playSoftTick(soundRef.current, vibrationRef.current);
       }
 
-      return { nowCompleted, exerciseFinished };
-    },
-    [ensureSession, selectedWorkoutId],
-  );
+      return {
+        ...prev,
+        workoutOverrides: nextOverrides,
+        activeSession: nextSession,
+      };
+    });
+  }, []);
+
+  const addCustomExercise = useCallback((draft: Omit<Exercise, 'id' | 'isCustom'>): Exercise => {
+    const created: Exercise = {
+      ...draft,
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      isCustom: true,
+    };
+    setState((prev) => ({
+      ...prev,
+      customExercises: [...prev.customExercises, created],
+    }));
+    return created;
+  }, []);
+
+  const toggleWarmupItem = useCallback((itemId: string) => {
+    setState((prev) => {
+      if (!prev.activeSession) return prev;
+      const exists = prev.activeSession.warmupDone.includes(itemId);
+      const nextWarmup = exists
+        ? prev.activeSession.warmupDone.filter((id) => id !== itemId)
+        : [...prev.activeSession.warmupDone, itemId];
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          warmupDone: nextWarmup,
+        },
+      };
+    });
+  }, []);
+
+  const updateSet = useCallback((exerciseId: string, setIndex: number, patch: Partial<SetLog>) => {
+    setState((prev) => {
+      if (!prev.activeSession) return prev;
+      const currentList = prev.activeSession.sets[exerciseId];
+      if (!currentList?.[setIndex]) return prev;
+      const nextList = currentList.map((item, idx) =>
+        idx === setIndex ? { ...item, ...patch } : item,
+      );
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          sets: {
+            ...prev.activeSession.sets,
+            [exerciseId]: nextList,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const toggleSetComplete = useCallback((exerciseId: string, setIndex: number): boolean => {
+    const snap = stateRef.current;
+    const session = snap.activeSession;
+    const currentList = session?.sets[exerciseId];
+    if (!session || !currentList?.[setIndex]) return false;
+
+    const nowCompleted = !currentList[setIndex].completed;
+    const allCompletedAfter =
+      nowCompleted && currentList.every((item, idx) => (idx === setIndex ? true : item.completed));
+
+    setState((prev) => {
+      if (!prev.activeSession) return prev;
+      const list = prev.activeSession.sets[exerciseId];
+      if (!list?.[setIndex]) return prev;
+      const nextList = list.map((item, idx) =>
+        idx === setIndex ? { ...item, completed: nowCompleted } : item,
+      );
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          sets: {
+            ...prev.activeSession.sets,
+            [exerciseId]: nextList,
+          },
+        },
+      };
+    });
+
+    if (allCompletedAfter) {
+      playMilestoneFeedback(snap.soundEnabled, snap.vibrationEnabled);
+    } else if (nowCompleted) {
+      playSoftTick(snap.soundEnabled, snap.vibrationEnabled);
+    }
+
+    return nowCompleted;
+  }, []);
+
+  const copyLastWorkoutForExercise = useCallback((exerciseId: string): boolean => {
+    const snap = stateRef.current;
+    if (!snap.activeSession) return false;
+    const prevEntries = getExerciseHistory(snap.workoutHistory, exerciseId, 1);
+    const prevSets = prevEntries[0]?.sets;
+    if (!prevSets || prevSets.length === 0) return false;
+
+    playSoftTick(snap.soundEnabled, snap.vibrationEnabled);
+
+    setState((prev) => {
+      if (!prev.activeSession) return prev;
+      const currentList = prev.activeSession.sets[exerciseId];
+      if (!currentList) return prev;
+      const nextList = currentList.map((item, idx) => {
+        const src = prevSets[idx] ?? prevSets[prevSets.length - 1];
+        return {
+          ...item,
+          reps: src.reps,
+          load: src.load || item.load,
+        };
+      });
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          sets: {
+            ...prev.activeSession.sets,
+            [exerciseId]: nextList,
+          },
+        },
+      };
+    });
+    return true;
+  }, []);
 
   const finishWorkout = useCallback((): WorkoutSummaryData | null => {
-    const current = stateRef.current;
-    const session = current.activeSession;
-    if (!session || session.workoutId !== selectedWorkoutId) return null;
+    const snap = stateRef.current;
+    const session = snap.activeSession;
+    if (!session) return null;
+
+    const totalSetsDone = Object.values(session.sets).reduce(
+      (sum, list) => sum + list.filter((s) => s.completed).length,
+      0,
+    );
+    if (totalSetsDone === 0) return null;
 
     const plan = WORKOUT_PLANS[session.workoutId];
-    const summary = buildWorkoutSummary(session, plan, current.workoutHistory);
-    if (summary.totalSetsDone === 0) return null;
+    const exercises = resolveWorkoutExercises(
+      session.workoutId,
+      snap.workoutOverrides,
+      snap.customExercises,
+      session.exerciseIds,
+    );
+    const summary = buildWorkoutSummary(session, plan, exercises, snap.workoutHistory);
 
-    const record: CompletedWorkoutLog = {
-      id: `wk-${Date.now()}`,
-      dateKey: todayKey,
+    const log: CompletedWorkoutLog = {
+      id: `${session.dateKey}-${session.workoutId}-${Date.now()}`,
+      dateKey: session.dateKey,
       workoutId: session.workoutId,
       isPlanB: session.workoutId === 'planB',
       isRampUp: Boolean(session.isRampUp),
       durationMinutes: summary.durationMinutes,
       completedAt: new Date().toISOString(),
-      totalSetsDone: summary.totalSetsDone,
+      totalSetsDone,
+      exerciseIds: exercises.map((ex) => ex.id),
       exercises: session.sets,
     };
 
-    setState((prev) => ({
-      ...prev,
-      activeSession: null,
-      workoutHistory: [record, ...prev.workoutHistory],
-      sickMode:
+    playMilestoneFeedback(snap.soundEnabled, snap.vibrationEnabled);
+
+    setState((prev) => {
+      const nextRampUp =
         session.isRampUp && prev.sickMode.rampUpRemaining > 0
-          ? { ...prev.sickMode, rampUpRemaining: prev.sickMode.rampUpRemaining - 1 }
-          : prev.sickMode,
-    }));
+          ? prev.sickMode.rampUpRemaining - 1
+          : prev.sickMode.rampUpRemaining;
 
-    playTimerDoneFeedback(soundRef.current, vibrationRef.current);
+      return {
+        ...prev,
+        sickMode: {
+          ...prev.sickMode,
+          rampUpRemaining: nextRampUp,
+        },
+        workoutHistory: [log, ...prev.workoutHistory],
+        activeSession: null,
+      };
+    });
+
     return summary;
-  }, [selectedWorkoutId, todayKey]);
+  }, []);
 
-  const discardActiveSession = useCallback(() => {
+  const cancelActiveWorkout = useCallback(() => {
     setState((prev) => ({ ...prev, activeSession: null }));
   }, []);
 
-  const getLastExerciseSets = useCallback(
-    (exerciseId: string): SetLog[] | null => {
-      const found = state.workoutHistory.find((entry) =>
-        entry.exercises[exerciseId]?.some((s) => s.completed),
-      );
-      return found?.exercises[exerciseId] ?? null;
-    },
-    [state.workoutHistory],
-  );
-
   const setProgressionStage = useCallback((stage: 1 | 2 | 3 | 4) => {
-    playSoftTick(soundRef.current, vibrationRef.current);
     setState((prev) => ({ ...prev, progressionStage: stage }));
   }, []);
 
   const toggleShoppingItem = useCallback((id: string) => {
-    playSoftTick(soundRef.current, vibrationRef.current);
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
     setState((prev) => ({
       ...prev,
       shoppingItems: prev.shoppingItems.map((item) =>
         item.id === id ? { ...item, checked: !item.checked } : item,
       ),
+    }));
+  }, []);
+
+  const addShoppingItem = useCallback((category: ShoppingCategory, name: string, note?: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setState((prev) => ({
+      ...prev,
+      shoppingItems: [
+        ...prev.shoppingItems,
+        {
+          id: `custom-${Date.now()}`,
+          category,
+          name: trimmed,
+          note: note?.trim() || undefined,
+          checked: false,
+          isCustom: true,
+        },
+      ],
+    }));
+  }, []);
+
+  const addRecipeIngredientsToShopping = useCallback(
+    (entries: RecipeShoppingEntry[]): { added: number; unchecked: number } => {
+      const snap = stateRef.current;
+      let added = 0;
+      let unchecked = 0;
+
+      const existingMap = new Map(
+        snap.shoppingItems.map((item) => [item.name.trim().toLowerCase(), item]),
+      );
+      for (const entry of entries) {
+        const key = entry.name.trim().toLowerCase();
+        const found = existingMap.get(key);
+        if (found) {
+          if (found.checked) unchecked += 1;
+        } else {
+          added += 1;
+        }
+      }
+
+      playSoftTick(snap.soundEnabled, snap.vibrationEnabled);
+
+      setState((prev) => {
+        const nextItems = prev.shoppingItems.map((item) => ({ ...item }));
+        for (const entry of entries) {
+          const key = entry.name.trim().toLowerCase();
+          const idx = nextItems.findIndex((item) => item.name.trim().toLowerCase() === key);
+          if (idx >= 0) {
+            if (nextItems[idx].checked) {
+              nextItems[idx] = { ...nextItems[idx], checked: false };
+            }
+          } else {
+            nextItems.push({
+              id: `recipe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              category: entry.category,
+              name: entry.name,
+              checked: false,
+              isCustom: true,
+            });
+          }
+        }
+        return { ...prev, shoppingItems: nextItems };
+      });
+
+      return { added, unchecked };
+    },
+    [],
+  );
+
+  const removeShoppingItem = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      shoppingItems: prev.shoppingItems.filter((item) => item.id !== id),
     }));
   }, []);
 
@@ -561,107 +818,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const addShoppingItem = useCallback((category: ShoppingCategory, name: string, note?: string) => {
-    const cleanName = name.trim();
-    if (!cleanName) return;
-    setState((prev) => ({
-      ...prev,
-      shoppingItems: [
-        ...prev.shoppingItems,
-        {
-          id: `custom-${Date.now()}`,
-          category,
-          name: cleanName,
-          note: note?.trim() || undefined,
-          checked: false,
-          isCustom: true,
-        },
-      ],
-    }));
-  }, []);
-
-  const addRecipeToShopping = useCallback(
-    (entries: RecipeShoppingEntry[]): { added: number; reactivated: number } => {
-      const existing = stateRef.current.shoppingItems;
-      let added = 0;
-      let reactivated = 0;
-      const reactivateIds = new Set<string>();
-      const newItems: { category: ShoppingCategory; name: string }[] = [];
-
-      for (const entry of entries) {
-        const needle = entry.name.trim().toLowerCase();
-        const match = existing.find((item) => item.name.trim().toLowerCase() === needle);
-        if (match) {
-          if (match.checked) {
-            reactivateIds.add(match.id);
-            reactivated += 1;
-          }
-        } else {
-          newItems.push(entry);
-          added += 1;
-        }
-      }
-
-      if (added > 0 || reactivated > 0) {
-        playSoftTick(soundRef.current, vibrationRef.current);
-        const baseTs = Date.now();
-        setState((prev) => ({
-          ...prev,
-          shoppingItems: [
-            ...prev.shoppingItems.map((item) =>
-              reactivateIds.has(item.id) ? { ...item, checked: false } : item,
-            ),
-            ...newItems.map((item, idx) => ({
-              id: `rcp-${baseTs}-${idx}`,
-              category: item.category,
-              name: item.name,
-              checked: false,
-              isCustom: true,
-            })),
-          ],
-        }));
-      }
-
-      return { added, reactivated };
-    },
-    [],
-  );
-
-  const deleteShoppingItem = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      shoppingItems: prev.shoppingItems.filter((item) => item.id !== id),
-    }));
-  }, []);
-
   const addWeightEntry = useCallback(
-    (kg: number, dateKey?: string, note?: string) => {
+    (kg: number, dateKey: string = todayKey, note?: string) => {
+      if (!Number.isFinite(kg) || kg < 30 || kg > 160) return;
       const rounded = Math.round(kg * 10) / 10;
-      if (!Number.isFinite(rounded) || rounded < 30 || rounded > 200) return;
-      const targetDate = dateKey || todayKey;
-
       setState((prev) => {
-        const filtered = prev.weightEntries.filter((e) => e.dateKey !== targetDate);
+        const filtered = prev.weightEntries.filter((e) => e.dateKey !== dateKey);
         const nextEntries = [
           ...filtered,
           {
-            id: `w-${Date.now()}`,
-            dateKey: targetDate,
+            id: `w-${dateKey}-${Date.now()}`,
+            dateKey,
             kg: rounded,
             note: note?.trim() || undefined,
           },
         ].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-
         return { ...prev, weightEntries: nextEntries };
       });
     },
     [todayKey],
   );
 
-  const deleteWeightEntry = useCallback((id: string) => {
+  const removeWeightEntry = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
       weightEntries: prev.weightEntries.filter((e) => e.id !== id),
+    }));
+  }, []);
+
+  const setTheme = useCallback((theme: ThemeId) => {
+    setState((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, theme },
+    }));
+  }, []);
+
+  const setAccent = useCallback((accent: AccentId) => {
+    setState((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, accent },
+    }));
+  }, []);
+
+  const setDensity = useCallback((density: DensityMode) => {
+    setState((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, density },
+    }));
+  }, []);
+
+  const setFontSize = useCallback((fontSize: FontSizeMode) => {
+    setState((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, fontSize },
+    }));
+  }, []);
+
+  const toggleTip = useCallback((key: keyof TipPreferences) => {
+    setState((prev) => ({
+      ...prev,
+      tips: {
+        ...prev.tips,
+        [key]: !prev.tips[key],
+      },
     }));
   }, []);
 
@@ -677,129 +896,123 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, keepScreenAwake: !prev.keepScreenAwake }));
   }, []);
 
-  const exportBackupJson = useCallback(() => JSON.stringify(state, null, 2), [state]);
-
-  const importBackupJson = useCallback((raw: string) => {
-    const result = parseBackupJson(raw);
-    if (result.error || !result.state) {
-      return { ok: false, error: result.error ?? 'Ошибка импорта.' };
-    }
-    setState(result.state);
-    return { ok: true };
+  const importState = useCallback((nextState: AppState) => {
+    saveState(nextState);
+    setState(nextState);
   }, []);
 
   const resetAllData = useCallback(() => {
     const fresh = createInitialState();
+    saveState(fresh);
     setState(fresh);
   }, []);
-
-  const promptInstallPwa = useCallback(async () => {
-    if (!installEvent) return;
-    await installEvent.prompt();
-    const choice = await installEvent.userChoice;
-    if (choice.outcome === 'accepted') {
-      setInstallEvent(null);
-    }
-  }, [installEvent]);
 
   const value = useMemo<AppContextValue>(
     () => ({
       state,
       todayKey,
       todayLog,
-      activeTab,
-      setActiveTab,
-      selectedWorkoutId,
-      setSelectedWorkoutId,
-      openWorkoutDay,
       toggleCreatine,
       addWater,
-      toggleSleepChecked,
-      toggleTodayPlanB,
+      resetWater,
+      toggleSleep,
+      togglePlanB,
       toggleCafeteriaFallback,
-      selectMealPlan,
+      setDayNote,
+      toggleSickMode,
+      setRampUpRemaining,
+      setMealPlan,
       toggleMealDone,
-      enableSickMode,
-      disableSickMode,
-      clearRampUp,
-      startOrResumeWorkout,
+      addCafeteriaEntry,
+      updateCafeteriaEntryGrams,
+      removeCafeteriaEntry,
+      clearTodayCafeteria,
+      addDislikedFood,
+      removeDislikedFood,
+      resetDislikedFoods,
+      startWorkout,
+      swapExerciseInWorkout,
+      resetWorkoutOverrides,
+      addCustomExercise,
       toggleWarmupItem,
-      updateSetReps,
-      updateSetLoad,
-      applyLastExerciseSets,
-      toggleSetCompleted,
+      updateSet,
+      toggleSetComplete,
+      copyLastWorkoutForExercise,
       finishWorkout,
-      discardActiveSession,
-      getLastExerciseSets,
+      cancelActiveWorkout,
       setProgressionStage,
       toggleShoppingItem,
-      resetShoppingChecks,
       addShoppingItem,
-      addRecipeToShopping,
-      deleteShoppingItem,
+      addRecipeIngredientsToShopping,
+      removeShoppingItem,
+      resetShoppingChecks,
       addWeightEntry,
-      deleteWeightEntry,
+      removeWeightEntry,
+      setTheme,
+      setAccent,
+      setDensity,
+      setFontSize,
+      toggleTip,
       toggleSound,
       toggleVibration,
       toggleKeepScreenAwake,
-      exportBackupJson,
-      importBackupJson,
+      importState,
       resetAllData,
-      canInstallPwa: Boolean(installEvent),
-      promptInstallPwa,
     }),
     [
       state,
       todayKey,
       todayLog,
-      activeTab,
-      selectedWorkoutId,
-      openWorkoutDay,
       toggleCreatine,
       addWater,
-      toggleSleepChecked,
-      toggleTodayPlanB,
+      resetWater,
+      toggleSleep,
+      togglePlanB,
       toggleCafeteriaFallback,
-      selectMealPlan,
+      setDayNote,
+      toggleSickMode,
+      setRampUpRemaining,
+      setMealPlan,
       toggleMealDone,
-      enableSickMode,
-      disableSickMode,
-      clearRampUp,
-      startOrResumeWorkout,
+      addCafeteriaEntry,
+      updateCafeteriaEntryGrams,
+      removeCafeteriaEntry,
+      clearTodayCafeteria,
+      addDislikedFood,
+      removeDislikedFood,
+      resetDislikedFoods,
+      startWorkout,
+      swapExerciseInWorkout,
+      resetWorkoutOverrides,
+      addCustomExercise,
       toggleWarmupItem,
-      updateSetReps,
-      updateSetLoad,
-      applyLastExerciseSets,
-      toggleSetCompleted,
+      updateSet,
+      toggleSetComplete,
+      copyLastWorkoutForExercise,
       finishWorkout,
-      discardActiveSession,
-      getLastExerciseSets,
+      cancelActiveWorkout,
       setProgressionStage,
       toggleShoppingItem,
-      resetShoppingChecks,
       addShoppingItem,
-      addRecipeToShopping,
-      deleteShoppingItem,
+      addRecipeIngredientsToShopping,
+      removeShoppingItem,
+      resetShoppingChecks,
       addWeightEntry,
-      deleteWeightEntry,
+      removeWeightEntry,
+      setTheme,
+      setAccent,
+      setDensity,
+      setFontSize,
+      toggleTip,
       toggleSound,
       toggleVibration,
       toggleKeepScreenAwake,
-      exportBackupJson,
-      importBackupJson,
+      importState,
       resetAllData,
-      installEvent,
-      promptInstallPwa,
     ],
   );
 
-  return (
-    <AppContext.Provider value={value}>
-      <TimerProvider soundEnabled={state.soundEnabled} vibrationEnabled={state.vibrationEnabled}>
-        {children}
-      </TimerProvider>
-    </AppContext.Provider>
-  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
 export function useApp(): AppContextValue {

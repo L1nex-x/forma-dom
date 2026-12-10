@@ -59,6 +59,10 @@ export function formatRussianDateLong(date: Date = new Date()): string {
   return `${weekday}, ${day} ${month}`;
 }
 
+export function formatDateKeyLong(dateKey: string): string {
+  return formatRussianDateLong(parseDateKey(dateKey));
+}
+
 export function formatShortDate(dateKey: string): string {
   const date = parseDateKey(dateKey);
   return `${date.getDate()} ${MONTHS_GENITIVE[date.getMonth()].slice(0, 3)}`;
@@ -109,6 +113,23 @@ export function getIsoWeeksBetween(startDateKey: string, endDateKey: string): st
   }
   result.add(getIsoWeekKey(end));
   return [...result];
+}
+
+/** Возвращает все даты YYYY-MM-DD в диапазоне [startDateKey, endDateKey] */
+export function getDateKeysBetween(startDateKey: string, endDateKey: string): string[] {
+  const start = parseDateKey(startDateKey);
+  const end = parseDateKey(endDateKey);
+  if (start > end) return [endDateKey];
+
+  const keys: string[] = [];
+  const cursor = new Date(start);
+  let safety = 0;
+  while (cursor <= end && safety < 120) {
+    keys.push(toDateKey(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+    safety += 1;
+  }
+  return keys;
 }
 
 /**

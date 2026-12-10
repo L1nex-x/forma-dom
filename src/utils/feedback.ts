@@ -1,3 +1,5 @@
+import { triggerHaptic } from '../storage/native';
+
 let sharedAudioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
@@ -15,17 +17,8 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-function vibrateSafe(pattern: number | number[], enabled: boolean): void {
-  if (!enabled || typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
-  try {
-    navigator.vibrate(pattern);
-  } catch {
-    // Игнорируем ограничения браузера на вибрацию
-  }
-}
-
 export function playTimerDoneFeedback(soundEnabled: boolean, vibrationEnabled: boolean): void {
-  vibrateSafe([160, 80, 160, 80, 260], vibrationEnabled);
+  triggerHaptic('success', vibrationEnabled);
   if (!soundEnabled) return;
 
   window.setTimeout(() => {
@@ -61,7 +54,7 @@ export function playTimerDoneFeedback(soundEnabled: boolean, vibrationEnabled: b
 
 /** Приятный двойной отклик при закрытии всех подходов упражнения или новом рекорде PR */
 export function playMilestoneFeedback(soundEnabled: boolean, vibrationEnabled: boolean): void {
-  vibrateSafe([30, 45, 55], vibrationEnabled);
+  triggerHaptic('medium', vibrationEnabled);
   if (!soundEnabled) return;
 
   window.setTimeout(() => {
@@ -90,7 +83,7 @@ export function playMilestoneFeedback(soundEnabled: boolean, vibrationEnabled: b
 }
 
 export function playSoftTick(soundEnabled: boolean, vibrationEnabled: boolean): void {
-  vibrateSafe(18, vibrationEnabled);
+  triggerHaptic('light', vibrationEnabled);
   if (!soundEnabled) return;
 
   // Запускаем Web Audio асинхронно после отрисовки тапа, чтобы первичная инициализация AudioContext не тормозила кадр

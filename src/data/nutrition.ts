@@ -1,13 +1,24 @@
-import type { MealPlan, MealPlanId, Recipe, ShoppingCategory, ShoppingItem } from '../types/app';
+import type { MealPlan, MealPlanId, ShoppingCategory, ShoppingItem } from '../types/app';
 
 export const MACRO_TARGETS = {
   kcal: '2700–2850',
+  kcalNumeric: 2775,
   protein: '100–115 г',
+  proteinNumeric: 110,
   fat: '70–85 г',
   carbs: '370–415 г',
   waterLiters: 2.5,
   creatineGrams: '3–5 г',
 };
+
+/** Предзаполненный список нелюбимых продуктов — можно свободно менять в настройках */
+export const DEFAULT_DISLIKED_FOODS: string[] = [
+  'рыба',
+  'сосиски',
+  'колбаса',
+  'красное мясо',
+  'печень',
+];
 
 export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
   classic: {
@@ -15,7 +26,7 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
     name: 'Классический учебный',
     shortName: 'Классический',
     tag: 'Будни · колледж',
-    totals: '~2750 ккал · Б ~115–125 г',
+    totals: '~2760 ккал · Б ~127 г',
     meals: [
       {
         id: 'cl-1',
@@ -24,6 +35,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Овсянка (60 г хлопьев) на молоке (200 мл) + 10 г сливочного масла + 1 ч. л. мёда + 1 горячий бутерброд с сыром (1 кусок хлеба + 35 г сыра, 30 сек в микроволновке).',
         approxMacros: '~720 ккал · 26 г Б',
+        approxKcal: 720,
+        approxProtein: 26,
       },
       {
         id: 'cl-2',
@@ -31,6 +44,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         label: 'Компактный перекус в колледже',
         description: 'Бутылочка питьевого йогурта (280–300 мл) + 1 банан (или 30 г арахиса).',
         approxMacros: '~350 ккал · 11 г Б',
+        approxKcal: 350,
+        approxProtein: 11,
         tip: 'Помещается в рюкзак без контейнеров.',
       },
       {
@@ -40,14 +55,18 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Гарнир (макароны / рис / гречка / пюре) + куриное блюдо + суп или салат + кусок хлеба + чай/компот.',
         approxMacros: '~650 ккал · 25 г Б',
+        approxKcal: 650,
+        approxProtein: 25,
       },
       {
         id: 'cl-4',
         time: '17:00',
-        label: 'Полдник дома (до прогулки с сестрой)',
+        label: 'Полдник дома (до прогулки)',
         description:
           'Макароны (80 г сухих ≈ 220 г варёных) + 150 г готовой курицы + 20 г тёртого сыра + огурец/помидор.',
         approxMacros: '~600 ккал · 45 г Б',
+        approxKcal: 600,
+        approxProtein: 45,
       },
       {
         id: 'cl-5',
@@ -56,6 +75,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Греческий йогурт (200 г) + порезанный туда банан + 2–3 овсяных печенья или 1 ч. л. мёда.',
         approxMacros: '~440 ккал · 20 г Б',
+        approxKcal: 440,
+        approxProtein: 20,
         hasCreatine: true,
       },
     ],
@@ -66,7 +87,7 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
     name: 'Сырные лаваши (минимум готовки)',
     shortName: 'Сырные лаваши',
     tag: 'Быстрый день',
-    totals: '~2850 ккал · Б ~120 г',
+    totals: '~2855 ккал · Б ~130 г',
     meals: [
       {
         id: 'lv-1',
@@ -75,6 +96,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           '2 горячих бутерброда с сыром (2 куска хлеба + 50 г сыра + 10 г масла) + баночка йогурта (150 г) + банан + сладкий чай или какао на молоке.',
         approxMacros: '~740 ккал · 27 г Б',
+        approxKcal: 740,
+        approxProtein: 27,
       },
       {
         id: 'lv-2',
@@ -82,6 +105,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         label: 'Компактный перекус в колледже',
         description: '40 г арахиса/орехов + 1 творожный сырок (или булочка/пряник).',
         approxMacros: '~380 ккал · 13 г Б',
+        approxKcal: 380,
+        approxProtein: 13,
       },
       {
         id: 'lv-3',
@@ -89,6 +114,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         label: 'Обед в столовой колледжа',
         description: 'Первое + гарнир + курица/запеканка + кусок хлеба + напиток.',
         approxMacros: '~650 ккал · 25 г Б',
+        approxKcal: 650,
+        approxProtein: 25,
       },
       {
         id: 'lv-4',
@@ -97,6 +124,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Горячие конвертики из лаваша: 1 лист лаваша (70–80 г) + 120 г готовой курицы + 40 г сыра + 1 ст. л. сметаны/греческого йогурта + огурец/капуста.',
         approxMacros: '~615 ккал · 42 г Б',
+        approxKcal: 615,
+        approxProtein: 42,
       },
       {
         id: 'lv-5',
@@ -105,6 +134,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Рис или гречка (~200 г готового) с 10 г масла + 80–100 г курицы (либо 2 сырных тоста + стакан ряженки/молока 250 мл).',
         approxMacros: '~470 ккал · 23 г Б',
+        approxKcal: 470,
+        approxProtein: 23,
         hasCreatine: true,
       },
     ],
@@ -115,7 +146,7 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
     name: 'Домашняя гречка и картошка',
     shortName: 'Гречка и картошка',
     tag: 'Сытная классика',
-    totals: '~2800 ккал · Б ~115 г',
+    totals: '~2800 ккал · Б ~119 г',
     meals: [
       {
         id: 'hm-1',
@@ -124,6 +155,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Гречка с молоком (70 г сухой гречки + 200 мл молока + 10 г масла) + 35 г сыра вприкуску + кусок хлеба с мёдом или яблоко.',
         approxMacros: '~680 ккал · 25 г Б',
+        approxKcal: 680,
+        approxProtein: 25,
       },
       {
         id: 'hm-2',
@@ -131,6 +164,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         label: 'Компактный перекус в колледже',
         description: 'Питьевой йогурт или ряженка (300 мл) + 2–3 овсяных печенья.',
         approxMacros: '~360 ккал · 11 г Б',
+        approxKcal: 360,
+        approxProtein: 11,
       },
       {
         id: 'hm-3',
@@ -138,6 +173,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         label: 'Обед в столовой колледжа',
         description: 'Стандартный обед в столовой (гарнир, курица/суп, хлеб, чай/компот).',
         approxMacros: '~650 ккал · 25 г Б',
+        approxKcal: 650,
+        approxProtein: 25,
       },
       {
         id: 'hm-4',
@@ -146,6 +183,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Варёный или запечённый картофель (250–300 г) с 1 ст. л. сметаны/масла + 150 г тушёного куриного бедра + салат из капусты/огурцов.',
         approxMacros: '~630 ккал · 36 г Б',
+        approxKcal: 630,
+        approxProtein: 36,
       },
       {
         id: 'hm-5',
@@ -154,6 +193,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Греческий йогурт или мягкий творог (200 г) + 1 банан + 20 г орехов + 1 ч. л. мёда или варенья.',
         approxMacros: '~480 ккал · 22 г Б',
+        approxKcal: 480,
+        approxProtein: 22,
         hasCreatine: true,
       },
     ],
@@ -164,23 +205,27 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
     name: 'Выходной день дома',
     shortName: 'Выходной',
     tag: 'Сб / Вс · без столовой',
-    totals: '~2750 ккал · Б ~120 г',
+    totals: '~2720 ккал · Б ~130 г',
     meals: [
       {
         id: 'wk-1',
         time: '09:30',
         label: 'Завтрак дома',
         description:
-          'Без яиц: овсянка (70 г) на молоке с бананом и 20 г орехов + 40 г сыра. Или раз в неделю (по желанию): омлет из 2 яиц с 30 г сыра + 2 тоста + йогурт 150 г.',
+          'Без яиц: овсянка (70 г) на молоке с бананом и 20 г орехов + 40 г сыра. Или раз в неделю: сырный омлет из 2 яиц + 2 тоста + йогурт 150 г.',
         approxMacros: '~750 ккал · 28 г Б',
+        approxKcal: 750,
+        approxProtein: 28,
       },
       {
         id: 'wk-2',
         time: '13:30',
         label: 'Обед дома',
         description:
-          'Плов с курицей или рис в сливочно-сырном соусе (100 г сухого риса + 150 г курицы + 1 ст. л. сметаны/масла + овощи).',
+          'Рис в сливочно-сырном соусе с курицей (100 г сухого риса + 150 г курицы + 1 ст. л. сметаны/масла + овощи).',
         approxMacros: '~730 ккал · 40 г Б',
+        approxKcal: 730,
+        approxProtein: 40,
       },
       {
         id: 'wk-3',
@@ -189,6 +234,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           '2 горячих сэндвича с сыром и курицей (или просто с сыром и помидором) + стакан молока/йогурта + яблоко или мандарины.',
         approxMacros: '~580 ккал · 24 г Б',
+        approxKcal: 580,
+        approxProtein: 24,
       },
       {
         id: 'wk-4',
@@ -197,6 +244,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
         description:
           'Макароны (80 г сухих) с 35 г тёртого сыра + 100 г курицы (или куриная котлета) + свежие овощи.',
         approxMacros: '~660 ккал · 38 г Б',
+        approxKcal: 660,
+        approxProtein: 38,
         hasCreatine: true,
       },
     ],
@@ -204,187 +253,6 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
 };
 
 export const MEAL_PLAN_ORDER: MealPlanId[] = ['classic', 'lavash', 'homestyle', 'weekend'];
-
-export const RECIPES: Recipe[] = [
-  {
-    id: 'chicken-prep',
-    title: 'Заготовка 800 г курицы на 2–3 дня',
-    prepTime: '25 мин',
-    timerSeconds: 20 * 60,
-    timerLabel: 'Таймер тушения / духовки (20 мин)',
-    yieldNote: 'Хватит на 4–5 порций полдника и ужина',
-    ingredients: [
-      '800 г куриного филе бедра или грудки',
-      '1,5 ст. л. растительного масла',
-      '1 ч. л. соли, 1 ч. л. паприки, щепотка чеснока/перца',
-      '50–70 мл воды (если на сковороде)',
-    ],
-    shoppingEntries: [
-      { category: 'proteins', name: 'Куриное филе бедра и/или грудки' },
-      { category: 'fats', name: 'Сливочное и растительное масло' },
-    ],
-    steps: [
-      'Нарежь курицу средними кусочками (как на гуляш — так готовится быстрее и не сохнет).',
-      'Посоли, добавь паприку, чеснок и масло, перемешай прямо в миске или на сковороде.',
-      'Сковорода: обжарь 4–5 минут на среднем огне, влей немного воды, накрой крышкой и туши 15–20 минут. Духовка: в форме под фольгой при 190 °C — 25 минут.',
-      'Остуди и убери в контейнер в холодильник — потом греется в микроволновке ровно 2 минуты.',
-    ],
-  },
-  {
-    id: 'cheese-lavash',
-    title: 'Горячие сырные конвертики в лаваше',
-    prepTime: '7 мин',
-    timerSeconds: 4 * 60,
-    timerLabel: 'Обжарка с двух сторон (4 мин)',
-    yieldNote: '1 сытный полдник (~615 ккал, 42 г Б)',
-    ingredients: [
-      '1 лист тонкого лаваша (70–80 г)',
-      '120 г готовой курицы (порезать мелко)',
-      '40 г твёрдого сыра (натереть или ломтиками)',
-      '1 ст. л. сметаны или греческого йогурта',
-      'Пара кружков огурца / немного капусты',
-    ],
-    shoppingEntries: [
-      { category: 'carbs', name: 'Тонкий лаваш (для конвертиков)' },
-      { category: 'proteins', name: 'Куриное филе бедра и/или грудки' },
-      { category: 'proteins', name: 'Сыр твёрдый (Российский / Тильзитер / Гауда)' },
-      { category: 'fats', name: 'Сметана 15–20%' },
-      { category: 'produce', name: 'Огурцы, помидоры, капуста' },
-    ],
-    steps: [
-      'Разложи лист лаваша, смажь центр сметаной или греческим йогуртом.',
-      'Выложи нарезанную курицу, сыр и тонко порезанный огурец.',
-      'Сверни плотным конвертом, чтобы сыр не вытек.',
-      'Обжарь на сухой сковороде на среднем огне по 2 минуты с каждой стороны до хрустящей корочки и расплавленного сыра.',
-    ],
-  },
-  {
-    id: 'milk-oats',
-    title: 'Овсянка на молоке за 6 минут',
-    prepTime: '6 мин',
-    timerSeconds: 5 * 60,
-    timerLabel: 'Варка овсянки (5 мин)',
-    yieldNote: 'Утренний завтрак без тяжести',
-    ingredients: [
-      '60 г овсяных хлопьев (варки 3–5 мин)',
-      '200 мл молока + 50 мл воды',
-      '10 г сливочного масла',
-      '1 ч. л. мёда (или сахара) + щепотка соли',
-      'Половинка или целый банан (по желанию)',
-    ],
-    shoppingEntries: [
-      { category: 'carbs', name: 'Овсяные хлопья (варки 3–10 мин)' },
-      { category: 'snacks', name: 'Молоко (1–2 л)' },
-      { category: 'fats', name: 'Сливочное и растительное масло' },
-      { category: 'produce', name: 'Бананы' },
-      { category: 'snacks', name: 'Мёд, варенье, какао-порошок' },
-    ],
-    steps: [
-      'Вылей молоко и воду в кастрюлю, добавь щепотку соли и доведи почти до кипения.',
-      'Всыпь хлопья, убавь огонь на минимум и вари 4–5 минут, периодически помешивая.',
-      'Выключи огонь, положи кусочек сливочного масла, мёд и нарезанный банан.',
-    ],
-  },
-  {
-    id: 'hot-sandwiches',
-    title: 'Горячие бутерброды с сыром (микроволновка)',
-    prepTime: '2 мин',
-    timerSeconds: 45,
-    timerLabel: 'Разогрев в микроволновке (45 сек)',
-    yieldNote: 'Идеально, когда спешишь на автобус',
-    ingredients: [
-      '2 куска тостового или обычного хлеба',
-      '40–50 г сыра',
-      '10 г сливочного масла (по желанию)',
-      'Опционально: ломтик помидора или кусочек готовой курицы',
-    ],
-    shoppingEntries: [
-      { category: 'carbs', name: 'Хлеб (тостовый/зерновой) и тонкий лаваш' },
-      { category: 'proteins', name: 'Сыр твёрдый (Российский / Тильзитер / Гауда)' },
-      { category: 'fats', name: 'Сливочное и растительное масло' },
-    ],
-    steps: [
-      'Тонко смажь хлеб сливочным маслом и положи сверху ломтики сыра (можно добавить кусочки готовой курицы).',
-      'Поставь в микроволновку на 35–45 секунд, пока сыр полностью не расплавится.',
-      'Альтернатива: 2 минуты на сухой сковороде под крышкой на маленьком огне.',
-    ],
-  },
-  {
-    id: 'stewed-chicken-potato',
-    title: 'Тушёное куриное бедро с картофелем',
-    prepTime: '30 мин',
-    timerSeconds: 25 * 60,
-    timerLabel: 'Тушение под крышкой (25 мин)',
-    yieldNote: 'Сытный домашний обед/полдник на 2 порции',
-    ingredients: [
-      '300 г филе куриного бедра',
-      '500–600 г картофеля',
-      '1 ст. л. растительного масла + 2 ст. л. сметаны',
-      'Соль, паприка, немного воды (~150 мл)',
-    ],
-    shoppingEntries: [
-      { category: 'proteins', name: 'Куриное филе бедра и/или грудки' },
-      { category: 'carbs', name: 'Картофель' },
-      { category: 'fats', name: 'Сметана 15–20%' },
-    ],
-    steps: [
-      'Нарежь куриное бедро и картофель средними кубиками.',
-      'Обжарь курицу на сковороде 5 минут до лёгкой корочки.',
-      'Закинь картофель, посоли, добавь паприку, воду и сметану, перемешай.',
-      'Накрой крышкой и туши на тихом огне 20–25 минут, пока картофель не станет мягким.',
-    ],
-  },
-  {
-    id: 'creamy-cheese-rice',
-    title: 'Рис с курицей в сливочно-сырном соусе',
-    prepTime: '18 мин',
-    timerSeconds: 15 * 60,
-    timerLabel: 'Варка риса (15 мин)',
-    yieldNote: 'Выходной обед (~730 ккал, 40 г Б)',
-    ingredients: [
-      '100 г сухого риса',
-      '150 г готовой (или сырой нарезанной) курицы',
-      '30 г тёртого сыра',
-      '1,5 ст. л. сметаны + 40 мл тёплой воды',
-      'Соль, щепотка чеснока',
-    ],
-    shoppingEntries: [
-      { category: 'carbs', name: 'Рис и гречка' },
-      { category: 'proteins', name: 'Куриное филе бедра и/или грудки' },
-      { category: 'proteins', name: 'Сыр твёрдый (Российский / Тильзитер / Гауда)' },
-      { category: 'fats', name: 'Сметана 15–20%' },
-    ],
-    steps: [
-      'Промой рис, залей водой 1:2, посоли и вари под крышкой на слабом огне 15 минут.',
-      'На сковороде разогрей курицу, добавь сметану, ложку воды и тёртый сыр — перемешивай 2 минуты до однородного соуса.',
-      'Выложи горячий рис в сковороду к соусу, перемешай и подавай со свежим огурцом.',
-    ],
-  },
-  {
-    id: 'yogurt-dinner',
-    title: 'Йогуртово-банановый ужин без блендера',
-    prepTime: '3 мин',
-    yieldNote: 'Лёгкий вечерний добор белка + креатин',
-    ingredients: [
-      '200 г греческого йогурта (или мягкого творога)',
-      '1 спелый банан',
-      '2–3 овсяных печенья (или 20 г орехов)',
-      '1 ч. л. мёда или варенья',
-      '5 г креатина (запить стаканом воды рядом)',
-    ],
-    shoppingEntries: [
-      { category: 'proteins', name: 'Греческий йогурт (Teos / Epica / Савушкин)' },
-      { category: 'produce', name: 'Бананы' },
-      { category: 'snacks', name: 'Творожные сырки / овсяное печенье / пряники' },
-      { category: 'snacks', name: 'Мёд, варенье, какао-порошок' },
-    ],
-    steps: [
-      'Переложи греческий йогурт в глубокую миску.',
-      'Нарежь банан кружочками и поломай сверху овсяное печенье (или насыпь орехи).',
-      'Полей ложкой мёда — вкусно, сытно и не нужно мыть блендер. После еды выпей 5 г креатина со стаканом воды.',
-    ],
-  },
-];
 
 export const SUBSTITUTIONS = {
   carbs: [
@@ -453,7 +321,7 @@ export const DEFAULT_SHOPPING_ITEMS: ShoppingItem[] = [
     id: 'sh-p4',
     category: 'proteins',
     name: 'Мягкий творог или творог 5%',
-    note: 'По желанию, на чередование с йогуртом',
+    note: 'На чередование с йогуртом',
     checked: false,
   },
 
@@ -525,3 +393,36 @@ export const DEFAULT_SHOPPING_ITEMS: ShoppingItem[] = [
   },
   { id: 'sh-s4', category: 'snacks', name: 'Мёд, варенье, какао-порошок', checked: false },
 ];
+
+/** Считает примерные ккал и белок за день (отмеченные приёмы пищи + записи столовой) */
+export function calculateDailyNutritionTotals(
+  selectedMealPlanId: MealPlanId,
+  mealsDone: Record<string, boolean>,
+  cafeteriaEntries: { kcal: number; protein: number }[],
+): { kcal: number; protein: number; mealsCount: number; totalMeals: number } {
+  const plan = MEAL_PLANS[selectedMealPlanId] ?? MEAL_PLANS.classic;
+  const hasCafeteriaItems = cafeteriaEntries.length > 0;
+
+  let kcal = 0;
+  let protein = 0;
+  let mealsCount = 0;
+
+  for (const meal of plan.meals) {
+    if (mealsDone[meal.id]) {
+      mealsCount += 1;
+      // Если пользователь подробно записал обед в столовой по позициям, не удваиваем стандартный пункт «Обед в столовой»
+      const isCafeteriaMeal = meal.label.toLowerCase().includes('столов');
+      if (!(isCafeteriaMeal && hasCafeteriaItems)) {
+        kcal += meal.approxKcal;
+        protein += meal.approxProtein;
+      }
+    }
+  }
+
+  for (const entry of cafeteriaEntries) {
+    kcal += entry.kcal;
+    protein += entry.protein;
+  }
+
+  return { kcal, protein, mealsCount, totalMeals: plan.meals.length };
+}
