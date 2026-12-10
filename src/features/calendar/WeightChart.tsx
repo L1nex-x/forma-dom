@@ -4,21 +4,27 @@ import { formatShortDate } from '../../utils/dates';
 
 interface WeightChartProps {
   entries: WeightEntry[];
+  targetMin?: number;
+  targetMax?: number;
 }
 
-export const WeightChart = memo(function WeightChart({ entries }: WeightChartProps) {
+export const WeightChart = memo(function WeightChart({
+  entries,
+  targetMin = 62,
+  targetMax = 64,
+}: WeightChartProps) {
   if (entries.length === 0) return null;
 
   const width = 320;
-  const height = 156;
+  const height = 160;
   const padLeft = 36;
   const padRight = 16;
   const padTop = 18;
   const padBottom = 26;
 
   const weights = entries.map((e) => e.kg);
-  const rawMin = Math.min(...weights, 58);
-  const rawMax = Math.max(...weights, 63);
+  const rawMin = Math.min(...weights, targetMin - 3.5);
+  const rawMax = Math.max(...weights, targetMax + 0.5);
   const minVal = Math.floor(rawMin - 0.5);
   const maxVal = Math.ceil(rawMax + 0.5);
   const range = Math.max(1, maxVal - minVal);
@@ -40,19 +46,19 @@ export const WeightChart = memo(function WeightChart({ entries }: WeightChartPro
   }));
 
   const polyline = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const goalLowY = toY(62);
-  const goalHighY = toY(64);
+  const goalLowY = toY(targetMin);
+  const goalHighY = toY(targetMax);
   const yTicks = [minVal, (minVal + maxVal) / 2, maxVal];
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-canvas p-2.5">
+    <div className="overflow-hidden rounded-2xl bg-canvas p-2.5">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="h-40 w-full"
         role="img"
         aria-label="График веса"
       >
-        {/* Целевой коридор 62–64 кг */}
+        {/* Целевой коридор */}
         {goalLowY >= padTop && goalHighY <= height - padBottom && (
           <rect
             x={padLeft}
@@ -62,8 +68,9 @@ export const WeightChart = memo(function WeightChart({ entries }: WeightChartPro
               4,
               Math.min(height - padBottom, goalLowY) - Math.max(padTop, goalHighY),
             )}
+            rx="4"
             fill="var(--sage)"
-            fillOpacity="0.14"
+            fillOpacity="0.16"
           />
         )}
 
@@ -100,7 +107,7 @@ export const WeightChart = memo(function WeightChart({ entries }: WeightChartPro
             points={polyline}
             fill="none"
             stroke="var(--accent)"
-            strokeWidth="2.5"
+            strokeWidth="2.75"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -114,7 +121,7 @@ export const WeightChart = memo(function WeightChart({ entries }: WeightChartPro
               <circle
                 cx={p.x}
                 cy={p.y}
-                r={isLast ? 4.5 : 3.2}
+                r={isLast ? 4.8 : 3.2}
                 fill={isLast ? 'var(--accent)' : 'var(--bg-surface)'}
                 stroke="var(--accent)"
                 strokeWidth="2"
@@ -137,13 +144,13 @@ export const WeightChart = memo(function WeightChart({ entries }: WeightChartPro
 
         <text
           x={width - padRight - 4}
-          y={Math.max(padTop + 9, goalHighY + 11)}
+          y={Math.max(padTop + 10, goalHighY + 11)}
           textAnchor="end"
           fill="var(--sage)"
           fontSize="9"
           fontFamily="monospace"
         >
-          Цель 62–64 кг
+          Цель {targetMin}–{targetMax} кг
         </text>
       </svg>
     </div>

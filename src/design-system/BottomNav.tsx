@@ -12,20 +12,36 @@ const NAV_ITEMS: { id: TabId; label: string; icon: ComponentType<{ className?: s
   { id: 'today', label: 'Сегодня', icon: Home },
   { id: 'workout', label: 'Тренировка', icon: Dumbbell },
   { id: 'nutrition', label: 'Питание', icon: UtensilsCrossed },
-  { id: 'progress', label: 'Календарь', icon: CalendarDays },
+  { id: 'progress', label: 'Прогресс', icon: CalendarDays },
 ];
 
+/** Плавающая нижняя док-панель с Material-3 капсулой и плавным переходом индикатора */
 export const BottomNav = memo(function BottomNav({
   activeTab,
   onSelect,
   hasActiveWorkout,
 }: BottomNavProps) {
+  const activeIndex = Math.max(
+    0,
+    NAV_ITEMS.findIndex((i) => i.id === activeTab),
+  );
+
   return (
-    <nav
-      aria-label="Основная навигация"
-      className="fixed right-0 bottom-0 left-0 z-40 border-t border-line bg-surface"
-    >
-      <div className="safe-bottom-nav mx-auto grid max-w-md grid-cols-4 px-1.5 pt-1.5">
+    <div className="safe-bottom-dock pointer-events-none fixed right-0 bottom-0 left-0 z-40 px-3 pt-1">
+      <nav
+        aria-label="Основная навигация"
+        className="pointer-events-auto relative mx-auto grid max-w-md grid-cols-4 rounded-[26px] border border-line-strong bg-surface p-1.5 shadow-sm"
+      >
+        {/* Скользящая активная капсула строго на GPU transform */}
+        <span
+          aria-hidden="true"
+          className="segment-thumb pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-[20px] bg-accent-soft"
+          style={{
+            width: 'calc((100% - 0.75rem) / 4)',
+            transform: `translateX(${activeIndex * 100}%)`,
+          }}
+        />
+
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
           const Icon = item.icon;
@@ -34,26 +50,24 @@ export const BottomNav = memo(function BottomNav({
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-transform duration-100 active:scale-[0.96] ${
+              className={`relative z-10 flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[20px] px-1 py-1.5 transition-transform duration-100 active:scale-[0.95] ${
                 isActive ? 'text-accent-bright' : 'text-ink-muted hover:text-ink'
               }`}
               aria-current={isActive ? 'page' : undefined}
             >
-              <span
-                className={`relative flex h-8 w-12 items-center justify-center rounded-full ${
-                  isActive ? 'bg-accent-soft' : ''
-                }`}
-              >
-                <Icon className="h-[19px] w-[19px] stroke-[2]" />
+              <span className="relative flex h-6 w-6 items-center justify-center">
+                <Icon
+                  className={`h-[19px] w-[19px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`}
+                />
                 {item.id === 'workout' && hasActiveWorkout && (
                   <span
-                    className="absolute top-1 right-2.5 h-2 w-2 rounded-full bg-sage ring-2 ring-surface"
+                    className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-sage ring-2 ring-surface"
                     aria-hidden="true"
                   />
                 )}
               </span>
               <span
-                className={`max-w-full truncate text-[11px] leading-none ${
+                className={`max-w-full truncate text-[10.5px] leading-none ${
                   isActive ? 'font-bold' : 'font-medium'
                 }`}
               >
@@ -62,7 +76,7 @@ export const BottomNav = memo(function BottomNav({
             </button>
           );
         })}
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 });

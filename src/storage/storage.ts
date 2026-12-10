@@ -3,6 +3,7 @@ import type {
   AccentId,
   AppearancePreferences,
   AppState,
+  BodyMeasurementEntry,
   CafeteriaLogEntry,
   DailyLog,
   DensityMode,
@@ -12,11 +13,12 @@ import type {
   SickModeState,
   ThemeId,
   TipPreferences,
+  UserProfile,
   WorkoutId,
 } from '../types/app';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = ['graphite', 'amoled', 'light', 'warm'];
@@ -41,6 +43,29 @@ export function createDefaultTips(): TipPreferences {
     showSleepHint: true,
     showProgressionHints: true,
     showEyeSafetyHint: true,
+  };
+}
+
+export function createDefaultProfile(startDateKey: string = toDateKey()): UserProfile {
+  return {
+    age: 16,
+    heightCm: 174.5,
+    startWeightKg: 58.5,
+    startDateKey,
+    goalTitle: 'Крепкое подтянутое тело',
+    targetWeightMin: 62,
+    targetWeightMax: 64,
+    weeklyRateLabel: '+0,3–0,4 кг/нед',
+    kcalMin: 2700,
+    kcalMax: 2850,
+    proteinMin: 100,
+    proteinMax: 115,
+    fatMin: 70,
+    fatMax: 85,
+    carbsMin: 370,
+    carbsMax: 415,
+    waterLiters: 2.5,
+    creatineGrams: 5,
   };
 }
 
@@ -80,6 +105,7 @@ export function createInitialState(): AppState {
     keepScreenAwake: true,
     appearance: createDefaultAppearance(),
     tips: createDefaultTips(),
+    profile: createDefaultProfile(todayKey),
     sickMode: createDefaultSickMode(),
     dislikedFoods: [...DEFAULT_DISLIKED_FOODS],
     workoutOverrides: {},
@@ -98,6 +124,7 @@ export function createInitialState(): AppState {
         note: 'Стартовый вес',
       },
     ],
+    bodyMeasurements: [],
   };
 }
 
@@ -218,6 +245,71 @@ function normalizeWorkoutOverrides(
   return result;
 }
 
+function clampNum(raw: unknown, fallback: number, min: number, max: number, decimals = 0): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  const clamped = Math.max(min, Math.min(max, raw));
+  const factor = 10 ** decimals;
+  return Math.round(clamped * factor) / factor;
+}
+
+function normalizeProfile(raw: unknown, fallbackStartDate: string): UserProfile {
+  const d = createDefaultProfile(fallbackStartDate);
+  if (!raw || typeof raw !== 'object') return d;
+  const obj = raw as Partial<UserProfile>;
+  return {
+    age: clampNum(obj.age, d.age, 12, 99, 0),
+    heightCm: clampNum(obj.heightCm, d.heightCm, 120, 230, 1),
+    startWeightKg: clampNum(obj.startWeightKg, d.startWeightKg, 30, 180, 1),
+    startDateKey:
+      typeof obj.startDateKey === 'string' && obj.startDateKey ? obj.startDateKey : d.startDateKey,
+    goalTitle:
+      typeof obj.goalTitle === 'string' && obj.goalTitle.trim()
+        ? obj.goalTitle.trim()
+        : d.goalTitle,
+    targetWeightMin: clampNum(obj.targetWeightMin, d.targetWeightMin, 30, 180, 1),
+    targetWeightMax: clampNum(obj.targetWeightMax, d.targetWeightMax, 30, 180, 1),
+    weeklyRateLabel:
+      typeof obj.weeklyRateLabel === 'string' && obj.weeklyRateLabel.trim()
+        ? obj.weeklyRateLabel.trim()
+        : d.weeklyRateLabel,
+    kcalMin: clampNum(obj.kcalMin, d.kcalMin, 1200, 6000, 0),
+    kcalMax: clampNum(obj.kcalMax, d.kcalMax, 1200, 6500, 0),
+    proteinMin: clampNum(obj.proteinMin, d.proteinMin, 40, 300, 0),
+    proteinMax: clampNum(obj.proteinMax, d.proteinMax, 40, 350, 0),
+    fatMin: clampNum(obj.fatMin, d.fatMin, 25, 200, 0),
+    fatMax: clampNum(obj.fatMax, d.fatMax, 25, 220, 0),
+    carbsMin: clampNum(obj.carbsMin, d.carbsMin, 80, 900, 0),
+    carbsMax: clampNum(obj.carbsMax, d.carbsMax, 80, 950, 0),
+    waterLiters: clampNum(obj.waterLiters, d.waterLiters, 1, 6, 1),
+    creatineGrams: clampNum(obj.creatineGrams, d.creatineGrams, 1, 15, 0),
+  };
+}
+
+function normalizeBodyMeasurements(raw: unknown): BodyMeasurementEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: BodyMeasurementEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<BodyMeasurementEntry>;
+    if (typeof obj.dateKey !== 'string' || !obj.dateKey) continue;
+    const optNum = (v: unknown) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 15 && v <= 200
+        ? Math.round(v * 10) / 10
+        : undefined;
+    entries.push({
+      id: typeof obj.id === 'string' ? obj.id : `bm-${obj.dateKey}-${entries.length + 1}`,
+      dateKey: obj.dateKey,
+      chestCm: optNum(obj.chestCm),
+      shouldersCm: optNum(obj.shouldersCm),
+      bicepsCm: optNum(obj.bicepsCm),
+      waistCm: optNum(obj.waistCm),
+      thighCm: optNum(obj.thighCm),
+      note: typeof obj.note === 'string' ? obj.note.trim() || undefined : undefined,
+    });
+  }
+  return entries.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+}
+
 function normalizeCustomExercises(raw: unknown): Exercise[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
@@ -262,6 +354,14 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     }
   }
 
+  const weightEntries =
+    Array.isArray(parsed.weightEntries) && parsed.weightEntries.length > 0
+      ? parsed.weightEntries
+      : fallback.weightEntries;
+  const earliestWeightDate =
+    [...weightEntries].sort((a, b) => a.dateKey.localeCompare(b.dateKey))[0]?.dateKey ??
+    toDateKey();
+
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     version: CURRENT_SCHEMA_VERSION,
@@ -277,6 +377,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     keepScreenAwake: typeof parsed.keepScreenAwake === 'boolean' ? parsed.keepScreenAwake : true,
     appearance: normalizeAppearance(parsed.appearance),
     tips: normalizeTips(parsed.tips),
+    profile: normalizeProfile(parsed.profile, earliestWeightDate),
     sickMode: normalizeSickMode(parsed.sickMode),
     dislikedFoods:
       parsed.dislikedFoods !== undefined
@@ -291,10 +392,8 @@ export function migrateState(parsed: Partial<AppState>): AppState {
       Array.isArray(parsed.shoppingItems) && parsed.shoppingItems.length > 0
         ? parsed.shoppingItems
         : fallback.shoppingItems,
-    weightEntries:
-      Array.isArray(parsed.weightEntries) && parsed.weightEntries.length > 0
-        ? parsed.weightEntries
-        : fallback.weightEntries,
+    weightEntries,
+    bodyMeasurements: normalizeBodyMeasurements(parsed.bodyMeasurements),
   };
 }
 

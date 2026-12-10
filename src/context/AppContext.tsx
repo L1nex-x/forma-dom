@@ -14,6 +14,7 @@ import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
 import { WORKOUT_PLANS } from '../data/workouts';
 import { syncSystemThemeBar } from '../storage/native';
 import {
+  createDefaultProfile,
   createDeferredSaver,
   createEmptyDailyLog,
   createInitialState,
@@ -24,6 +25,7 @@ import type {
   AccentId,
   ActiveWorkoutSession,
   AppState,
+  BodyMeasurementEntry,
   CafeteriaLogEntry,
   CompletedWorkoutLog,
   DailyLog,
@@ -36,6 +38,7 @@ import type {
   ShoppingCategory,
   ThemeId,
   TipPreferences,
+  UserProfile,
   WorkoutId,
   WorkoutSummaryData,
 } from '../types/app';
@@ -99,9 +102,13 @@ interface AppContextValue {
   };
   removeShoppingItem: (id: string) => void;
   resetShoppingChecks: () => void;
-  // Вес
+  // Вес и показатели профиля
   addWeightEntry: (kg: number, dateKey?: string, note?: string) => void;
   removeWeightEntry: (id: string) => void;
+  updateProfile: (patch: Partial<UserProfile>) => void;
+  resetProfile: () => void;
+  addBodyMeasurement: (entry: Omit<BodyMeasurementEntry, 'id'>) => void;
+  removeBodyMeasurement: (id: string) => void;
   // Внешний вид, подсказки и системные настройки
   setTheme: (theme: ThemeId) => void;
   setAccent: (accent: AccentId) => void;
@@ -846,6 +853,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const updateProfile = useCallback((patch: Partial<UserProfile>) => {
+    setState((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        ...patch,
+      },
+    }));
+  }, []);
+
+  const resetProfile = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      profile: createDefaultProfile(prev.profile.startDateKey || todayKey),
+    }));
+  }, [todayKey]);
+
+  const addBodyMeasurement = useCallback((entry: Omit<BodyMeasurementEntry, 'id'>) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      const filtered = prev.bodyMeasurements.filter((m) => m.dateKey !== entry.dateKey);
+      const next = [
+        ...filtered,
+        {
+          ...entry,
+          id: `bm-${entry.dateKey}-${Date.now()}`,
+        },
+      ].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+      return { ...prev, bodyMeasurements: next };
+    });
+  }, []);
+
+  const removeBodyMeasurement = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      bodyMeasurements: prev.bodyMeasurements.filter((m) => m.id !== id),
+    }));
+  }, []);
+
   const setTheme = useCallback((theme: ThemeId) => {
     setState((prev) => ({
       ...prev,
@@ -948,6 +995,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetShoppingChecks,
       addWeightEntry,
       removeWeightEntry,
+      updateProfile,
+      resetProfile,
+      addBodyMeasurement,
+      removeBodyMeasurement,
       setTheme,
       setAccent,
       setDensity,
@@ -999,6 +1050,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetShoppingChecks,
       addWeightEntry,
       removeWeightEntry,
+      updateProfile,
+      resetProfile,
+      addBodyMeasurement,
+      removeBodyMeasurement,
       setTheme,
       setAccent,
       setDensity,

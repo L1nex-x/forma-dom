@@ -2,48 +2,65 @@
 @import "@fontsource-variable/manrope";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* Семантические переменные дизайн-системы «Форма» v2 — адаптируются под 4 темы и 6 акцентов */
+/* Семантические переменные дизайн-системы «Форма» v2.1 — глубина поверхностей вместо однотипных рамок */
 :root {
   color-scheme: dark;
 
-  --bg-canvas: #121417;
-  --bg-surface: #181b20;
-  --bg-surface-raised: #20242b;
-  --bg-surface-pressed: #272c35;
+  --bg-canvas: #0f1115;
+  --bg-surface: #171a20;
+  --bg-surface-raised: #21252e;
+  --bg-surface-pressed: #2a303b;
 
-  --text-ink: #f2f0eb;
-  --text-muted: #98a0ad;
-  --text-subtle: #6d7583;
+  --text-ink: #f3f0ea;
+  --text-muted: #98a0ae;
+  --text-subtle: #6d7685;
 
-  --border-hairline: rgba(242, 240, 235, 0.09);
-  --border-strong: rgba(242, 240, 235, 0.16);
-  --fill-ghost: rgba(242, 240, 235, 0.06);
+  --border-hairline: rgba(243, 240, 234, 0.075);
+  --border-strong: rgba(243, 240, 234, 0.15);
+  --fill-ghost: rgba(243, 240, 234, 0.06);
 
-  /* Акцент по умолчанию — охра */
-  --accent: #d99b3c;
-  --accent-bright: #e9b45e;
-  --accent-soft: #2b2317;
+  /* Акцент по умолчанию — матовая охра */
+  --accent: #de9e3c;
+  --accent-bright: #ecb761;
+  --accent-soft: #2a2216;
   --accent-on: #14120e;
 
   /* Статусные цвета (тёмные темы) */
-  --sage: #5fa87d;
-  --sage-soft: #17281f;
-  --sage-on: #0f1712;
+  --sage: #64b084;
+  --sage-soft: #15281e;
+  --sage-on: #0d1711;
 
-  --terracotta: #d46a50;
-  --terracotta-soft: #2c1b17;
+  --terracotta: #d66c52;
+  --terracotta-soft: #2c1a16;
 
-  --steel: #6894b8;
-  --steel-soft: #17232d;
-  --steel-on: #0e161e;
+  --steel: #6b99be;
+  --steel-soft: #16232e;
+  --steel-on: #0d161e;
 
-  --backdrop-scrim: rgba(8, 10, 13, 0.84);
-  --scrollbar-track: #14171b;
-  --scrollbar-thumb: #313742;
+  --backdrop-scrim: rgba(7, 9, 12, 0.78);
+  --scrollbar-track: #12151a;
+  --scrollbar-thumb: #2f3542;
 
-  --card-pad: 1rem;
+  /* Пружинистая кривая с fallback через cubic-bezier */
+  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-snappy: linear(
+    0,
+    0.012 1%,
+    0.048 2.2%,
+    0.195 5%,
+    0.585 11.5%,
+    0.855 18%,
+    0.992 25%,
+    1.045 33%,
+    1.036 42%,
+    1.007 58%,
+    0.998 76%,
+    1
+  );
+
+  --card-pad: 1.05rem;
   --card-pad-lg: 1.25rem;
-  --stack-gap: 1rem;
+  --stack-gap: 0.95rem;
 
   accent-color: var(--accent);
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -53,99 +70,99 @@
 html[data-theme="amoled"] {
   color-scheme: dark;
   --bg-canvas: #000000;
-  --bg-surface: #0d0f12;
-  --bg-surface-raised: #16191f;
-  --bg-surface-pressed: #1f232b;
+  --bg-surface: #0e1014;
+  --bg-surface-raised: #171a21;
+  --bg-surface-pressed: #21252e;
   --text-ink: #f5f4f0;
   --text-muted: #8e96a3;
   --text-subtle: #646c79;
-  --border-hairline: rgba(255, 255, 255, 0.11);
-  --border-strong: rgba(255, 255, 255, 0.2);
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
   --fill-ghost: rgba(255, 255, 255, 0.07);
   --scrollbar-track: #050505;
   --scrollbar-thumb: #2b303a;
 }
 
-/* Тема 3: Светлая дневная (спокойный известняк, без слепящего белого) */
+/* Тема 3: Светлая дневная (тёплый известняк — мягкий, высокий контраст без слепящего белого) */
 html[data-theme="light"] {
   color-scheme: light;
-  --bg-canvas: #f2efe9;
-  --bg-surface: #fbfaf6;
-  --bg-surface-raised: #eae6dd;
-  --bg-surface-pressed: #dfd9cd;
-  --text-ink: #1a1c20;
-  --text-muted: #585f6b;
+  --bg-canvas: #eeeae2;
+  --bg-surface: #faf8f4;
+  --bg-surface-raised: #e6e1d7;
+  --bg-surface-pressed: #dad3c6;
+  --text-ink: #191b1f;
+  --text-muted: #565d6a;
   --text-subtle: #78808d;
-  --border-hairline: rgba(26, 28, 32, 0.09);
-  --border-strong: rgba(26, 28, 32, 0.17);
-  --fill-ghost: rgba(26, 28, 32, 0.055);
+  --border-hairline: rgba(25, 27, 31, 0.07);
+  --border-strong: rgba(25, 27, 31, 0.15);
+  --fill-ghost: rgba(25, 27, 31, 0.055);
 
-  --sage: #2b7a4e;
-  --sage-soft: #e3f2e9;
-  --sage-on: #fbfaf6;
+  --sage: #2b7b4f;
+  --sage-soft: #e2f2e8;
+  --sage-on: #faf8f4;
 
   --terracotta: #b84a31;
   --terracotta-soft: #f9e6e0;
 
-  --steel: #2f648d;
-  --steel-soft: #e2edf5;
-  --steel-on: #fbfaf6;
+  --steel: #2e658f;
+  --steel-soft: #e1edf6;
+  --steel-on: #faf8f4;
 
-  --backdrop-scrim: rgba(20, 22, 26, 0.56);
-  --scrollbar-track: #e8e4dc;
+  --backdrop-scrim: rgba(18, 20, 24, 0.52);
+  --scrollbar-track: #e6e2da;
   --scrollbar-thumb: #b9b2a4;
 }
 
-/* Тема 4: Тёплый эспрессо / сланец */
+/* Тема 4: Тёплый эспрессо */
 html[data-theme="warm"] {
   color-scheme: dark;
-  --bg-canvas: #171513;
-  --bg-surface: #201d1a;
-  --bg-surface-raised: #292521;
+  --bg-canvas: #141210;
+  --bg-surface: #1e1b18;
+  --bg-surface-raised: #282420;
   --bg-surface-pressed: #332e29;
   --text-ink: #f3ede4;
   --text-muted: #a99f93;
   --text-subtle: #7e756a;
-  --border-hairline: rgba(243, 237, 228, 0.1);
-  --border-strong: rgba(243, 237, 228, 0.18);
+  --border-hairline: rgba(243, 237, 228, 0.085);
+  --border-strong: rgba(243, 237, 228, 0.17);
   --fill-ghost: rgba(243, 237, 228, 0.065);
   --sage: #67ad82;
-  --sage-soft: #1b2a21;
+  --sage-soft: #1a2a20;
   --steel: #749bb9;
-  --steel-soft: #1b252d;
+  --steel-soft: #1a252e;
   --scrollbar-track: #1b1916;
   --scrollbar-thumb: #3c3630;
 }
 
 /* Акцентные палитры (тёмный режим) */
 html[data-accent="ochre"] {
-  --accent: #d99b3c;
-  --accent-bright: #e9b45e;
-  --accent-soft: #2b2317;
+  --accent: #de9e3c;
+  --accent-bright: #ecb761;
+  --accent-soft: #2a2216;
   --accent-on: #14120e;
 }
 html[data-accent="sage"] {
-  --accent: #5fa87d;
-  --accent-bright: #7bc297;
-  --accent-soft: #17291f;
-  --accent-on: #0f1712;
+  --accent: #62ad81;
+  --accent-bright: #7ec79b;
+  --accent-soft: #16291e;
+  --accent-on: #0e1711;
 }
 html[data-accent="cobalt"] {
   --accent: #5b8ee6;
   --accent-bright: #7da9f2;
-  --accent-soft: #182336;
+  --accent-soft: #172336;
   --accent-on: #0d1420;
 }
 html[data-accent="terracotta"] {
-  --accent: #d46a50;
-  --accent-bright: #e5856d;
+  --accent: #d66c52;
+  --accent-bright: #e78870;
   --accent-soft: #2d1b17;
   --accent-on: #190e0b;
 }
 html[data-accent="steel"] {
   --accent: #6c98bc;
   --accent-bright: #8bb4d6;
-  --accent-soft: #18242f;
+  --accent-soft: #172430;
   --accent-on: #0e161d;
 }
 html[data-accent="plum"] {
@@ -158,44 +175,44 @@ html[data-accent="plum"] {
 /* Коррекция контраста акцентов на светлой теме */
 html[data-theme="light"][data-accent="ochre"] {
   --accent: #b97817;
-  --accent-bright: #985f0b;
-  --accent-soft: #f6ebd6;
-  --accent-on: #fbfaf6;
+  --accent-bright: #965d0a;
+  --accent-soft: #f5ead4;
+  --accent-on: #faf8f4;
 }
 html[data-theme="light"][data-accent="sage"] {
   --accent: #2c7c50;
   --accent-bright: #1f643e;
-  --accent-soft: #e2f2e8;
-  --accent-on: #fbfaf6;
+  --accent-soft: #e1f2e7;
+  --accent-on: #faf8f4;
 }
 html[data-theme="light"][data-accent="cobalt"] {
   --accent: #2d62c2;
   --accent-bright: #214ea1;
-  --accent-soft: #e3ecfb;
-  --accent-on: #fbfaf6;
+  --accent-soft: #e2ecfb;
+  --accent-on: #faf8f4;
 }
 html[data-theme="light"][data-accent="terracotta"] {
   --accent: #b94a31;
   --accent-bright: #993923;
   --accent-soft: #f9e6e0;
-  --accent-on: #fbfaf6;
+  --accent-on: #faf8f4;
 }
 html[data-theme="light"][data-accent="steel"] {
   --accent: #336790;
   --accent-bright: #255073;
-  --accent-soft: #e2edf6;
-  --accent-on: #fbfaf6;
+  --accent-soft: #e1edf6;
+  --accent-on: #faf8f4;
 }
 html[data-theme="light"][data-accent="plum"] {
   --accent: #8f4870;
   --accent-bright: #733457;
   --accent-soft: #f5e6ef;
-  --accent-on: #fbfaf6;
+  --accent-on: #faf8f4;
 }
 
 /* Плотность интерфейса и размер шрифта */
 html[data-density="compact"] {
-  --card-pad: 0.75rem;
+  --card-pad: 0.8rem;
   --card-pad-lg: 0.95rem;
   --stack-gap: 0.7rem;
 }
@@ -265,7 +282,6 @@ body {
   overflow-wrap: break-word;
 }
 
-/* Мгновенный отклик на тап без 300ms задержек на Android */
 button,
 a,
 summary,
@@ -280,7 +296,7 @@ label {
   font-variant-numeric: tabular-nums;
 }
 
-/* Изоляция перерисовки карточек при 120 Гц скролле */
+/* Изоляция перерисовки секций для стабильных 120 Гц */
 .card-contain {
   contain: layout style paint;
 }
@@ -299,6 +315,60 @@ label {
   gap: var(--stack-gap);
 }
 
+/* Плавный GPU-индикатор для колец прогресса SVG (только stroke-dashoffset) */
+.ring-stroke-smooth {
+  transition: stroke-dashoffset 0.42s var(--ease-out-quart);
+}
+
+/* Плавно скользящая подложка для SegmentedControl (строго transform) */
+.segment-thumb {
+  transition: transform 0.28s var(--ease-out-quart);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .segment-thumb {
+    transition-timing-function: var(--spring-snappy);
+    transition-duration: 0.42s;
+  }
+}
+
+/* Тактильный отскок чекбокса и бейджа PR (строго transform/opacity, 120 Гц) */
+@keyframes check-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pr-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(3px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-check-pop {
+    animation: check-pop 0.34s var(--ease-out-quart);
+  }
+  .animate-pr-pop {
+    animation: pr-pop 0.42s var(--ease-out-quart);
+  }
+}
+
 /* Нативные раскрывающиеся блоки <details>: без анимации высоты/layout */
 details.disclosure > summary {
   list-style: none;
@@ -315,36 +385,92 @@ details.disclosure[open] > summary .disclosure-chevron {
 
 @media (prefers-reduced-motion: no-preference) {
   details.disclosure .disclosure-chevron {
-    transition: transform 0.16s ease-out;
+    transition: transform 0.18s var(--ease-out-quart);
   }
 }
 
-/* Нативный модальный <dialog> без blur и тяжёлых теней */
-dialog.app-dialog {
+/* Нативный Bottom Sheet (<dialog>) с плавным выездом снизу (@starting-style + allow-discrete + overlay) */
+dialog.app-sheet {
   padding: 0;
-  margin: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 1.25rem;
+  margin: auto auto 0 auto;
+  border: none;
+  border-top: 1px solid var(--border-strong);
+  border-radius: 1.75rem 1.75rem 0 0;
   background-color: var(--bg-surface);
   color: var(--text-ink);
-  width: min(calc(100vw - 1.25rem), 27.5rem);
-  max-height: min(88dvh, 48rem);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+  width: min(100vw, 29rem);
+  max-width: 100vw;
+  max-height: min(90dvh, 52rem);
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
 }
 
-dialog.app-dialog[open] {
+@media (prefers-reduced-motion: no-preference) {
+  dialog.app-sheet {
+    transform: translateY(100%);
+  }
+}
+
+dialog.app-sheet[open] {
   display: flex;
   flex-direction: column;
 }
 
-dialog.app-dialog:modal {
+dialog.app-sheet[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.app-sheet[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.app-sheet[open]:where(:not([data-closing])) {
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    dialog.app-sheet[open]:where(:not([data-closing])) {
+      transform: translateY(100%);
+    }
+  }
+}
+
+dialog.app-sheet:modal {
   overscroll-behavior: contain;
 }
 
-dialog.app-dialog::backdrop {
-  background-color: var(--backdrop-scrim);
+dialog.app-sheet::backdrop {
+  background-color: rgba(0, 0, 0, 0);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.26s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.app-sheet[open]:where(:not([data-closing]))::backdrop {
+  background-color: var(--backdrop-scrim);
+}
+
+@starting-style {
+  dialog.app-sheet[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(0, 0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.app-sheet,
+  dialog.app-sheet::backdrop {
+    transition-duration: 0.1s;
+  }
 }
 
 input[type="number"]::-webkit-inner-spin-button,
@@ -368,6 +494,10 @@ input[type="number"] {
   padding-top: env(safe-area-inset-top);
 }
 
-.safe-bottom-nav {
-  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+.safe-bottom-dock {
+  padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
+}
+
+.safe-bottom-sheet {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

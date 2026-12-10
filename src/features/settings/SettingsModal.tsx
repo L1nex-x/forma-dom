@@ -1,16 +1,19 @@
 import {
   Check,
+  ChevronDown,
   Download,
   HeartPulse,
   Palette,
+  RotateCcw,
   SlidersHorizontal,
   Smartphone,
+  Target,
   Trash2,
   Upload,
   Vibrate,
   Volume2,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
@@ -22,14 +25,23 @@ import { DislikesEditor } from '../nutrition/DislikesEditor';
 
 interface SettingsModalProps {
   open: boolean;
+  initialExpandProfile?: boolean;
   onClose: () => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
 }
 
-export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: SettingsModalProps) {
+export function SettingsModal({
+  open,
+  initialExpandProfile = false,
+  onClose,
+  canInstallPwa,
+  onInstallPwa,
+}: SettingsModalProps) {
   const {
     state,
+    updateProfile,
+    resetProfile,
     setTheme,
     setAccent,
     setDensity,
@@ -46,6 +58,20 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(initialExpandProfile);
+
+  useEffect(() => {
+    if (open) {
+      setProfileOpen(initialExpandProfile);
+    }
+  }, [open, initialExpandProfile]);
+
+  const profile = state.profile;
+
+  const numPatch = (raw: string, fallback: number): number => {
+    const parsed = Number.parseFloat(raw.replace(',', '.'));
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
 
   const handleExport = () => {
     const json = JSON.stringify(state, null, 2);
@@ -88,14 +114,268 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
         onClose();
       }}
       title="Настройки и оформление"
-      subtitle="Форма v2.0.0 · 100% офлайн"
+      subtitle="Форма v2.1.0 · 100% офлайн"
     >
       <div className="space-y-4">
-        {/* 1. Темы и акцент */}
-        <section className="space-y-3 rounded-2xl border border-line bg-surface-raised/55 p-3.5">
+        {/* 1. Редактор «Мои показатели (Точка А и цели)» */}
+        <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
+          <details
+            className="disclosure"
+            open={profileOpen}
+            onToggle={(e) => setProfileOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <Target className="h-4 w-4 shrink-0 text-accent-bright" />
+                <div className="min-w-0">
+                  <h3 className="text-xs font-extrabold tracking-wide text-ink uppercase">
+                    Мои показатели и цели
+                  </h3>
+                  <p className="font-mono text-[11px] text-ink-muted tabular-nums">
+                    {profile.age} лет · {profile.heightCm} см · {profile.startWeightKg} →{' '}
+                    {profile.targetWeightMin}–{profile.targetWeightMax} кг
+                  </p>
+                </div>
+              </div>
+              <ChevronDown className="disclosure-chevron h-4 w-4 shrink-0 text-ink-subtle" />
+            </summary>
+
+            {profileOpen && (
+              <div className="mt-3 space-y-3 border-t border-line pt-3">
+                <label className="block text-[11px] font-semibold text-ink-muted">
+                  Главная цель
+                  <input
+                    type="text"
+                    value={profile.goalTitle}
+                    onChange={(e) => updateProfile({ goalTitle: e.target.value })}
+                    className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                  />
+                </label>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Возраст
+                    <input
+                      type="number"
+                      min={12}
+                      max={99}
+                      value={profile.age}
+                      onChange={(e) =>
+                        updateProfile({ age: Math.round(numPatch(e.target.value, profile.age)) })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </label>
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Рост (см)
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={profile.heightCm}
+                      onChange={(e) =>
+                        updateProfile({ heightCm: numPatch(e.target.value, profile.heightCm) })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </label>
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Старт (кг)
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={profile.startWeightKg}
+                      onChange={(e) =>
+                        updateProfile({
+                          startWeightKg: numPatch(e.target.value, profile.startWeightKg),
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Цель вес от (кг)
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={profile.targetWeightMin}
+                      onChange={(e) =>
+                        updateProfile({
+                          targetWeightMin: numPatch(e.target.value, profile.targetWeightMin),
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </label>
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Цель вес до (кг)
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={profile.targetWeightMax}
+                      onChange={(e) =>
+                        updateProfile({
+                          targetWeightMax: numPatch(e.target.value, profile.targetWeightMax),
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Ккал от / до
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      <input
+                        type="number"
+                        step="50"
+                        value={profile.kcalMin}
+                        onChange={(e) =>
+                          updateProfile({ kcalMin: numPatch(e.target.value, profile.kcalMin) })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                      <input
+                        type="number"
+                        step="50"
+                        value={profile.kcalMax}
+                        onChange={(e) =>
+                          updateProfile({ kcalMax: numPatch(e.target.value, profile.kcalMax) })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                    </div>
+                  </label>
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Белок от / до (г)
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      <input
+                        type="number"
+                        step="5"
+                        value={profile.proteinMin}
+                        onChange={(e) =>
+                          updateProfile({
+                            proteinMin: numPatch(e.target.value, profile.proteinMin),
+                          })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                      <input
+                        type="number"
+                        step="5"
+                        value={profile.proteinMax}
+                        onChange={(e) =>
+                          updateProfile({
+                            proteinMax: numPatch(e.target.value, profile.proteinMax),
+                          })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                    </div>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Жиры от / до (г)
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      <input
+                        type="number"
+                        step="5"
+                        value={profile.fatMin}
+                        onChange={(e) =>
+                          updateProfile({ fatMin: numPatch(e.target.value, profile.fatMin) })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                      <input
+                        type="number"
+                        step="5"
+                        value={profile.fatMax}
+                        onChange={(e) =>
+                          updateProfile({ fatMax: numPatch(e.target.value, profile.fatMax) })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                    </div>
+                  </label>
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Углеводы от / до (г)
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      <input
+                        type="number"
+                        step="10"
+                        value={profile.carbsMin}
+                        onChange={(e) =>
+                          updateProfile({ carbsMin: numPatch(e.target.value, profile.carbsMin) })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                      <input
+                        type="number"
+                        step="10"
+                        value={profile.carbsMax}
+                        onChange={(e) =>
+                          updateProfile({ carbsMax: numPatch(e.target.value, profile.carbsMax) })
+                        }
+                        className="min-h-9 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink"
+                      />
+                    </div>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Вода (л / день)
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={profile.waterLiters}
+                      onChange={(e) =>
+                        updateProfile({
+                          waterLiters: numPatch(e.target.value, profile.waterLiters),
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </label>
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    Креатин (г / день)
+                    <input
+                      type="number"
+                      step="1"
+                      value={profile.creatineGrams}
+                      onChange={(e) =>
+                        updateProfile({
+                          creatineGrams: numPatch(e.target.value, profile.creatineGrams),
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={resetProfile}
+                  className="inline-flex items-center gap-1 rounded-full bg-surface px-3 py-1.5 text-[11px] font-semibold text-ink-muted hover:text-ink"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Вернуть стартовые показатели
+                </button>
+              </div>
+            )}
+          </details>
+        </section>
+
+        {/* 2. Темы и акцент */}
+        <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
           <div className="flex items-center gap-2">
             <Palette className="h-4 w-4 text-accent-bright" />
-            <h3 className="text-xs font-bold tracking-wider text-ink-subtle uppercase">
+            <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
               Тема оформления
             </h3>
           </div>
@@ -108,14 +388,12 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
                   key={theme.id}
                   type="button"
                   onClick={() => setTheme(theme.id)}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-transform duration-100 active:scale-[0.98] ${
-                    active
-                      ? 'border-accent bg-accent-soft'
-                      : 'border-line bg-surface hover:border-line-strong'
+                  className={`flex items-center gap-2.5 rounded-2xl p-2.5 text-left transition-transform duration-100 active:scale-[0.97] ${
+                    active ? 'bg-accent-soft ring-1 ring-accent' : 'bg-surface'
                   }`}
                 >
                   <span
-                    className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line-strong"
+                    className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-line-strong"
                     style={{ backgroundColor: theme.swatchBg }}
                   >
                     <span
@@ -134,7 +412,6 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
             })}
           </div>
 
-          {/* Акцентный цвет */}
           <div className="pt-1">
             <p className="text-[11px] font-semibold text-ink-muted">Акцентный цвет</p>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -145,10 +422,10 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
                     key={accent.id}
                     type="button"
                     onClick={() => setAccent(accent.id)}
-                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.97] ${
+                    className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-xs font-bold transition-transform duration-100 active:scale-[0.97] ${
                       active
-                        ? 'border-accent bg-accent-soft text-accent-bright'
-                        : 'border-line bg-surface text-ink-muted hover:text-ink'
+                        ? 'bg-accent-soft text-accent-bright ring-1 ring-accent'
+                        : 'bg-surface text-ink-muted hover:text-ink'
                     }`}
                   >
                     <span
@@ -164,15 +441,14 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
             </div>
           </div>
 
-          {/* Плотность и размер шрифта */}
           <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
             <div>
               <p className="text-[11px] font-semibold text-ink-muted">Плотность</p>
-              <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
+              <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1">
                 <button
                   type="button"
                   onClick={() => setDensity('standard')}
-                  className={`rounded-lg py-1.5 text-[11px] font-semibold ${
+                  className={`rounded-xl py-1.5 text-[11px] font-bold ${
                     state.appearance.density === 'standard'
                       ? 'bg-accent text-accent-on'
                       : 'text-ink-muted'
@@ -183,7 +459,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
                 <button
                   type="button"
                   onClick={() => setDensity('compact')}
-                  className={`rounded-lg py-1.5 text-[11px] font-semibold ${
+                  className={`rounded-xl py-1.5 text-[11px] font-bold ${
                     state.appearance.density === 'compact'
                       ? 'bg-accent text-accent-on'
                       : 'text-ink-muted'
@@ -196,11 +472,11 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
 
             <div>
               <p className="text-[11px] font-semibold text-ink-muted">Шрифт</p>
-              <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
+              <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1">
                 <button
                   type="button"
                   onClick={() => setFontSize('normal')}
-                  className={`rounded-lg py-1.5 text-[11px] font-semibold ${
+                  className={`rounded-xl py-1.5 text-[11px] font-bold ${
                     state.appearance.fontSize === 'normal'
                       ? 'bg-accent text-accent-on'
                       : 'text-ink-muted'
@@ -211,7 +487,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
                 <button
                   type="button"
                   onClick={() => setFontSize('large')}
-                  className={`rounded-lg py-1.5 text-[11px] font-semibold ${
+                  className={`rounded-xl py-1.5 text-[11px] font-bold ${
                     state.appearance.fontSize === 'large'
                       ? 'bg-accent text-accent-on'
                       : 'text-ink-muted'
@@ -224,11 +500,11 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
           </div>
         </section>
 
-        {/* 2. Управление блоками и подсказками */}
-        <section className="space-y-3 rounded-2xl border border-line bg-surface-raised/55 p-3.5">
+        {/* 3. Блоки и подсказки */}
+        <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-accent-bright" />
-            <h3 className="text-xs font-bold tracking-wider text-ink-subtle uppercase">
+            <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
               Блоки и подсказки
             </h3>
           </div>
@@ -236,7 +512,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-ink">Памятка про столовую</p>
+                <p className="text-xs font-bold text-ink">Памятка про столовую</p>
                 <p className="text-[11px] text-ink-subtle">
                   «Что делать, если дали рыбу, сосиски или нелюбимое мясо»
                 </p>
@@ -250,8 +526,8 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
 
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-ink">Напоминание про сон</p>
-                <p className="text-[11px] text-ink-subtle">Блок отбоя 22:45–23:00 на «Сегодня»</p>
+                <p className="text-xs font-bold text-ink">Напоминание про сон</p>
+                <p className="text-[11px] text-ink-subtle">Плитка сна 22:45–6:40 на «Сегодня»</p>
               </div>
               <ToggleSwitch
                 checked={state.tips.showSleepHint}
@@ -262,7 +538,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
 
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-ink">Подсказки прогрессии</p>
+                <p className="text-xs font-bold text-ink">Подсказки прогрессии</p>
                 <p className="text-[11px] text-ink-subtle">
                   Совет усложнять упражнение после 2 успешных тренировок
                 </p>
@@ -276,7 +552,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
 
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-ink">Памятка про глаза и линзы</p>
+                <p className="text-xs font-bold text-ink">Памятка про глаза и линзы</p>
                 <p className="text-[11px] text-ink-subtle">
                   Напоминание не трогать глаза после грифа в технике
                 </p>
@@ -290,14 +566,14 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
           </div>
         </section>
 
-        {/* 3. Нелюбимые продукты */}
-        <section className="rounded-2xl border border-line bg-surface-raised/55 p-3.5">
+        {/* 4. Нелюбимые продукты */}
+        <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
           <DislikesEditor compact />
         </section>
 
-        {/* 4. Режим и системные опции */}
-        <section className="space-y-3 rounded-2xl border border-line bg-surface-raised/55 p-3.5">
-          <h3 className="text-xs font-bold tracking-wider text-ink-subtle uppercase">
+        {/* 5. Режим и устройство */}
+        <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
+          <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
             Режим и устройство
           </h3>
 
@@ -305,7 +581,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
             <div className="flex min-w-0 items-center gap-2">
               <HeartPulse className="h-4 w-4 shrink-0 text-steel" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-ink">Режим «Болею / Пауза»</p>
+                <p className="text-xs font-bold text-ink">Режим «Болею / Пауза»</p>
                 <p className="text-[11px] text-ink-subtle">Заморозить серию без потерь</p>
               </div>
             </div>
@@ -320,7 +596,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
             <div className="flex min-w-0 items-center gap-2">
               <Smartphone className="h-4 w-4 shrink-0 text-sage" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-ink">Не выключать экран</p>
+                <p className="text-xs font-bold text-ink">Не выключать экран</p>
                 <p className="text-[11px] text-ink-subtle">
                   Во время активной тренировки и таймера
                 </p>
@@ -336,7 +612,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <Volume2 className="h-4 w-4 shrink-0 text-ink-muted" />
-              <span className="text-xs font-semibold text-ink">Звук таймера</span>
+              <span className="text-xs font-bold text-ink">Звук таймера</span>
             </div>
             <ToggleSwitch
               checked={state.soundEnabled}
@@ -348,7 +624,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <Vibrate className="h-4 w-4 shrink-0 text-ink-muted" />
-              <span className="text-xs font-semibold text-ink">Вибрация (Haptics)</span>
+              <span className="text-xs font-bold text-ink">Вибрация (Haptics)</span>
             </div>
             <ToggleSwitch
               checked={state.vibrationEnabled}
@@ -358,20 +634,20 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
           </div>
         </section>
 
-        {/* 5. Бэкап и перенос данных */}
-        <section className="space-y-2.5 rounded-2xl border border-line bg-surface-raised/55 p-3.5">
-          <h3 className="text-xs font-bold tracking-wider text-ink-subtle uppercase">
+        {/* 6. Бэкап данных */}
+        <section className="space-y-2.5 rounded-[22px] bg-surface-raised/65 p-3.5">
+          <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
             Данные и бэкап (JSON)
           </h3>
           <p className="text-[11px] leading-snug text-ink-muted">
-            Все данные хранятся локально на телефоне. Старые бэкапы v1/v2 импортируются без потерь.
+            Все данные хранятся локально. Старые бэкапы v1/v2/v3 импортируются без потерь.
           </p>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={handleExport}
-              className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3 text-xs font-semibold text-ink active:scale-[0.97]"
+              className="flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-bold text-ink active:scale-[0.96]"
             >
               <Download className="h-3.5 w-3.5 text-accent-bright" />
               Экспорт JSON
@@ -379,7 +655,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3 text-xs font-semibold text-ink active:scale-[0.97]"
+              className="flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-bold text-ink active:scale-[0.96]"
             >
               <Upload className="h-3.5 w-3.5 text-sage" />
               Импорт JSON
@@ -396,10 +672,10 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
 
           {statusMsg && (
             <p
-              className={`rounded-xl px-3 py-2 text-xs font-semibold ${
+              className={`rounded-2xl px-3.5 py-2.5 text-xs font-bold ${
                 statusMsg.kind === 'ok'
-                  ? 'border border-sage/35 bg-sage-soft text-sage'
-                  : 'border border-terracotta/35 bg-terracotta-soft text-terracotta'
+                  ? 'bg-sage-soft text-sage'
+                  : 'bg-terracotta-soft text-terracotta'
               }`}
             >
               {statusMsg.text}
@@ -410,7 +686,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
             <button
               type="button"
               onClick={onInstallPwa}
-              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-bold text-accent-on active:scale-[0.98]"
+              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on active:scale-[0.98]"
             >
               <Smartphone className="h-3.5 w-3.5" />
               Установить PWA на экран телефона
@@ -424,22 +700,21 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-terracotta/35 bg-surface px-3 text-xs font-semibold text-terracotta active:scale-[0.98]"
+              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-terracotta-soft px-3 text-xs font-bold text-terracotta active:scale-[0.98]"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Сбросить все данные
             </button>
           ) : (
-            <div className="space-y-2 rounded-2xl border border-terracotta/50 bg-terracotta-soft p-3">
-              <p className="text-xs font-semibold text-ink">
-                Точно удалить всю историю тренировок и замеров? Перед этим лучше сделать Экспорт
-                JSON.
+            <div className="space-y-2 rounded-[22px] bg-terracotta-soft p-3.5">
+              <p className="text-xs font-bold text-ink">
+                Точно удалить всю историю тренировок, замеров и настроек?
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="min-h-9 rounded-xl border border-line-strong bg-surface text-xs font-semibold text-ink"
+                  className="min-h-9 rounded-xl bg-surface text-xs font-bold text-ink"
                 >
                   Отмена
                 </button>
@@ -450,7 +725,7 @@ export function SettingsModal({ open, onClose, canInstallPwa, onInstallPwa }: Se
                     setConfirmReset(false);
                     setStatusMsg({ kind: 'ok', text: 'Данные сброшены к начальному состоянию.' });
                   }}
-                  className="min-h-9 rounded-xl bg-terracotta text-xs font-bold text-white"
+                  className="min-h-9 rounded-xl bg-terracotta text-xs font-extrabold text-white"
                 >
                   Да, сбросить
                 </button>

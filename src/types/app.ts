@@ -249,6 +249,38 @@ export interface WeightEntry {
   note?: string;
 }
 
+export interface UserProfile {
+  age: number;
+  heightCm: number;
+  startWeightKg: number;
+  startDateKey: string;
+  goalTitle: string;
+  targetWeightMin: number;
+  targetWeightMax: number;
+  weeklyRateLabel: string;
+  kcalMin: number;
+  kcalMax: number;
+  proteinMin: number;
+  proteinMax: number;
+  fatMin: number;
+  fatMax: number;
+  carbsMin: number;
+  carbsMax: number;
+  waterLiters: number;
+  creatineGrams: number;
+}
+
+export interface BodyMeasurementEntry {
+  id: string;
+  dateKey: string;
+  chestCm?: number;
+  shouldersCm?: number;
+  bicepsCm?: number;
+  waistCm?: number;
+  thighCm?: number;
+  note?: string;
+}
+
 export interface ActiveTimer {
   kind: 'rest' | 'plank' | 'cook';
   label: string;
@@ -291,6 +323,7 @@ export interface AppState {
   keepScreenAwake: boolean;
   appearance: AppearancePreferences;
   tips: TipPreferences;
+  profile: UserProfile;
   sickMode: SickModeState;
   /** Список нелюбимых продуктов (нормализованные строки в нижнем регистре) */
   dislikedFoods: string[];
@@ -303,6 +336,7 @@ export interface AppState {
   workoutHistory: CompletedWorkoutLog[];
   shoppingItems: ShoppingItem[];
   weightEntries: WeightEntry[];
+  bodyMeasurements: BodyMeasurementEntry[];
 }
 
 export type CalendarDayStatus = 'full' | 'quick' | 'sick' | 'rest' | 'none';

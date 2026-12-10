@@ -47,8 +47,8 @@ export default defineConfig(({ mode }) => {
               scope: WEB_BASE_PATH,
               display: 'standalone',
               orientation: 'portrait',
-              background_color: '#121417',
-              theme_color: '#121417',
+              background_color: '#0f1115',
+              theme_color: '#0f1115',
               categories: ['fitness', 'health', 'lifestyle'],
               icons: [
                 {

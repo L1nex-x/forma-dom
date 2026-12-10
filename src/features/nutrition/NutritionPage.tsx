@@ -15,13 +15,14 @@ import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   calculateDailyNutritionTotals,
-  MACRO_TARGETS,
   MEAL_PLAN_ORDER,
   MEAL_PLANS,
   SHOPPING_CATEGORY_LABELS,
   SHOPPING_CATEGORY_ORDER,
   SUBSTITUTIONS,
 } from '../../data/nutrition';
+import { ProgressRing } from '../../design-system/ProgressRing';
+import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
 import type { ShoppingCategory } from '../../types/app';
 import { CafeteriaSection } from './CafeteriaSection';
 import { RecipeMatcherSection } from './RecipeMatcherSection';
@@ -45,13 +46,15 @@ export function NutritionPage() {
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState<ShoppingCategory>('snacks');
 
+  const profile = state.profile;
   const activePlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.classic;
   const totals = calculateDailyNutritionTotals(
     todayLog.selectedMealPlanId,
     todayLog.mealsDone,
     todayLog.cafeteriaEntries,
   );
-  const kcalRatio = Math.min(1, totals.kcal / MACRO_TARGETS.kcalNumeric);
+  const kcalMid = Math.round((profile.kcalMin + profile.kcalMax) / 2);
+  const kcalRatio = Math.min(1, totals.kcal / Math.max(1, kcalMid));
 
   const handleAddShopping = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,92 +63,80 @@ export function NutritionPage() {
     setNewItemName('');
   };
 
-  const navButtons: { id: NutritionTab; label: string; icon: typeof BookOpen; badge?: number }[] = [
+  const tabOptions: SegmentOption<NutritionTab>[] = [
     { id: 'meals', label: 'Рацион', icon: BookOpen },
     { id: 'matcher', label: 'Подбор', icon: Sparkles },
     {
       id: 'cafeteria',
       label: 'Столовая',
       icon: Utensils,
-      badge: todayLog.cafeteriaEntries.length || undefined,
+      badge: todayLog.cafeteriaEntries.length,
     },
     { id: 'recipes', label: 'Рецепты', icon: ChefHat },
     {
       id: 'shopping',
       label: 'Покупки',
       icon: ShoppingCart,
-      badge: state.shoppingItems.filter((i) => !i.checked).length || undefined,
+      badge: state.shoppingItems.filter((i) => !i.checked).length,
     },
   ];
 
   return (
     <div className="app-stack pb-6">
-      {/* Компактная плашка дневных ориентиров + живой подсчёт */}
-      <section className="card-contain card-pad rounded-2xl border border-line bg-surface">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-bold tracking-wider text-ink-subtle uppercase">
-              Ориентир дня
-            </p>
-            <p className="mt-0.5 font-mono text-base font-bold text-ink tabular-nums">
-              {totals.kcal}{' '}
-              <span className="text-xs font-normal text-ink-muted">
-                / {MACRO_TARGETS.kcal} ккал
-              </span>
-            </p>
-          </div>
-          <div className="text-right font-mono text-xs tabular-nums">
-            <span className="font-bold text-accent-bright">{totals.protein} г</span>
-            <span className="text-ink-muted"> / {MACRO_TARGETS.protein} Б</span>
-          </div>
-        </div>
+      {/* Компактная Bento-шапка дневных целей с SVG-кольцом */}
+      <section className="card-contain flex items-center justify-between gap-3.5 rounded-[26px] bg-surface p-4">
+        <ProgressRing
+          progress={kcalRatio}
+          size={62}
+          strokeWidth={5.5}
+          color="var(--accent)"
+          trackColor="var(--bg-surface-raised)"
+          ariaLabel="Прогресс калорий за день"
+        >
+          <span className="font-mono text-xs font-extrabold text-accent-bright tabular-nums">
+            {Math.round(kcalRatio * 100)}%
+          </span>
+        </ProgressRing>
 
-        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-raised">
-          <div
-            className="h-full w-full origin-left rounded-full bg-accent transition-transform duration-200"
-            style={{ transform: `scaleX(${kcalRatio})` }}
-          />
-        </div>
-
-        <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-ink-subtle tabular-nums">
-          <span>Жиры {MACRO_TARGETS.fat}</span>
-          <span>Углеводы {MACRO_TARGETS.carbs}</span>
-          <span>Вода {MACRO_TARGETS.waterLiters} л</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold tracking-wider text-ink-subtle uppercase">
+            Ориентир дня
+          </p>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
+            <span className="font-mono text-[22px] leading-none font-extrabold text-ink tabular-nums">
+              {totals.kcal}
+            </span>
+            <span className="font-mono text-xs text-ink-muted tabular-nums">
+              / {profile.kcalMin}–{profile.kcalMax} ккал
+            </span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+            <span>
+              Б <strong className="text-accent-bright">{totals.protein}</strong>/
+              {profile.proteinMin}–{profile.proteinMax} г
+            </span>
+            <span>
+              Ж {profile.fatMin}–{profile.fatMax}
+            </span>
+            <span>
+              У {profile.carbsMin}–{profile.carbsMax}
+            </span>
+          </div>
         </div>
       </section>
 
-      {/* Переключатель подразделов — скроллируемый на узких экранах */}
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-        {navButtons.map((btn) => {
-          const Icon = btn.icon;
-          const active = subTab === btn.id;
-          return (
-            <button
-              key={btn.id}
-              type="button"
-              onClick={() => setSubTab(btn.id)}
-              className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-transform duration-100 active:scale-[0.97] ${
-                active
-                  ? 'border-accent/60 bg-accent-soft text-accent-bright'
-                  : 'border-line bg-surface text-ink-muted hover:text-ink'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span>{btn.label}</span>
-              {btn.badge !== undefined && (
-                <span className="rounded-md bg-ghost px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums">
-                  {btn.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {/* Скользящий сегментированный переключатель (GPU translateX, 120 Гц) */}
+      <SegmentedControl
+        options={tabOptions}
+        value={subTab}
+        onChange={setSubTab}
+        ariaLabel="Разделы питания"
+        stacked
+      />
 
       {/* 1. РАЦИОН */}
       {subTab === 'meals' && (
         <div className="space-y-3">
-          {/* Выбор одного из 4 конструкторов рациона */}
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
             {MEAL_PLAN_ORDER.map((id) => {
               const plan = MEAL_PLANS[id];
@@ -155,13 +146,11 @@ export function NutritionPage() {
                   key={id}
                   type="button"
                   onClick={() => setMealPlan(id)}
-                  className={`shrink-0 rounded-xl border px-3 py-2 text-left transition-transform duration-100 active:scale-[0.97] ${
-                    active
-                      ? 'border-accent/55 bg-accent-soft text-accent-bright'
-                      : 'border-line bg-surface text-ink-muted'
+                  className={`shrink-0 rounded-2xl px-3.5 py-2 text-left transition-transform duration-100 active:scale-[0.96] ${
+                    active ? 'bg-accent text-accent-on' : 'bg-surface text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <p className="text-xs font-bold">{plan.shortName}</p>
+                  <p className="text-xs font-extrabold">{plan.shortName}</p>
                   <p className="mt-0.5 text-[10px] opacity-80">{plan.tag}</p>
                 </button>
               );
@@ -169,13 +158,12 @@ export function NutritionPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <h2 className="text-sm font-bold text-ink">{activePlan.name}</h2>
-            <span className="font-mono text-xs text-ink-muted tabular-nums">
+            <h2 className="text-sm font-extrabold text-ink">{activePlan.name}</h2>
+            <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
               {activePlan.totals}
             </span>
           </div>
 
-          {/* Список приёмов пищи */}
           <div className="space-y-2.5">
             {activePlan.meals.map((meal) => {
               const done = Boolean(todayLog.mealsDone[meal.id]);
@@ -184,17 +172,14 @@ export function NutritionPage() {
                   key={meal.id}
                   type="button"
                   onClick={() => toggleMealDone(meal.id)}
-                  className={`card-contain card-pad flex w-full items-start gap-3 rounded-2xl border text-left transition-transform duration-100 active:scale-[0.99] ${
-                    done
-                      ? 'border-sage/40 bg-sage-soft/80'
-                      : 'border-line bg-surface hover:border-line-strong'
+                  className={`card-contain card-pad flex w-full items-start gap-3 rounded-[22px] text-left transition-transform duration-100 active:scale-[0.985] ${
+                    done ? 'bg-sage-soft' : 'bg-surface'
                   }`}
                 >
                   <span
-                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${
-                      done
-                        ? 'border-sage bg-sage text-sage-on'
-                        : 'border-line-strong bg-surface-raised'
+                    key={`${meal.id}-${done ? '1' : '0'}`}
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                      done ? 'animate-check-pop bg-sage text-sage-on' : 'bg-surface-raised'
                     }`}
                   >
                     {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
@@ -203,7 +188,7 @@ export function NutritionPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold text-accent-bright tabular-nums">
+                        <span className="font-mono text-xs font-extrabold text-accent-bright tabular-nums">
                           {meal.time}
                         </span>
                         <span
@@ -214,7 +199,7 @@ export function NutritionPage() {
                           {meal.label}
                         </span>
                       </div>
-                      <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold text-ink-subtle tabular-nums">
                         {meal.approxMacros}
                       </span>
                     </div>
@@ -226,12 +211,12 @@ export function NutritionPage() {
                     {(meal.hasCreatine || meal.tip) && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {meal.hasCreatine && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-bright">
-                            <Pill className="h-3 w-3" /> + 5 г креатина
+                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent-bright">
+                            <Pill className="h-3 w-3" /> + {profile.creatineGrams} г креатина
                           </span>
                         )}
                         {meal.tip && (
-                          <span className="rounded-md bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
+                          <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-[11px] text-ink-muted">
                             {meal.tip}
                           </span>
                         )}
@@ -243,11 +228,10 @@ export function NutritionPage() {
             })}
           </div>
 
-          {/* Быстрая карточка перехода в Столовую */}
           <button
             type="button"
             onClick={() => setSubTab('cafeteria')}
-            className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-line-strong bg-surface-raised px-4 py-3 text-left active:scale-[0.99]"
+            className="flex min-h-13 w-full items-center justify-between gap-3 rounded-[22px] bg-surface-raised px-4 py-3 text-left active:scale-[0.985]"
           >
             <div className="flex min-w-0 items-center gap-2.5">
               <Utensils className="h-4 w-4 shrink-0 text-accent-bright" />
@@ -255,18 +239,19 @@ export function NutritionPage() {
                 <p className="text-xs font-bold text-ink">Записать обед в столовой по граммам</p>
                 <p className="text-[11px] text-ink-muted">
                   {todayLog.cafeteriaEntries.length > 0
-                    ? `Уже записано позиций: ${todayLog.cafeteriaEntries.length}`
+                    ? `Записано позиций: ${todayLog.cafeteriaEntries.length}`
                     : 'Суп, гарнир, куриная котлета, салат, хлеб...'}
                 </p>
               </div>
             </div>
-            <span className="shrink-0 text-xs font-bold text-accent-bright">Открыть</span>
+            <span className="shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-bold text-accent-bright">
+              Открыть
+            </span>
           </button>
 
-          {/* Выручалка про столовую (скрывается в настройках) */}
           {state.tips.showCafeteriaWarning && (
-            <div className="card-contain card-pad rounded-2xl border border-terracotta/35 bg-terracotta-soft">
-              <div className="flex items-start gap-2">
+            <div className="card-contain card-pad rounded-[22px] bg-terracotta-soft">
+              <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-ink">
@@ -280,20 +265,19 @@ export function NutritionPage() {
             </div>
           )}
 
-          {/* Быстрые замены */}
-          <section className="card-contain card-pad space-y-3 rounded-2xl border border-line bg-surface">
+          <section className="card-contain card-pad space-y-3 rounded-[24px] bg-surface">
             <h3 className="text-xs font-bold tracking-wider text-ink-subtle uppercase">
               Шпаргалка быстрых замен
             </h3>
             <div className="space-y-2.5 text-xs">
               <div>
-                <p className="font-semibold text-ink">Взаимозаменяемые гарниры</p>
+                <p className="font-bold text-ink">Взаимозаменяемые гарниры</p>
                 <p className="mt-0.5 leading-relaxed text-ink-muted">
                   {SUBSTITUTIONS.carbs.join(' · ')}
                 </p>
               </div>
               <div>
-                <p className="font-semibold text-ink">Равноценный белок</p>
+                <p className="font-bold text-ink">Равноценный белок</p>
                 <ul className="mt-1 space-y-1 text-ink-muted">
                   {SUBSTITUTIONS.proteins.map((line) => (
                     <li key={line}>• {line}</li>
@@ -301,7 +285,7 @@ export function NutritionPage() {
                 </ul>
               </div>
               <div>
-                <p className="font-semibold text-ink">Быстрый добор +350–450 ккал</p>
+                <p className="font-bold text-ink">Быстрый добор +350–450 ккал</p>
                 <ul className="mt-1 space-y-1 text-ink-muted">
                   {SUBSTITUTIONS.quickCalories.map((line) => (
                     <li key={line}>• {line}</li>
@@ -325,16 +309,16 @@ export function NutritionPage() {
       {/* 5. СПИСОК ПОКУПОК */}
       {subTab === 'shopping' && (
         <div className="space-y-3">
-          <div className="card-contain card-pad space-y-2.5 rounded-2xl border border-line bg-surface">
+          <div className="card-contain card-pad space-y-3 rounded-[24px] bg-surface">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-ink">Список покупок</h2>
+              <h2 className="text-sm font-extrabold text-ink">Список покупок</h2>
               <button
                 type="button"
                 onClick={resetShoppingChecks}
-                className="flex items-center gap-1 rounded-lg border border-line bg-surface-raised px-2.5 py-1 text-xs font-semibold text-ink-muted hover:text-ink"
+                className="flex items-center gap-1 rounded-full bg-surface-raised px-3 py-1.5 text-xs font-semibold text-ink-muted hover:text-ink"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Сбросить галочки
+                Сбросить
               </button>
             </div>
 
@@ -344,13 +328,13 @@ export function NutritionPage() {
                 value={newItemName}
                 onChange={(e) => setNewItemName(e.target.value)}
                 placeholder="Добавить свой продукт..."
-                className="min-h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface-raised px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                className="min-h-10 min-w-0 flex-1 rounded-2xl bg-surface-raised px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
               />
               <select
                 value={newItemCategory}
                 onChange={(e) => setNewItemCategory(e.target.value as ShoppingCategory)}
                 aria-label="Категория продукта"
-                className="min-h-10 rounded-xl border border-line bg-surface-raised px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                className="min-h-10 rounded-2xl bg-surface-raised px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               >
                 {SHOPPING_CATEGORY_ORDER.map((cat) => (
                   <option key={cat} value={cat}>
@@ -360,7 +344,7 @@ export function NutritionPage() {
               </select>
               <button
                 type="submit"
-                className="flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-accent px-3 text-xs font-bold text-accent-on active:scale-[0.97]"
+                className="flex min-h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on active:scale-[0.95]"
                 aria-label="Добавить в покупки"
               >
                 <Plus className="h-4 w-4" />
@@ -372,30 +356,25 @@ export function NutritionPage() {
             const items = state.shoppingItems.filter((i) => i.category === cat);
             if (items.length === 0) return null;
             return (
-              <section
-                key={cat}
-                className="card-contain card-pad rounded-2xl border border-line bg-surface"
-              >
+              <section key={cat} className="card-contain card-pad rounded-[24px] bg-surface">
                 <h3 className="text-xs font-bold tracking-wider text-ink-subtle uppercase">
                   {SHOPPING_CATEGORY_LABELS[cat]}
                 </h3>
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-2.5 space-y-1.5">
                   {items.map((item) => (
                     <li key={item.id} className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => toggleShoppingItem(item.id)}
-                        className={`flex min-h-11 min-w-0 flex-1 items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-transform duration-100 active:scale-[0.99] ${
+                        className={`flex min-h-11 min-w-0 flex-1 items-start gap-2.5 rounded-2xl px-3.5 py-2.5 text-left transition-transform duration-100 active:scale-[0.985] ${
                           item.checked
-                            ? 'border-sage/35 bg-sage-soft/65 text-ink-muted line-through'
-                            : 'border-line bg-surface-raised/50 text-ink'
+                            ? 'bg-sage-soft/75 text-ink-muted line-through'
+                            : 'bg-surface-raised/60 text-ink'
                         }`}
                       >
                         <span
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                            item.checked
-                              ? 'border-sage bg-sage text-sage-on'
-                              : 'border-line-strong bg-surface'
+                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                            item.checked ? 'animate-check-pop bg-sage text-sage-on' : 'bg-surface'
                           }`}
                         >
                           {item.checked && <Check className="h-3 w-3 stroke-[3]" />}
@@ -415,7 +394,7 @@ export function NutritionPage() {
                         <button
                           type="button"
                           onClick={() => removeShoppingItem(item.id)}
-                          className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-raised text-ink-subtle hover:text-terracotta"
+                          className="flex h-10 w-9 shrink-0 items-center justify-center rounded-2xl bg-surface-raised text-ink-subtle hover:text-terracotta"
                           aria-label={`Удалить ${item.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
