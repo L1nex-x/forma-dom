@@ -28,6 +28,8 @@ export type AccentId =
 
 export type ColorMode = 'vivid' | 'uniform';
 
+export type MotionIntensity = 'max' | 'moderate' | 'calm';
+
 export type DensityMode = 'standard' | 'compact';
 
 export type FontSizeMode = 'normal' | 'large';
@@ -332,6 +334,8 @@ export interface AppearancePreferences {
   theme: ThemeId;
   accent: AccentId;
   colorMode: ColorMode;
+  motionIntensity: MotionIntensity;
+  /** Дублируется синхронно с motionIntensity === 'calm' для обратной совместимости */
   calmMotion: boolean;
   density: DensityMode;
   fontSize: FontSizeMode;

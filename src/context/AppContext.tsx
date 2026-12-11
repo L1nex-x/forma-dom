@@ -12,6 +12,10 @@ import { CAFETERIA_CATALOG, computeCafeteriaMacros } from '../data/cafeteria';
 import { getExerciseById } from '../data/exercises';
 import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
 import { WORKOUT_PLANS } from '../data/workouts';
+import {
+  invalidateParticlePalette,
+  setParticleMotionIntensity,
+} from '../design-system/ParticleLayer';
 import { syncSystemThemeBar } from '../storage/native';
 import {
   createDefaultProfile,
@@ -34,6 +38,7 @@ import type {
   Exercise,
   FontSizeMode,
   MealPlanId,
+  MotionIntensity,
   RecipeShoppingEntry,
   SetLog,
   ShoppingCategory,
@@ -114,6 +119,7 @@ interface AppContextValue {
   setTheme: (theme: ThemeId) => void;
   setAccent: (accent: AccentId) => void;
   setColorMode: (mode: ColorMode) => void;
+  setMotionIntensity: (mode: MotionIntensity) => void;
   toggleCalmMotion: () => void;
   setDensity: (density: DensityMode) => void;
   setFontSize: (fontSize: FontSizeMode) => void;
@@ -168,7 +174,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     root.dataset.theme = state.appearance.theme;
     root.dataset.accent = state.appearance.accent;
     root.dataset.colorMode = state.appearance.colorMode;
-    root.dataset.motion = state.appearance.calmMotion ? 'calm' : 'rich';
+    root.dataset.motion = state.appearance.motionIntensity;
+    setParticleMotionIntensity(state.appearance.motionIntensity);
+    invalidateParticlePalette();
     root.dataset.density = state.appearance.density;
     root.dataset.fontSize = state.appearance.fontSize;
     void syncSystemThemeBar(state.appearance.theme);
@@ -919,11 +927,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const toggleCalmMotion = useCallback(() => {
+  const setMotionIntensity = useCallback((motionIntensity: MotionIntensity) => {
     setState((prev) => ({
       ...prev,
-      appearance: { ...prev.appearance, calmMotion: !prev.appearance.calmMotion },
+      appearance: {
+        ...prev.appearance,
+        motionIntensity,
+        calmMotion: motionIntensity === 'calm',
+      },
     }));
+  }, []);
+
+  const toggleCalmMotion = useCallback(() => {
+    setState((prev) => {
+      const next: MotionIntensity = prev.appearance.motionIntensity === 'calm' ? 'max' : 'calm';
+      return {
+        ...prev,
+        appearance: {
+          ...prev.appearance,
+          motionIntensity: next,
+          calmMotion: next === 'calm',
+        },
+      };
+    });
   }, []);
 
   const setDensity = useCallback((density: DensityMode) => {
@@ -1021,6 +1047,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTheme,
       setAccent,
       setColorMode,
+      setMotionIntensity,
       toggleCalmMotion,
       setDensity,
       setFontSize,
@@ -1078,6 +1105,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTheme,
       setAccent,
       setColorMode,
+      setMotionIntensity,
       toggleCalmMotion,
       setDensity,
       setFontSize,

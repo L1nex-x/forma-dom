@@ -5,6 +5,7 @@ import { TimerProvider } from './context/TimerContext';
 import { getScheduleForWeekday } from './data/workouts';
 import { BottomNav } from './design-system/BottomNav';
 import { BrandMark } from './design-system/BrandMark';
+import { ParticleLayer } from './design-system/ParticleLayer';
 import { WakeLockIndicator } from './design-system/WakeLockIndicator';
 import { ProgressPage } from './features/calendar/ProgressPage';
 import { NutritionPage } from './features/nutrition/NutritionPage';
@@ -196,6 +197,9 @@ function AppShell() {
             <ProgressPage onOpenProfileSettings={handleOpenProfileSettings} />
           )}
         </main>
+
+        {/* Единый 120 Гц Canvas-слой частиц (0% CPU в простое) */}
+        <ParticleLayer />
 
         {/* Плавающая пилюля активного таймера */}
         <ActiveTimerBar />

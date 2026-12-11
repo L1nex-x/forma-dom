@@ -585,9 +585,14 @@ label {
   gap: var(--stack-gap);
 }
 
-/* ==================== ЖИВЫЕ 120 Гц GPU-АНИМАЦИИ (строго transform, opacity, stroke-dashoffset) ==================== */
+/* ==================== ЖИВЫЕ 120 Гц GPU-АНИМАЦИИ v3.0 (M3 Expressive Springs + Duolingo 3D Depth) ==================== */
 .ring-stroke-smooth {
-  transition: stroke-dashoffset 0.44s var(--ease-out-quart);
+  transition: stroke-dashoffset 0.52s var(--ease-out-quart);
+}
+
+.bar-scale-smooth {
+  transform-origin: left center;
+  transition: transform 0.48s var(--ease-out-quart);
 }
 
 .segment-thumb {
@@ -597,7 +602,176 @@ label {
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="calm"]) .segment-thumb {
     transition-timing-function: var(--spring-snappy);
-    transition-duration: 0.42s;
+    transition-duration: 0.44s;
+  }
+}
+
+/* Тактильная 3D-глубина кнопок в духе Duolingo (жёсткая подложка без blur — 120 Гц GPU) */
+.btn-tactile {
+  position: relative;
+  transform: translateY(0);
+  box-shadow: 0 4px 0 var(--btn-depth, rgba(0, 0, 0, 0.32));
+  transition:
+    transform 0.14s var(--ease-out-quart),
+    box-shadow 0.14s var(--ease-out-quart);
+}
+
+html[data-motion="calm"] .btn-tactile {
+  box-shadow: none;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--btn-depth, rgba(0, 0, 0, 0.32));
+}
+
+html[data-motion="calm"] .btn-tactile:active:not(:disabled) {
+  transform: scale(0.985);
+  box-shadow: none;
+}
+
+.btn-tactile-accent {
+  --btn-depth: color-mix(in srgb, var(--accent) 56%, #000000);
+}
+
+.btn-tactile-sage {
+  --btn-depth: color-mix(in srgb, var(--sage) 56%, #000000);
+}
+
+.btn-tactile-water {
+  --btn-depth: color-mix(in srgb, var(--water) 56%, #000000);
+}
+
+.btn-tactile-creatine {
+  --btn-depth: color-mix(in srgb, var(--creatine) 56%, #000000);
+}
+
+.btn-tactile-surface {
+  --btn-depth: color-mix(in srgb, var(--bg-surface-raised) 70%, #000000);
+}
+
+/* Full-bleed атмосферные Hero-ауры без blur (в духе Oura / Gentler Streak) */
+.hero-aura-accent {
+  background-image: radial-gradient(
+    115% 88% at 88% -8%,
+    color-mix(in srgb, var(--accent) 20%, transparent) 0%,
+    transparent 68%
+  );
+}
+
+.hero-aura-sage {
+  background-image: radial-gradient(
+    115% 88% at 88% -8%,
+    color-mix(in srgb, var(--sage) 24%, transparent) 0%,
+    transparent 68%
+  );
+}
+
+.hero-aura-steel {
+  background-image: radial-gradient(
+    115% 88% at 88% -8%,
+    color-mix(in srgb, var(--steel) 22%, transparent) 0%,
+    transparent 68%
+  );
+}
+
+.hero-aura-food {
+  background-image: radial-gradient(
+    120% 90% at 90% -10%,
+    color-mix(in srgb, var(--food) 19%, transparent) 0%,
+    transparent 68%
+  );
+}
+
+/* Двухслойная анимированная SVG-волна уровня воды (строго translateX, 0 reflow) */
+@keyframes wave-drift-a {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes wave-drift-b {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes draw-check-stroke {
+  0% {
+    stroke-dashoffset: 24;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nav-icon-spring {
+  0% {
+    transform: scale(0.84) translateY(2px);
+  }
+  55% {
+    transform: scale(1.16) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+.check-draw-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+}
+
+.pr-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.pr-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="calm"]) .animate-wave-a {
+    animation: wave-drift-a 6.5s linear infinite;
+  }
+  html:not([data-motion="calm"]) .animate-wave-b {
+    animation: wave-drift-b 9.5s linear infinite;
+  }
+  html:not([data-motion="calm"]) .animate-check-draw {
+    animation: draw-check-stroke 0.34s var(--ease-out-quart) both;
+  }
+  html:not([data-motion="calm"]) .animate-nav-spring {
+    animation: nav-icon-spring 0.42s var(--spring-snappy);
+  }
+  html:not([data-motion="calm"]) .pr-shimmer::after {
+    animation: shimmer-sweep 1.25s var(--ease-out-quart) 0.15s 1;
   }
 }
 
@@ -719,9 +893,11 @@ label {
   }
 }
 
-/* В режиме спокойных анимаций — убираем вспышки и конфетти, оставляем чистые мгновенные отклики */
+/* В режиме спокойных анимаций — убираем вспышки, конфетти и волны */
 html[data-motion="calm"] .animate-sparkle,
-html[data-motion="calm"] .animate-confetti {
+html[data-motion="calm"] .animate-confetti,
+html[data-motion="moderate"] .animate-sparkle,
+html[data-motion="moderate"] .animate-confetti {
   display: none;
 }
 
@@ -861,4 +1037,23 @@ input[type="number"] {
 
 .safe-bottom-sheet {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* Полноэкранный Top Layer для Canvas-частиц поверх открытых <dialog> */
+.particle-top-layer {
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  display: block;
+}
+
+.particle-top-layer::backdrop {
+  display: none;
 }

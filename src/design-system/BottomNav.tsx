@@ -1,4 +1,4 @@
-import { CalendarDays, Dumbbell, Home, UtensilsCrossed } from 'lucide-react';
+import { CalendarDays, Dumbbell, Flame, UtensilsCrossed } from 'lucide-react';
 import { type ComponentType, memo } from 'react';
 import type { TabId } from '../types/app';
 
@@ -9,13 +9,16 @@ interface BottomNavProps {
 }
 
 const NAV_ITEMS: { id: TabId; label: string; icon: ComponentType<{ className?: string }> }[] = [
-  { id: 'today', label: 'Сегодня', icon: Home },
+  { id: 'today', label: 'Сегодня', icon: Flame },
   { id: 'workout', label: 'Тренировка', icon: Dumbbell },
   { id: 'nutrition', label: 'Питание', icon: UtensilsCrossed },
   { id: 'progress', label: 'Прогресс', icon: CalendarDays },
 ];
 
-/** Плавающая нижняя док-панель с Material-3 капсулой и плавным переходом индикатора */
+/**
+ * Плавающий док навигации v3.0 в духе Material 3 Expressive:
+ * контрастная активная капсула на пружине (translateX) + пружинный отскок активной иконки.
+ */
 export const BottomNav = memo(function BottomNav({
   activeTab,
   onSelect,
@@ -27,15 +30,16 @@ export const BottomNav = memo(function BottomNav({
   );
 
   return (
-    <div className="safe-bottom-dock pointer-events-none fixed right-0 bottom-0 left-0 z-40 px-3 pt-1">
+    <div className="safe-bottom-dock pointer-events-none fixed right-0 bottom-0 left-0 z-40 px-3.5 pt-1">
       <nav
         aria-label="Основная навигация"
-        className="pointer-events-auto relative mx-auto grid max-w-md grid-cols-4 rounded-[26px] border border-line-strong bg-surface p-1.5 shadow-sm"
+        className="pointer-events-auto relative mx-auto grid max-w-md grid-cols-4 rounded-[28px] border border-line-strong bg-surface p-1.5"
+        style={{ boxShadow: '0 8px 24px rgba(0, 0, 0, 0.24)' }}
       >
-        {/* Скользящая активная капсула строго на GPU transform */}
+        {/* Выразительная скользящая капсула строго на GPU transform */}
         <span
           aria-hidden="true"
-          className="segment-thumb pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-[20px] bg-accent-soft"
+          className="segment-thumb pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-[22px] bg-accent-soft"
           style={{
             width: 'calc((100% - 0.75rem) / 4)',
             transform: `translateX(${activeIndex * 100}%)`,
@@ -50,14 +54,19 @@ export const BottomNav = memo(function BottomNav({
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`relative z-10 flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[20px] px-1 py-1.5 transition-transform duration-100 active:scale-[0.95] ${
-                isActive ? 'text-accent-bright' : 'text-ink-muted hover:text-ink'
+              className={`relative z-10 flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] px-1 py-1.5 transition-transform duration-100 active:scale-[0.93] ${
+                isActive ? 'text-accent-bright' : 'text-ink-subtle hover:text-ink'
               }`}
               aria-current={isActive ? 'page' : undefined}
             >
-              <span className="relative flex h-6 w-6 items-center justify-center">
+              <span
+                key={`${item.id}-${isActive ? 'on' : 'off'}`}
+                className={`relative flex h-6 w-6 items-center justify-center ${
+                  isActive ? 'animate-nav-spring' : ''
+                }`}
+              >
                 <Icon
-                  className={`h-[19px] w-[19px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`}
+                  className={`h-[20px] w-[20px] ${isActive ? 'stroke-[2.4]' : 'stroke-[1.85]'}`}
                 />
                 {item.id === 'workout' && hasActiveWorkout && (
                   <span
@@ -67,8 +76,8 @@ export const BottomNav = memo(function BottomNav({
                 )}
               </span>
               <span
-                className={`max-w-full truncate text-[10.5px] leading-none ${
-                  isActive ? 'font-bold' : 'font-medium'
+                className={`max-w-full truncate text-[10.5px] leading-none tracking-[-0.01em] ${
+                  isActive ? 'font-extrabold' : 'font-medium'
                 }`}
               >
                 {item.label}

@@ -362,19 +362,19 @@ export const WeightChart = memo(function WeightChart({
 
   return (
     <div className="space-y-3">
-      {/* Компактная сводка KPI прямо над графиком (ровная сетка 2×2 без переносов) */}
+      {/* Компактная сводка KPI в sentence case (ровная сетка 2×2 без переносов) */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-2xl bg-surface-raised/70 px-2.5 py-2">
-          <p className="text-[10px] font-bold tracking-wide text-ink-subtle uppercase">Сейчас</p>
-          <p className="mt-0.5 font-mono text-sm font-extrabold text-ink tabular-nums">
+        <div className="rounded-2xl bg-surface px-3 py-2.5">
+          <p className="text-[11px] font-semibold text-ink-subtle">Сейчас</p>
+          <p className="mt-0.5 font-mono text-base font-extrabold text-ink tabular-nums">
             {kpi.currentLabel}
           </p>
         </div>
 
-        <div className="rounded-2xl bg-surface-raised/70 px-2.5 py-2">
-          <p className="text-[10px] font-bold tracking-wide text-ink-subtle uppercase">Со старта</p>
+        <div className="rounded-2xl bg-surface px-3 py-2.5">
+          <p className="text-[11px] font-semibold text-ink-subtle">Со старта</p>
           <p
-            className={`mt-0.5 font-mono text-sm font-extrabold tabular-nums ${
+            className={`mt-0.5 font-mono text-base font-extrabold tabular-nums ${
               kpi.deltaStartVal >= 0.05
                 ? 'text-sage'
                 : kpi.deltaStartVal <= -0.05
@@ -386,19 +386,19 @@ export const WeightChart = memo(function WeightChart({
           </p>
         </div>
 
-        <div className="rounded-2xl bg-surface-raised/70 px-2.5 py-2">
-          <p className="text-[10px] font-bold tracking-wide text-ink-subtle uppercase">Темп/нед</p>
-          <p className="mt-0.5 font-mono text-sm font-extrabold text-ink tabular-nums">
+        <div className="rounded-2xl bg-surface px-3 py-2.5">
+          <p className="text-[11px] font-semibold text-ink-subtle">Темп в неделю</p>
+          <p className="mt-0.5 font-mono text-base font-extrabold text-ink tabular-nums">
             {kpi.weeklyRateLabel}
           </p>
         </div>
 
-        <div className="rounded-2xl bg-surface-raised/70 px-2.5 py-2">
-          <p className="text-[10px] font-bold tracking-wide text-ink-subtle uppercase">
+        <div className="rounded-2xl bg-surface px-3 py-2.5">
+          <p className="text-[11px] font-semibold text-ink-subtle">
             {kpi.inGoal ? 'Статус' : 'До цели'}
           </p>
           <p
-            className={`mt-0.5 font-mono text-sm font-extrabold tabular-nums ${
+            className={`mt-0.5 font-mono text-base font-extrabold tabular-nums ${
               kpi.inGoal ? 'text-sage' : 'text-accent-bright'
             }`}
           >
@@ -417,10 +417,10 @@ export const WeightChart = memo(function WeightChart({
         />
       )}
 
-      {/* Поле графика + закреплённый интерактивный тултип скраббинга */}
-      <div className="overflow-hidden rounded-[22px] bg-canvas p-2.5">
+      {/* Поле графика — один чистый тональный холст без «коробки в коробке» */}
+      <div className="overflow-hidden rounded-[24px] bg-surface p-3">
         {/* Верхняя строка тултипа — никогда не перекрывается пальцем и не выходит за границы */}
-        <div className="mb-1.5 flex min-h-11 items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-1.5">
+        <div className="mb-2 flex min-h-11 items-center justify-between gap-2 border-b border-line pb-2">
           {activePoint ? (
             <>
               <div className="min-w-0">

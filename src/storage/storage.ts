@@ -11,6 +11,7 @@ import type {
   Exercise,
   FontSizeMode,
   MealPlanId,
+  MotionIntensity,
   SickModeState,
   ThemeId,
   TipPreferences,
@@ -19,7 +20,7 @@ import type {
 } from '../types/app';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -47,6 +48,7 @@ const VALID_ACCENTS: AccentId[] = [
   'steel',
 ];
 const VALID_COLOR_MODES: ColorMode[] = ['vivid', 'uniform'];
+const VALID_MOTION_INTENSITIES: MotionIntensity[] = ['max', 'moderate', 'calm'];
 const VALID_DENSITIES: DensityMode[] = ['standard', 'compact'];
 const VALID_FONT_SIZES: FontSizeMode[] = ['normal', 'large'];
 const VALID_MEAL_PLANS: MealPlanId[] = ['classic', 'lavash', 'homestyle', 'weekend'];
@@ -57,6 +59,7 @@ export function createDefaultAppearance(): AppearancePreferences {
     theme: 'graphite',
     accent: 'ochre',
     colorMode: 'vivid',
+    motionIntensity: 'max',
     calmMotion: false,
     density: 'standard',
     fontSize: 'normal',
@@ -166,6 +169,13 @@ function normalizeAppearance(raw: unknown): AppearancePreferences {
   const rawTheme = obj.theme === 'warm' ? 'sakura' : obj.theme;
   const rawAccent = obj.accent === 'sage' ? 'mint' : obj.accent === 'plum' ? 'rose' : obj.accent;
 
+  const rawMotion: MotionIntensity =
+    obj.motionIntensity && VALID_MOTION_INTENSITIES.includes(obj.motionIntensity)
+      ? obj.motionIntensity
+      : obj.calmMotion === true
+        ? 'calm'
+        : defaults.motionIntensity;
+
   return {
     theme:
       rawTheme && VALID_THEMES.includes(rawTheme as ThemeId)
@@ -179,7 +189,8 @@ function normalizeAppearance(raw: unknown): AppearancePreferences {
       obj.colorMode && VALID_COLOR_MODES.includes(obj.colorMode)
         ? obj.colorMode
         : defaults.colorMode,
-    calmMotion: typeof obj.calmMotion === 'boolean' ? obj.calmMotion : defaults.calmMotion,
+    motionIntensity: rawMotion,
+    calmMotion: rawMotion === 'calm',
     density: obj.density && VALID_DENSITIES.includes(obj.density) ? obj.density : defaults.density,
     fontSize:
       obj.fontSize && VALID_FONT_SIZES.includes(obj.fontSize) ? obj.fontSize : defaults.fontSize,

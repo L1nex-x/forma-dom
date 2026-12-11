@@ -25,7 +25,7 @@ import { ACCENTS, THEMES } from '../../design-system/themes';
 import { isNativeApp } from '../../storage/native';
 import { parseBackupJson } from '../../storage/storage';
 import { type AppUpdateInfo, checkForAppUpdate } from '../../storage/updater';
-import type { ColorMode } from '../../types/app';
+import type { ColorMode, MotionIntensity } from '../../types/app';
 import { toDateKey } from '../../utils/dates';
 import { DislikesEditor } from '../nutrition/DislikesEditor';
 
@@ -45,6 +45,12 @@ const COLOR_MODE_OPTIONS: { id: ColorMode; label: string }[] = [
   { id: 'uniform', label: 'Строгий акцент' },
 ];
 
+const MOTION_MODE_OPTIONS: { id: MotionIntensity; label: string }[] = [
+  { id: 'max', label: 'Максимум' },
+  { id: 'moderate', label: 'Умеренные' },
+  { id: 'calm', label: 'Спокойные' },
+];
+
 export const SettingsModal = memo(function SettingsModal({
   open,
   initialExpandProfile = false,
@@ -62,7 +68,7 @@ export const SettingsModal = memo(function SettingsModal({
     setTheme,
     setAccent,
     setColorMode,
-    toggleCalmMotion,
+    setMotionIntensity,
     setDensity,
     setFontSize,
     toggleTip,
@@ -351,19 +357,26 @@ export const SettingsModal = memo(function SettingsModal({
               </div>
             </div>
 
-            {/* Переключатель спокойных анимаций */}
-            <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-              <div className="flex min-w-0 items-center gap-2">
-                <Wind className="h-4 w-4 shrink-0 text-ink-muted" />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-ink">Спокойные анимации</p>
-                  <p className="text-[11px] text-ink-subtle">Убрать искорки, конфетти и отскоки</p>
+            {/* Режим интенсивности анимаций и частиц (3 уровня) */}
+            <div className="space-y-2 border-t border-line pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Wind className="h-4 w-4 shrink-0 text-ink-muted" />
+                  <p className="text-xs font-bold text-ink">Анимации и частицы</p>
                 </div>
+                <span className="text-[11px] text-ink-subtle">
+                  {state.appearance.motionIntensity === 'max'
+                    ? 'Частицы + физика'
+                    : state.appearance.motionIntensity === 'moderate'
+                      ? 'Пружины без частиц'
+                      : 'Минимум движения'}
+                </span>
               </div>
-              <ToggleSwitch
-                checked={state.appearance.calmMotion}
-                onChange={toggleCalmMotion}
-                label="Спокойные анимации"
+              <SegmentedControl
+                options={MOTION_MODE_OPTIONS}
+                value={state.appearance.motionIntensity}
+                onChange={setMotionIntensity}
+                ariaLabel="Интенсивность анимаций"
               />
             </div>
           </section>

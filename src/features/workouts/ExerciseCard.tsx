@@ -2,7 +2,6 @@ import {
   ArrowDown,
   ArrowLeftRight,
   Award,
-  Check,
   ChevronDown,
   Copy,
   Eye,
@@ -36,12 +35,23 @@ interface ExerciseCardProps {
   onStartWorkout: () => void;
   onOpenSwap: () => void;
   onUpdateSet: (exerciseId: string, setIndex: number, patch: Partial<SetLog>) => void;
-  onToggleSetComplete: (exerciseId: string, setIndex: number, restSeconds: number) => void;
+  onToggleSetComplete: (
+    exerciseId: string,
+    setIndex: number,
+    restSeconds: number,
+    event: React.MouseEvent<HTMLButtonElement>,
+    meta: { willCompleteExercise: boolean; willBeatPr: boolean },
+  ) => void;
   onCopyLast: (exerciseId: string) => void;
   onStartPlankTimer: (seconds: number, label: string) => void;
   onJumpNext: () => void;
 }
 
+/**
+ * Табличный логгер упражнения v3.0 в духе Hevy / Nike:
+ * без коробок вокруг каждой строки, чистая матрица подходов через 1px hairlines,
+ * мгновенное выделение текущего подхода и пружинный чекбокс с частицами.
+ */
 export const ExerciseCard = memo(function ExerciseCard({
   exercise,
   index,
@@ -69,6 +79,8 @@ export const ExerciseCard = memo(function ExerciseCard({
 
   const completedCount = sets.filter((s) => s.completed).length;
   const allDone = sets.length > 0 && completedCount === sets.length;
+  const currentActiveSetIdx = isSessionActive ? sets.findIndex((s) => !s.completed) : -1;
+
   const currentSum = sets.reduce((acc, s) => (s.completed ? acc + s.reps : acc), 0);
   const isNewPrLive = isSessionActive && bestTotal > 0 && currentSum > bestTotal;
   const lastEntry = historyEntries[0] ?? null;
@@ -79,49 +91,62 @@ export const ExerciseCard = memo(function ExerciseCard({
   return (
     <article
       id={`exercise-card-${exercise.id}`}
-      className={`card-contain card-pad rounded-[24px] ${
-        allDone
-          ? 'bg-surface ring-1 ring-sage/45'
-          : isCurrentActive
-            ? 'bg-surface ring-1 ring-accent/55'
-            : 'bg-surface'
+      className={`card-contain ${
+        isCurrentActive
+          ? '-mx-4 rounded-[26px] bg-surface px-4 py-4'
+          : index > 0
+            ? 'border-t border-line pt-5'
+            : ''
       }`}
     >
-      {/* Шапка упражнения */}
-      <div className="flex items-start justify-between gap-2">
+      {/* Шапка упражнения — чистая типографика без грозди овальных бейджей */}
+      <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[11px] font-extrabold text-ink-subtle tabular-nums">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span
+              className={`font-mono font-extrabold tabular-nums ${
+                allDone ? 'text-sage' : isCurrentActive ? 'text-accent-bright' : 'text-ink-subtle'
+              }`}
+            >
               {String(index + 1).padStart(2, '0')}
             </span>
+            <span className="font-semibold text-ink-muted">{exercise.equipment}</span>
             {isCurrentActive && !allDone && (
-              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-extrabold text-accent-bright">
+              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-extrabold text-accent-bright">
                 Сейчас
               </span>
             )}
-            <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
-              {exercise.equipment}
-            </span>
-            {isReplaced && (
-              <span className="rounded-full bg-steel-soft px-2.5 py-0.5 text-[11px] font-bold text-steel">
-                Заменено
-              </span>
-            )}
+            {isReplaced && <span className="text-[11px] font-bold text-steel">· заменено</span>}
             {isNewPrLive && (
-              <span className="animate-pr-pop inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-extrabold text-accent-on">
+              <span className="pr-shimmer animate-pr-pop inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[10.5px] font-extrabold text-accent-on">
                 <Award className="h-3 w-3" /> Новый PR
               </span>
             )}
           </div>
-          <h3 className="mt-2 text-[16px] leading-snug font-extrabold tracking-tight text-ink">
+
+          <h3 className="font-display mt-1 text-[19px] leading-snug font-extrabold tracking-[-0.02em] text-ink">
             {exercise.name}
           </h3>
+
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs font-semibold text-ink-muted tabular-nums">
+            <span>
+              {sets.length} × {exercise.repsLabel}
+            </span>
+            <span className="text-ink-subtle">·</span>
+            <span>отдых {exercise.restSeconds}с</span>
+            {isRampUp && (
+              <>
+                <span className="text-ink-subtle">·</span>
+                <span className="text-steel">вкатывание</span>
+              </>
+            )}
+          </div>
         </div>
 
         <button
           type="button"
           onClick={onOpenSwap}
-          className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-surface-raised px-3 py-1.5 text-[11px] font-bold text-ink-muted hover:text-ink active:scale-[0.95]"
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface-raised px-3 text-[11px] font-bold text-ink-muted hover:text-ink active:scale-[0.94]"
           aria-label={`Заменить упражнение ${exercise.name}`}
         >
           <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -129,38 +154,23 @@ export const ExerciseCard = memo(function ExerciseCard({
         </button>
       </div>
 
-      {/* Целевые параметры */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs font-semibold text-ink-muted tabular-nums">
-        <span>
-          {sets.length} × {exercise.repsLabel}
-        </span>
-        <span className="text-ink-subtle">·</span>
-        <span>Отдых {exercise.restSeconds}с</span>
-        {isRampUp && (
-          <>
-            <span className="text-ink-subtle">·</span>
-            <span className="text-steel">Вкатывание</span>
-          </>
-        )}
-      </div>
-
       <p className="mt-2 text-xs leading-relaxed text-ink-muted">{exercise.shortCue}</p>
 
       {/* Подсказка прогрессии */}
       {showProgressionHints && suggestProgression && !isRampUp && (
-        <div className="mt-2.5 flex items-start gap-2 rounded-2xl bg-accent-soft px-3.5 py-2.5 text-xs">
+        <div className="mt-2.5 flex items-start gap-2 rounded-2xl bg-accent-soft px-3 py-2 text-xs">
           <TrendingUp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-bright" />
           <p className="leading-snug text-ink">
-            2 тренировки подряд закрыта верхняя граница — можно замедлить темп до 3 сек или
-            усложнить вариант.
+            2 тренировки подряд закрыт верх диапазона — пора замедлить темп до 3 сек или добавить
+            вес.
           </p>
         </div>
       )}
 
-      {/* Прошлый результат + 1-тап «Как в прошлый раз» */}
+      {/* Прошлый результат + кнопка 1-тап копирования */}
       {lastRepsLine && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-raised/70 px-3.5 py-2.5">
-          <div className="min-w-0 text-xs">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="min-w-0">
             <span className="text-ink-subtle">Прошлый раз: </span>
             <span className="font-mono font-bold text-ink tabular-nums">{lastRepsLine}</span>
             {lastEntry?.load && <span className="text-ink-muted"> · {lastEntry.load}</span>}
@@ -169,7 +179,7 @@ export const ExerciseCard = memo(function ExerciseCard({
             <button
               type="button"
               onClick={() => onCopyLast(exercise.id)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink active:scale-[0.95]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-raised px-3 py-1 text-[11px] font-bold text-ink active:scale-[0.94]"
             >
               <Copy className="h-3 w-3 text-accent-bright" />
               Как в прошлый раз
@@ -178,11 +188,11 @@ export const ExerciseCard = memo(function ExerciseCard({
         </div>
       )}
 
-      {/* Подходы (интерактив во время тренировки) */}
+      {/* ТАБЛИЧНАЯ МАТРИЦА ПОДХОДОВ (Hevy style: без коробок, через hairlines) */}
       {isSessionActive ? (
-        <div className="mt-3 space-y-2">
+        <div className="mt-3">
           {exercise.isTimed && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-sage-soft px-3.5 py-2.5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-sage-soft px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sage">
                 <Timer className="h-3.5 w-3.5" />
                 Таймер подхода
@@ -202,98 +212,173 @@ export const ExerciseCard = memo(function ExerciseCard({
             </div>
           )}
 
-          {sets.map((set, setIdx) => (
-            <div
-              key={`${exercise.id}-set-${setIdx + 1}`}
-              className={`rounded-2xl p-2.5 ${
-                set.completed ? 'bg-sage-soft' : 'bg-surface-raised/65'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface font-mono text-xs font-extrabold text-ink-muted tabular-nums">
-                    {setIdx + 1}
-                  </span>
+          {/* Заголовок таблицы подходов */}
+          <div className="grid grid-cols-[2rem_1fr_3.4rem] items-center gap-2 border-b border-line pb-1.5 text-[11px] font-semibold text-ink-subtle">
+            <span className="text-center">Сет</span>
+            <span>{exercise.isTimed ? 'Секунды' : 'Повторения и нагрузка'}</span>
+            <span className="text-center">Готово</span>
+          </div>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateSet(exercise.id, setIdx, {
-                          reps: Math.max(1, set.reps - (exercise.isTimed ? 5 : 1)),
-                        })
-                      }
-                      className="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink active:scale-[0.92]"
-                      aria-label="Уменьшить повторения"
+          <div className="divide-y divide-line">
+            {sets.map((set, setIdx) => {
+              const isNextSet = setIdx === currentActiveSetIdx;
+              const prevSetReps = lastEntry?.sets[setIdx]?.reps;
+
+              return (
+                <div
+                  key={`${exercise.id}-set-${setIdx + 1}`}
+                  className={`relative py-2.5 ${
+                    set.completed
+                      ? '-mx-2 rounded-2xl bg-sage-soft/65 px-2'
+                      : isNextSet
+                        ? '-mx-2 rounded-2xl bg-surface-raised/55 px-2'
+                        : ''
+                  }`}
+                >
+                  {/* Тонкий акцентный маркер слева у текущего активного подхода */}
+                  {isNextSet && !set.completed && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2.5 bottom-2.5 left-0 w-1 rounded-full bg-accent"
+                    />
+                  )}
+
+                  <div className="grid grid-cols-[2rem_1fr_3.4rem] items-center gap-2">
+                    {/* Номер подхода */}
+                    <span
+                      className={`text-center font-mono text-xs font-extrabold tabular-nums ${
+                        set.completed
+                          ? 'text-sage'
+                          : isNextSet
+                            ? 'text-accent-bright'
+                            : 'text-ink-subtle'
+                      }`}
                     >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="min-w-[3.2rem] text-center font-mono text-base font-extrabold text-ink tabular-nums">
-                      {set.reps}
-                      <span className="text-[11px] font-semibold text-ink-muted">
-                        {exercise.isTimed ? 'с' : ''}
-                      </span>
+                      {setIdx + 1}
                     </span>
+
+                    {/* Центральный блок: быстрые степперы + прошлый результат */}
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSet(exercise.id, setIdx, {
+                              reps: Math.max(1, set.reps - (exercise.isTimed ? 5 : 1)),
+                            })
+                          }
+                          className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-ink active:scale-[0.9]"
+                          aria-label="Уменьшить повторения"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="min-w-[3.1rem] text-center font-mono text-[19px] leading-none font-extrabold text-ink tabular-nums">
+                          {set.reps}
+                          {exercise.isTimed && (
+                            <span className="ml-0.5 text-[11px] font-semibold text-ink-muted">
+                              с
+                            </span>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSet(exercise.id, setIdx, {
+                              reps: Math.min(180, set.reps + (exercise.isTimed ? 5 : 1)),
+                            })
+                          }
+                          className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-ink active:scale-[0.9]"
+                          aria-label="Увеличить повторения"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      {prevSetReps !== undefined && (
+                        <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                          было {prevSetReps}
+                          {exercise.isTimed ? 'с' : ''}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Пружинный чекбокс подхода с рисующейся SVG-галочкой и частицами */}
                     <button
+                      key={`${exercise.id}-chk-${setIdx}-${set.completed ? '1' : '0'}`}
                       type="button"
-                      onClick={() =>
-                        onUpdateSet(exercise.id, setIdx, {
-                          reps: Math.min(180, set.reps + (exercise.isTimed ? 5 : 1)),
-                        })
+                      onClick={(e) => {
+                        const remainingAfter = sets.filter(
+                          (s, i) => !s.completed && i !== setIdx,
+                        ).length;
+                        const nextSum = set.completed
+                          ? currentSum - set.reps
+                          : currentSum + set.reps;
+                        const willBeatPr =
+                          !set.completed &&
+                          bestTotal > 0 &&
+                          currentSum <= bestTotal &&
+                          nextSum > bestTotal;
+                        onToggleSetComplete(exercise.id, setIdx, exercise.restSeconds, e, {
+                          willCompleteExercise: !set.completed && remainingAfter === 0,
+                          willBeatPr,
+                        });
+                      }}
+                      className={`flex h-10 w-full items-center justify-center rounded-2xl transition-transform duration-100 active:scale-[0.88] ${
+                        set.completed
+                          ? 'animate-check-pop bg-sage text-sage-on'
+                          : isNextSet
+                            ? 'bg-accent-soft text-accent-bright'
+                            : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      }`}
+                      aria-label={
+                        set.completed ? 'Снять отметку подхода' : 'Отметить подход выполненным'
                       }
-                      className="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink active:scale-[0.92]"
-                      aria-label="Увеличить повторения"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <svg viewBox="0 0 18 18" className="h-5 w-5" fill="none" aria-hidden="true">
+                        <path
+                          d="M3.8 9.3 L7.4 12.9 L14.4 5.5"
+                          stroke="currentColor"
+                          strokeWidth="2.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className={set.completed ? 'check-draw-path animate-check-draw' : ''}
+                        />
+                      </svg>
                     </button>
                   </div>
-                </div>
 
-                {/* Кнопка отметки подхода с пружинистым check-pop */}
-                <button
-                  key={`${exercise.id}-chk-${setIdx}-${set.completed ? '1' : '0'}`}
-                  type="button"
-                  onClick={() => onToggleSetComplete(exercise.id, setIdx, exercise.restSeconds)}
-                  className={`flex h-10 min-w-12 shrink-0 items-center justify-center rounded-2xl px-3.5 text-xs font-bold transition-transform duration-100 active:scale-[0.92] ${
-                    set.completed
-                      ? 'animate-check-pop bg-sage text-sage-on'
-                      : 'bg-surface text-ink-muted hover:text-ink'
-                  }`}
-                  aria-label={
-                    set.completed ? 'Снять отметку подхода' : 'Отметить подход выполненным'
-                  }
-                >
-                  <Check className="h-4.5 w-4.5 stroke-[2.75]" />
-                </button>
-              </div>
-
-              {exercise.loadOptions.length > 1 && (
-                <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto">
-                  {exercise.loadOptions.map((opt) => {
-                    const active = set.load === opt;
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => onUpdateSet(exercise.id, setIdx, { load: opt })}
-                        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                          active ? 'bg-accent-soft text-accent-bright' : 'bg-surface text-ink-muted'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
+                  {/* Варианты нагрузки / темпа прямо под строкой */}
+                  {exercise.loadOptions.length > 1 && (
+                    <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pl-10">
+                      {exercise.loadOptions.map((opt) => {
+                        const active = set.load === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => onUpdateSet(exercise.id, setIdx, { load: opt })}
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.95] ${
+                              active
+                                ? 'bg-accent-soft text-accent-bright'
+                                : 'bg-surface-raised/80 text-ink-muted'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
+              );
+            })}
+          </div>
 
           {allDone && index < totalExercises - 1 && (
             <button
               type="button"
               onClick={onJumpNext}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-sage-soft px-3 py-2 text-xs font-extrabold text-sage active:scale-[0.98]"
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-sage-soft px-3 py-2 text-xs font-extrabold text-sage active:scale-[0.97]"
             >
               <Sparkles className="h-3.5 w-3.5" />К следующему упражнению
               <ArrowDown className="h-3.5 w-3.5" />
@@ -304,31 +389,29 @@ export const ExerciseCard = memo(function ExerciseCard({
         <button
           type="button"
           onClick={onStartWorkout}
-          className="mt-3 flex min-h-11 w-full items-center justify-center rounded-2xl bg-surface-raised px-3 py-2 text-xs font-bold text-ink active:scale-[0.98]"
+          className="mt-3 flex min-h-11 w-full items-center justify-center rounded-2xl bg-surface-raised px-3 py-2 text-xs font-bold text-ink active:scale-[0.97]"
         >
           Начать тренировку, чтобы отмечать подходы
         </button>
       )}
 
-      {/* Раскрывающиеся блоки: техника и мини-история */}
-      <div className="mt-3.5 space-y-1.5 border-t border-line pt-2.5">
+      {/* Раскрывающиеся техника и история — тихо и чисто */}
+      <div className="mt-3 space-y-1 border-t border-line pt-2">
         <details
           className="disclosure"
           onToggle={(e) => setTechOpen((e.currentTarget as HTMLDetailsElement).open)}
         >
-          <summary className="flex min-h-9 items-center justify-between gap-2 rounded-xl px-1 text-xs font-semibold text-ink-muted hover:text-ink">
-            <span>Как делать правильно и схема</span>
+          <summary className="flex min-h-9 items-center justify-between gap-2 text-xs font-semibold text-ink-muted hover:text-ink">
+            <span>Техника и схема движения</span>
             <ChevronDown className="disclosure-chevron h-4 w-4 shrink-0 text-ink-subtle" />
           </summary>
 
           {techOpen && (
-            <div className="mt-2.5 space-y-3">
+            <div className="mt-2.5 space-y-3 pb-1">
               <ExerciseDiagram kind={exercise.diagram} />
 
               <div>
-                <p className="text-[11px] font-bold tracking-wider text-ink-subtle uppercase">
-                  Техника
-                </p>
+                <p className="text-xs font-extrabold text-ink">Как выполнять</p>
                 <ol className="mt-1.5 space-y-1.5">
                   {exercise.technique.steps.map((step, i) => (
                     <li key={step} className="flex gap-2 text-xs leading-relaxed text-ink">
@@ -342,9 +425,7 @@ export const ExerciseCard = memo(function ExerciseCard({
               </div>
 
               <div>
-                <p className="text-[11px] font-bold tracking-wider text-terracotta uppercase">
-                  Частые ошибки
-                </p>
+                <p className="text-xs font-extrabold text-terracotta">Частые ошибки</p>
                 <ul className="mt-1 space-y-1">
                   {exercise.technique.mistakes.map((mistake) => (
                     <li key={mistake} className="flex gap-2 text-xs leading-snug text-ink-muted">
@@ -375,7 +456,7 @@ export const ExerciseCard = memo(function ExerciseCard({
             className="disclosure"
             onToggle={(e) => setHistoryOpen((e.currentTarget as HTMLDetailsElement).open)}
           >
-            <summary className="flex min-h-9 items-center justify-between gap-2 rounded-xl px-1 text-xs font-semibold text-ink-muted hover:text-ink">
+            <summary className="flex min-h-9 items-center justify-between gap-2 text-xs font-semibold text-ink-muted hover:text-ink">
               <span className="inline-flex items-center gap-1.5">
                 <History className="h-3.5 w-3.5 text-ink-subtle" />
                 История ({historyEntries.length}) · рекорд {bestTotal}
@@ -385,22 +466,20 @@ export const ExerciseCard = memo(function ExerciseCard({
             </summary>
 
             {historyOpen && (
-              <ul className="mt-2 space-y-1.5">
+              <ul className="mt-1.5 divide-y divide-line">
                 {historyEntries.map((entry) => {
                   const isRecord = bestTotal > 0 && entry.totalReps === bestTotal;
                   return (
                     <li
                       key={entry.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-raised/65 px-3.5 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
                     >
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-ink-subtle tabular-nums">
                           {formatShortDate(entry.dateKey)}
                         </span>
                         {entry.isRampUp && (
-                          <span className="rounded-full bg-steel-soft px-2 py-0.5 text-[10px] font-bold text-steel">
-                            вкат.
-                          </span>
+                          <span className="text-[11px] font-bold text-steel">вкат.</span>
                         )}
                         {isRecord && (
                           <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-extrabold text-accent-bright">

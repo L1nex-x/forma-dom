@@ -1,4 +1,4 @@
-# Архитектура приложения «Форма» v2.2
+# Архитектура приложения «Форма» v3.0
 
 «Форма» — персональное офлайн-приложение для домашних тренировок, контроля питания, рецептов без блендера, учёта столовой и дневника прогресса. Работает в двух форматах из одной кодовой базы:
 - **Android-приложение (`.apk`)** через Capacitor 9 (`pnpm build:android` → `dist/` с `base: '/'`) с поддержкой встроенных **OTA-обновлений интерфейса** (`@capgo/capacitor-updater`, self-hosted через GitHub Releases);
@@ -10,7 +10,7 @@
 
 ```text
 src/
-├── design-system/      # 8 тем × 12 акцентов, BrandMark, ProgressRing, SegmentedControl, Bottom Sheet (ModalDialog), плавающая навигация
+├── design-system/      # 8 тем × 12 акцентов, ParticleLayer (120 Гц Canvas), ActivityRings, RollingNumber, BrandMark, BottomNav, ModalDialog
 ├── data/               # Чистые типизированные данные отдельно от UI
 │   ├── exercises.ts    # Библиотека домашних упражнений (39 шт. по 7 мышечным группам)
 │   ├── workouts.ts     # Недельное расписание, программы дней, разминки, 4 ступени прогрессии
@@ -18,7 +18,7 @@ src/
 │   ├── cafeteria.ts    # Каталог блюд студенческой столовой с КБЖУ на 100 г
 │   └── nutrition.ts    # Ориентиры КБЖУ, 4 рациона, нелюбимые по умолчанию, список покупок
 ├── storage/            # Локальное хранилище, версионирование схемы, нативный мост и автообновления
-│   ├── storage.ts      # schemaVersion: 5 (8 тем, 12 акцентов, colorMode, calmMotion), миграции v1–v4 → v5, дебаунс сохранения, JSON-бэкап
+│   ├── storage.ts      # schemaVersion: 6 (3 режима анимаций, 8 тем, 12 акцентов), миграции v1–v5 → v6, дебаунс сохранения, JSON-бэкап
 │   ├── native.ts       # Capacitor StatusBar, Haptics, KeepAwake, кнопка «Назад» Android
 │   └── updater.ts      # Чекер релизов GitHub API (кэш 3 ч) + self-hosted OTA через @capgo/capacitor-updater
 ├── context/
@@ -69,9 +69,10 @@ src/
 ---
 
 ## 4. Версионирование данных и миграции
-- Данные хранятся в `localStorage` под ключом `forma_pwa_state_v1` с полем `schemaVersion` (сейчас `5`).
+- Данные хранятся в `localStorage` под ключом `forma_pwa_state_v1` с полем `schemaVersion` (сейчас `6`).
 - При добавлении новых полей обнови `CURRENT_SCHEMA_VERSION` и логику в `migrateState()` (`src/storage/storage.ts`).
-- Любые старые сохранения и JSON-бэкапы `v1–v4` мигрируются без потерь (старые темы `warm` → `sakura`, акценты `sage` → `mint`, `plum` → `rose`).
+- Любые старые сохранения и JSON-бэкапы `v1–v5` мигрируются без потерь (включая старые темы `warm` → `sakura`, акценты `sage` → `mint`, `plum` → `rose` и `calmMotion` → `motionIntensity`).
+- Подробное описание дизайн-принципов релиза `v3.0` вынесено в `DESIGN_SYSTEM_V3.md`.
 
 ---
 

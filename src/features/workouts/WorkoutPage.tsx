@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Flame,
-  Info,
   Play,
   RotateCcw,
   TrendingUp,
@@ -13,7 +12,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
 import { WARMUPS, WORKOUT_ORDER, WORKOUT_PLANS } from '../../data/workouts';
-import { ProgressRing } from '../../design-system/ProgressRing';
+import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-system/ParticleLayer';
+import { RollingNumber } from '../../design-system/RollingNumber';
 import type { Exercise, SetLog, WorkoutId, WorkoutSummaryData } from '../../types/app';
 import {
   getEffectiveSetCount,
@@ -101,10 +101,6 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     }, 0);
   }, [exercises, isCurrentPlanActive, activeSession, isRampUpView]);
 
-  const workoutProgress =
-    totalSetsPlanned > 0 ? Math.min(1, totalSetsCompleted / totalSetsPlanned) : 0;
-
-  // Индекс первого незавершённого упражнения в активной тренировке — для мгновенного фокуса
   const activeExerciseIndex = useMemo(() => {
     if (!isCurrentPlanActive || !activeSession) return -1;
     return exercises.findIndex((ex) => {
@@ -114,10 +110,24 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   }, [isCurrentPlanActive, activeSession, exercises]);
 
   const handleToggleSet = useCallback(
-    (exerciseId: string, setIndex: number, restSeconds: number) => {
+    (
+      exerciseId: string,
+      setIndex: number,
+      restSeconds: number,
+      event: React.MouseEvent<HTMLButtonElement>,
+      meta: { willCompleteExercise: boolean; willBeatPr: boolean },
+    ) => {
       const completedNow = toggleSetComplete(exerciseId, setIndex);
       if (completedNow) {
         startTimer('rest', 'Отдых между подходами', restSeconds);
+        if (meta.willBeatPr) {
+          emitParticlesFromEvent(event, 'pr');
+          emitCelebrationBurst('pr');
+        } else if (meta.willCompleteExercise) {
+          emitParticlesFromEvent(event, 'exerciseDone');
+        } else {
+          emitParticlesFromEvent(event, 'setDone');
+        }
       }
     },
     [toggleSetComplete, startTimer],
@@ -135,6 +145,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     if (result) {
       stopTimer();
       setSummaryData(result);
+      emitCelebrationBurst('workoutFinish');
     }
   };
 
@@ -149,96 +160,127 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     swapSlotIndex !== null ? (plan.exerciseIds[swapSlotIndex] ?? null) : null;
 
   return (
-    <div className="app-stack pb-6">
-      {/* Переключатель дней программы — чистые пилюли */}
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-        {WORKOUT_ORDER.map((id) => {
-          const item = WORKOUT_PLANS[id];
-          const selected = id === selectedWorkoutId;
-          const isRunning = activeSession?.workoutId === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onSelectWorkoutId(id)}
-              className={`relative flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.96] ${
-                selected ? 'bg-accent text-accent-on' : 'bg-surface text-ink-muted hover:text-ink'
-              }`}
-            >
-              <span>{item.shortTitle}</span>
-              {isRunning && (
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-accent-on' : 'bg-sage'}`}
-                />
-              )}
-            </button>
-          );
-        })}
-      </div>
+    <div className="pb-6">
+      {/* ==================== 1. FULL-BLEED ШАПКА ТРЕНИРОВКИ (Hevy + Runna) ==================== */}
+      <section
+        className={`-mx-4 -mt-2 px-4 pt-2 pb-5 ${
+          isCurrentPlanActive ? 'hero-aura-sage' : 'hero-aura-accent'
+        }`}
+      >
+        {/* Горизонтальный выбор дня */}
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+          {WORKOUT_ORDER.map((id) => {
+            const item = WORKOUT_PLANS[id];
+            const selected = id === selectedWorkoutId;
+            const isRunning = activeSession?.workoutId === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectWorkoutId(id)}
+                className={`relative flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.94] ${
+                  selected ? 'bg-accent text-accent-on' : 'bg-surface text-ink-muted hover:text-ink'
+                }`}
+              >
+                <span>{item.shortTitle}</span>
+                {isRunning && (
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-accent-on' : 'bg-sage'}`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* Hero-шапка тренировки с SVG-кольцом прогресса */}
-      <section className="card-contain rounded-[26px] bg-surface p-5">
-        <div className="flex items-start justify-between gap-3">
+        {/* Заголовок + крупный счётчик подходов */}
+        <div className="mt-4 flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent-bright">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink-muted">
+              <span className="font-mono text-accent-bright tabular-nums">
                 {plan.durationLabel}
               </span>
-              {isRampUpView && (
-                <span className="rounded-full bg-steel-soft px-2.5 py-0.5 text-[11px] font-bold text-steel">
-                  Вкатывание 50–60%
-                </span>
-              )}
+              <span className="text-ink-subtle">·</span>
               <button
                 type="button"
                 onClick={() => setProgressionOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2.5 py-0.5 text-[11px] font-bold text-ink active:scale-[0.96]"
+                className="inline-flex items-center gap-1 font-bold text-ink active:scale-[0.95]"
               >
-                <TrendingUp className="h-3 w-3 text-accent-bright" />
-                Ст. {state.progressionStage}
+                <TrendingUp className="h-3.5 w-3.5 text-accent-bright" />
+                Ступень {state.progressionStage}
               </button>
+              {isRampUpView && (
+                <>
+                  <span className="text-ink-subtle">·</span>
+                  <span className="font-bold text-steel">Вкатывание</span>
+                </>
+              )}
             </div>
-            <h1 className="mt-2.5 text-[20px] leading-snug font-extrabold tracking-tight text-ink">
+            <h1 className="font-display mt-1.5 text-[28px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink">
               {plan.title}
             </h1>
-            <p className="mt-0.5 text-xs text-ink-muted">{plan.subtitle}</p>
+            <p className="mt-1 text-[13px] text-ink-muted">{plan.subtitle}</p>
           </div>
 
-          <ProgressRing
-            progress={workoutProgress}
-            size={60}
-            strokeWidth={5.5}
-            color={isCurrentPlanActive ? 'var(--sage)' : 'var(--accent)'}
-            trackColor="var(--bg-surface-raised)"
-            ariaLabel="Прогресс подходов тренировки"
-          >
-            <div className="text-center leading-none">
-              <span className="block font-mono text-xs font-extrabold text-ink tabular-nums">
-                {totalSetsCompleted}/{totalSetsPlanned}
-              </span>
-              <span className="mt-0.5 block text-[9px] font-semibold text-ink-subtle">подх.</span>
+          <div className="shrink-0 text-right">
+            <div className="flex items-baseline justify-end gap-0.5 font-mono leading-none tabular-nums">
+              <RollingNumber
+                value={totalSetsCompleted}
+                className={`text-[34px] font-extrabold ${
+                  totalSetsCompleted > 0 ? 'text-sage' : 'text-ink'
+                }`}
+              />
+              <span className="text-sm font-bold text-ink-subtle">/{totalSetsPlanned}</span>
             </div>
-          </ProgressRing>
+            <p className="mt-1 text-[11px] font-semibold text-ink-subtle">подходов</p>
+          </div>
         </div>
 
-        {plan.note && (
-          <div className="mt-3.5 flex items-start gap-2 rounded-2xl bg-surface-raised/65 px-3.5 py-2.5 text-xs text-ink-muted">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-subtle" />
-            <p className="leading-snug">{plan.note}</p>
-          </div>
-        )}
+        {/* Сегментированная полоса структуры тренировки (в духе Runna) */}
+        <div
+          className="mt-4 flex h-2.5 w-full gap-1"
+          role="img"
+          aria-label={`Выполнено ${totalSetsCompleted} из ${totalSetsPlanned} подходов`}
+        >
+          {exercises.map((ex, idx) => {
+            const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
+            const planned =
+              list.length > 0 ? list.length : getEffectiveSetCount(ex.sets, isRampUpView);
+            const done = list.filter((s) => s.completed).length;
+            const ratio = planned > 0 ? Math.min(1, done / planned) : 0;
+            const isActiveSlot = isCurrentPlanActive && idx === activeExerciseIndex;
 
+            return (
+              <div
+                key={`seg-${ex.id}-${idx}`}
+                className="relative h-full overflow-hidden rounded-full bg-surface-raised"
+                style={{ flexGrow: planned }}
+              >
+                <div
+                  className={`bar-scale-smooth h-full w-full rounded-full ${
+                    ratio >= 1 ? 'bg-sage' : isActiveSlot ? 'bg-accent' : 'bg-accent-bright'
+                  }`}
+                  style={{ transform: `scaleX(${ratio})` }}
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        {plan.note && <p className="mt-3 text-xs leading-relaxed text-ink-muted">{plan.note}</p>}
+
+        {/* Главная 3D-кнопка старта / завершения */}
         <div className="mt-4">
           {isCurrentPlanActive ? (
-            <div className="flex gap-2">
+            <div className="flex gap-2.5">
               <button
                 type="button"
                 onClick={handleFinish}
                 disabled={totalSetsCompleted === 0}
-                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 py-2.5 text-sm font-extrabold text-sage-on transition-transform duration-100 active:scale-[0.98] disabled:opacity-45"
+                className="btn-tactile btn-tactile-sage flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-extrabold text-sage-on disabled:opacity-45"
               >
                 <CheckCircle2 className="h-4.5 w-4.5" />
-                Завершить ({totalSetsCompleted})
+                Завершить тренировку ({totalSetsCompleted})
               </button>
               <button
                 type="button"
@@ -246,18 +288,18 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                   stopTimer();
                   cancelActiveWorkout();
                 }}
-                className="flex min-h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface-raised text-ink-muted hover:text-ink active:scale-[0.94]"
+                className="flex min-h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-ink active:scale-[0.93]"
                 aria-label="Отменить текущую тренировку"
               >
-                <X className="h-4.5 w-4.5" />
+                <X className="h-5 w-5" />
               </button>
             </div>
           ) : (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => startWorkout(selectedWorkoutId)}
-                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-2.5 text-sm font-extrabold text-accent-on transition-transform duration-100 active:scale-[0.98]"
+                className="btn-tactile btn-tactile-accent flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-[15px] font-extrabold text-accent-on"
               >
                 <Play className="h-4 w-4 fill-current" />
                 {isRampUpView ? 'Начать вкатывание' : 'Начать тренировку'}
@@ -266,7 +308,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 <button
                   type="button"
                   onClick={() => resetWorkoutOverrides(selectedWorkoutId)}
-                  className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-surface-raised px-3.5 text-xs font-bold text-ink-muted hover:text-ink active:scale-[0.96]"
+                  className="flex min-h-13 shrink-0 items-center gap-1.5 rounded-2xl bg-surface px-3.5 text-xs font-bold text-ink-muted hover:text-ink active:scale-[0.95]"
                   title="Вернуть стандартный набор упражнений"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -278,8 +320,8 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         </div>
       </section>
 
-      {/* Блок разминки */}
-      <section className="card-contain rounded-[22px] bg-surface px-4 py-3">
+      {/* ==================== 2. БЕСШОВНАЯ РАЗМИНКА (через hairline) ==================== */}
+      <section className="border-y border-line py-3">
         <details
           className="disclosure"
           open={warmupOpen}
@@ -287,14 +329,12 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         >
           <summary className="flex min-h-9 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-bright">
-                <Flame className="h-4 w-4" />
-              </span>
-              <span className="truncate text-sm font-bold text-ink">{warmup.title}</span>
+              <Flame className="h-4.5 w-4.5 shrink-0 text-accent-bright" />
+              <span className="truncate text-sm font-extrabold text-ink">{warmup.title}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {isCurrentPlanActive && (
-                <span className="font-mono text-xs font-bold text-sage tabular-nums">
+                <span className="font-mono text-xs font-extrabold text-sage tabular-nums">
                   {warmupDoneCount}/{warmup.items.length}
                 </span>
               )}
@@ -303,34 +343,39 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
           </summary>
 
           {warmupOpen && (
-            <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
+            <ul className="mt-2.5 divide-y divide-line">
               {warmup.items.map((item) => {
                 const checked = isCurrentPlanActive && activeSession.warmupDone.includes(item.id);
                 return (
                   <li key={item.id}>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
                         if (!isCurrentPlanActive) startWorkout(selectedWorkoutId);
                         toggleWarmupItem(item.id);
+                        if (!checked) emitParticlesFromEvent(e, 'setDone');
                       }}
-                      className={`flex min-h-11 w-full items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2 text-left text-xs ${
-                        checked
-                          ? 'bg-sage-soft text-ink-muted line-through'
-                          : 'bg-surface-raised/65 text-ink'
-                      }`}
+                      className="flex min-h-11 w-full items-center justify-between gap-2.5 py-2 text-left text-[13px]"
                     >
-                      <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex min-w-0 items-center gap-3">
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                            checked ? 'animate-check-pop bg-sage text-sage-on' : 'bg-surface'
+                            checked
+                              ? 'animate-check-pop bg-sage text-sage-on'
+                              : 'border border-line-strong bg-surface'
                           }`}
                         >
                           {checked && <Check className="h-3 w-3 stroke-[3]" />}
                         </span>
-                        <span className="min-w-0 leading-snug font-medium">{item.label}</span>
+                        <span
+                          className={`min-w-0 leading-snug font-medium ${
+                            checked ? 'text-ink-subtle line-through' : 'text-ink'
+                          }`}
+                        >
+                          {item.label}
+                        </span>
                       </span>
-                      <span className="shrink-0 font-mono text-[11px] text-ink-subtle">
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-ink-subtle">
                         {item.reps}
                       </span>
                     </button>
@@ -342,8 +387,8 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         </details>
       </section>
 
-      {/* Карточки упражнений */}
-      <section className="space-y-3">
+      {/* ==================== 3. СПИСОК УПРАЖНЕНИЙ (табличная матрица Hevy) ==================== */}
+      <section className="mt-4 space-y-6">
         {exercises.map((exercise, idx) => {
           const defaultId = plan.exerciseIds[idx];
           const isReplaced = Boolean(defaultId && defaultId !== exercise.id);
