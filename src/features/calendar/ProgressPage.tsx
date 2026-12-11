@@ -374,8 +374,10 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
 
             <WeightChart
               entries={sortedWeights}
+              startWeightKg={state.profile.startWeightKg}
               targetMin={state.profile.targetWeightMin}
               targetMax={state.profile.targetWeightMax}
+              vibrationEnabled={state.vibrationEnabled}
             />
 
             {isWeightPlateau && (

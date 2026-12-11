@@ -27,6 +27,7 @@ import type {
   AppState,
   BodyMeasurementEntry,
   CafeteriaLogEntry,
+  ColorMode,
   CompletedWorkoutLog,
   DailyLog,
   DensityMode,
@@ -112,6 +113,8 @@ interface AppContextValue {
   // Внешний вид, подсказки и системные настройки
   setTheme: (theme: ThemeId) => void;
   setAccent: (accent: AccentId) => void;
+  setColorMode: (mode: ColorMode) => void;
+  toggleCalmMotion: () => void;
   setDensity: (density: DensityMode) => void;
   setFontSize: (fontSize: FontSizeMode) => void;
   toggleTip: (key: keyof TipPreferences) => void;
@@ -159,11 +162,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const todayKey = toDateKey();
 
-  // Синхронизация темы, акцента, плотности, шрифта и системного статус-бара Android
+  // Синхронизация темы, акцента, живых цветов, спокойных анимаций, плотности, шрифта и статус-бара Android
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = state.appearance.theme;
     root.dataset.accent = state.appearance.accent;
+    root.dataset.colorMode = state.appearance.colorMode;
+    root.dataset.motion = state.appearance.calmMotion ? 'calm' : 'rich';
     root.dataset.density = state.appearance.density;
     root.dataset.fontSize = state.appearance.fontSize;
     void syncSystemThemeBar(state.appearance.theme);
@@ -907,6 +912,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const setColorMode = useCallback((colorMode: ColorMode) => {
+    setState((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, colorMode },
+    }));
+  }, []);
+
+  const toggleCalmMotion = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, calmMotion: !prev.appearance.calmMotion },
+    }));
+  }, []);
+
   const setDensity = useCallback((density: DensityMode) => {
     setState((prev) => ({
       ...prev,
@@ -1001,6 +1020,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeBodyMeasurement,
       setTheme,
       setAccent,
+      setColorMode,
+      toggleCalmMotion,
       setDensity,
       setFontSize,
       toggleTip,
@@ -1056,6 +1077,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeBodyMeasurement,
       setTheme,
       setAccent,
+      setColorMode,
+      toggleCalmMotion,
       setDensity,
       setFontSize,
       toggleTip,

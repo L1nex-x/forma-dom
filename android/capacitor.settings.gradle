@@ -14,3 +14,6 @@ project(':capacitor-haptics').projectDir = new File('../node_modules/.pnpm/@capa
 
 include ':capacitor-status-bar'
 project(':capacitor-status-bar').projectDir = new File('../node_modules/.pnpm/@capacitor+status-bar@9.0.2_@capacitor+core@9.1.1/node_modules/@capacitor/status-bar/android')
+
+include ':capgo-capacitor-updater'
+project(':capgo-capacitor-updater').projectDir = new File('../node_modules/.pnpm/@capgo+capacitor-updater@9.1.1_@capacitor+core@9.1.1/node_modules/@capgo/capacitor-updater/android')

@@ -89,11 +89,11 @@ export function NutritionPage() {
           progress={kcalRatio}
           size={62}
           strokeWidth={5.5}
-          color="var(--accent)"
+          color="var(--food)"
           trackColor="var(--bg-surface-raised)"
           ariaLabel="Прогресс калорий за день"
         >
-          <span className="font-mono text-xs font-extrabold text-accent-bright tabular-nums">
+          <span className="font-mono text-xs font-extrabold text-food-bright tabular-nums">
             {Math.round(kcalRatio * 100)}%
           </span>
         </ProgressRing>
@@ -112,8 +112,8 @@ export function NutritionPage() {
           </div>
           <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
             <span>
-              Б <strong className="text-accent-bright">{totals.protein}</strong>/
-              {profile.proteinMin}–{profile.proteinMax} г
+              Б <strong className="text-food-bright">{totals.protein}</strong>/{profile.proteinMin}–
+              {profile.proteinMax} г
             </span>
             <span>
               Ж {profile.fatMin}–{profile.fatMax}
@@ -211,7 +211,7 @@ export function NutritionPage() {
                     {(meal.hasCreatine || meal.tip) && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {meal.hasCreatine && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent-bright">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-creatine-soft px-2.5 py-0.5 text-[11px] font-bold text-creatine-bright">
                             <Pill className="h-3 w-3" /> + {profile.creatineGrams} г креатина
                           </span>
                         )}

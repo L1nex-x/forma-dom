@@ -39,58 +39,55 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Read app version & compute monotonic versionCode
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 1000 + PATCH * 100 + GITHUB_RUN_NUMBER))
+          echo "app_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Building Forma v$VERSION (versionCode=$VERSION_CODE)"
+
       - name: Build Capacitor web bundle
         run: pnpm build:android
+
+      - name: Package OTA web bundle zip (for self-hosted Capgo updater)
+        run: |
+          mkdir -p release-artifacts
+          (cd dist && zip -r "../release-artifacts/forma-web-v${{ steps.version.outputs.app_version }}.zip" .)
+          ls -lh release-artifacts/
 
       - name: Sync Capacitor Android project
         run: pnpm exec cap sync android
 
-      - name: Prepare APK signing keystore
-        id: keystore
+      - name: Prepare permanent APK signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS_SECRET: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          KEYSTORE_FILE="$RUNNER_TEMP/forma-release.keystore"
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
-            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS_SECRET" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
-          else
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE_FILE" \
-              -storepass "forma-dom-release" \
-              -keypass "forma-dom-release" \
-              -alias "forma-key" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Forma, OU=Personal, O=FormaDom, L=Moscow, S=Moscow, C=RU"
-            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=forma-dom-release" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=forma-key" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=forma-dom-release" >> "$GITHUB_ENV"
+          KEYSTORE_FILE="$RUNNER_TEMP/forma-release.jks"
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is missing!"
+            exit 1
           fi
-
-      - name: Read app version
-        id: version
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "app_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+          echo "Verified permanent repository release keystore."
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS_SECRET" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
 
       - name: Build signed Release APK
         working-directory: android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease -PandroidVersionCode=${{ steps.version.outputs.version_code }}
 
       - name: Package named APK
         run: |
-          mkdir -p release-artifacts
           APK_SOURCE="android/app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SOURCE" ]; then
             echo "Release APK not found at $APK_SOURCE"
@@ -100,23 +97,25 @@ jobs:
           cp "$APK_SOURCE" "release-artifacts/Forma-v${{ steps.version.outputs.app_version }}.apk"
           ls -lh release-artifacts/
 
-      - name: Upload APK workflow artifact
+      - name: Upload APK & OTA bundle workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Forma-v${{ steps.version.outputs.app_version }}-apk
-          path: release-artifacts/Forma-v${{ steps.version.outputs.app_version }}.apk
+          name: Forma-v${{ steps.version.outputs.app_version }}-artifacts
+          path: release-artifacts/*
           retention-days: 90
 
-      - name: Publish GitHub Release with APK
+      - name: Publish GitHub Release with APK & OTA zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${{ steps.version.outputs.app_version }}"
           APK_PATH="release-artifacts/Forma-v${{ steps.version.outputs.app_version }}.apk"
+          ZIP_PATH="release-artifacts/forma-web-v${{ steps.version.outputs.app_version }}.zip"
+          NOTES="Обновление «Формы» $TAG (постоянная подпись + встроенные OTA-обновления).\n\n• Внутри приложения обновление ставится автоматически без скачивания APK.\n• Для чистой установки или обновления поверх скачай \`Forma-$TAG.apk\`."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release upload "$TAG" "$APK_PATH" "$ZIP_PATH" --clobber
           else
-            gh release create "$TAG" "$APK_PATH" \
-              --title "Форма $TAG (Android APK)" \
-              --notes "Свежая офлайн-сборка Android-приложения «Форма» $TAG.\n\nСкачай \`Forma-$TAG.apk\` на телефон и открой для установки (при необходимости разреши установку из браузера)."
+            gh release create "$TAG" "$APK_PATH" "$ZIP_PATH" \
+              --title "Форма $TAG" \
+              --notes "$NOTES"
           fi

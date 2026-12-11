@@ -5,6 +5,7 @@ import type {
   AppState,
   BodyMeasurementEntry,
   CafeteriaLogEntry,
+  ColorMode,
   DailyLog,
   DensityMode,
   Exercise,
@@ -18,11 +19,34 @@ import type {
 } from '../types/app';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
-const VALID_THEMES: ThemeId[] = ['graphite', 'amoled', 'light', 'warm'];
-const VALID_ACCENTS: AccentId[] = ['ochre', 'sage', 'cobalt', 'terracotta', 'steel', 'plum'];
+const VALID_THEMES: ThemeId[] = [
+  'graphite',
+  'amoled',
+  'light',
+  'paper',
+  'ocean',
+  'matcha',
+  'twilight',
+  'sakura',
+];
+const VALID_ACCENTS: AccentId[] = [
+  'ochre',
+  'rose',
+  'coral',
+  'mint',
+  'cobalt',
+  'teal',
+  'lavender',
+  'lime',
+  'terracotta',
+  'sky',
+  'amber',
+  'steel',
+];
+const VALID_COLOR_MODES: ColorMode[] = ['vivid', 'uniform'];
 const VALID_DENSITIES: DensityMode[] = ['standard', 'compact'];
 const VALID_FONT_SIZES: FontSizeMode[] = ['normal', 'large'];
 const VALID_MEAL_PLANS: MealPlanId[] = ['classic', 'lavash', 'homestyle', 'weekend'];
@@ -32,6 +56,8 @@ export function createDefaultAppearance(): AppearancePreferences {
   return {
     theme: 'graphite',
     accent: 'ochre',
+    colorMode: 'vivid',
+    calmMotion: false,
     density: 'standard',
     fontSize: 'normal',
   };
@@ -131,10 +157,29 @@ export function createInitialState(): AppState {
 function normalizeAppearance(raw: unknown): AppearancePreferences {
   const defaults = createDefaultAppearance();
   if (!raw || typeof raw !== 'object') return defaults;
-  const obj = raw as Partial<AppearancePreferences>;
+  const obj = raw as Omit<Partial<AppearancePreferences>, 'theme' | 'accent'> & {
+    theme?: string;
+    accent?: string;
+  };
+
+  // Мягкая миграция старых тем/акцентов из v2.0/v2.1
+  const rawTheme = obj.theme === 'warm' ? 'sakura' : obj.theme;
+  const rawAccent = obj.accent === 'sage' ? 'mint' : obj.accent === 'plum' ? 'rose' : obj.accent;
+
   return {
-    theme: obj.theme && VALID_THEMES.includes(obj.theme) ? obj.theme : defaults.theme,
-    accent: obj.accent && VALID_ACCENTS.includes(obj.accent) ? obj.accent : defaults.accent,
+    theme:
+      rawTheme && VALID_THEMES.includes(rawTheme as ThemeId)
+        ? (rawTheme as ThemeId)
+        : defaults.theme,
+    accent:
+      rawAccent && VALID_ACCENTS.includes(rawAccent as AccentId)
+        ? (rawAccent as AccentId)
+        : defaults.accent,
+    colorMode:
+      obj.colorMode && VALID_COLOR_MODES.includes(obj.colorMode)
+        ? obj.colorMode
+        : defaults.colorMode,
+    calmMotion: typeof obj.calmMotion === 'boolean' ? obj.calmMotion : defaults.calmMotion,
     density: obj.density && VALID_DENSITIES.includes(obj.density) ? obj.density : defaults.density,
     fontSize:
       obj.fontSize && VALID_FONT_SIZES.includes(obj.fontSize) ? obj.fontSize : defaults.fontSize,

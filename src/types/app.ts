@@ -2,9 +2,31 @@ export type TabId = 'today' | 'workout' | 'nutrition' | 'progress';
 
 export type WorkoutId = 'upper1' | 'lower1' | 'upper2' | 'lower2' | 'bonus' | 'planB';
 
-export type ThemeId = 'graphite' | 'amoled' | 'light' | 'warm';
+export type ThemeId =
+  | 'graphite'
+  | 'amoled'
+  | 'light'
+  | 'paper'
+  | 'ocean'
+  | 'matcha'
+  | 'twilight'
+  | 'sakura';
 
-export type AccentId = 'ochre' | 'sage' | 'cobalt' | 'terracotta' | 'steel' | 'plum';
+export type AccentId =
+  | 'ochre'
+  | 'rose'
+  | 'coral'
+  | 'mint'
+  | 'cobalt'
+  | 'teal'
+  | 'lavender'
+  | 'lime'
+  | 'terracotta'
+  | 'sky'
+  | 'amber'
+  | 'steel';
+
+export type ColorMode = 'vivid' | 'uniform';
 
 export type DensityMode = 'standard' | 'compact';
 
@@ -309,6 +331,8 @@ export interface TipPreferences {
 export interface AppearancePreferences {
   theme: ThemeId;
   accent: AccentId;
+  colorMode: ColorMode;
+  calmMotion: boolean;
   density: DensityMode;
   fontSize: FontSizeMode;
 }

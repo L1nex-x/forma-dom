@@ -200,11 +200,17 @@ importers:
       '@capacitor/status-bar':
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.1.1)
+      '@capgo/capacitor-updater':
+        specifier: ^9.1.1
+        version: 9.1.1(@capacitor/core@9.1.1)
+      '@fontsource-variable/geologica':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.2.5
         version: 5.3.1
-      '@fontsource-variable/manrope':
-        specifier: ^5.2.6
+      '@fontsource-variable/onest':
+        specifier: ^5.3.2
         version: 5.3.2
       lucide-react:
         specifier: ^0.511.0
@@ -807,6 +813,11 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
+  '@capgo/capacitor-updater@9.1.1':
+    resolution: {integrity: sha512-KSmvnDOz0CI3E5D3jwVSjaI0YqSCHDbX7UfrSZXNchZ79PEERtaK9nWZVELM9u3IZUE1zlBLT7nKZ17tBZZQug==}
+    peerDependencies:
+      '@capacitor/core': ^9.0.0
+
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
     engines: {node: '>=18'}
@@ -963,11 +974,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource-variable/geologica@5.3.1':
+    resolution: {integrity: sha512-16xcSz1tvqaWPJxHO82IIwtkFXUv29MUO9do73GRaTJm6zsPQyLP43usBLgi07BziJYxmRm4i+Fh7PUp52mWMA==}
+
   '@fontsource-variable/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
 
-  '@fontsource-variable/manrope@5.3.2':
-    resolution: {integrity: sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw==}
+  '@fontsource-variable/onest@5.3.2':
+    resolution: {integrity: sha512-rxvxSvCVTwzIX8tg6GCrvhlumgTmLF1ehIVlUXrw+uiX4neFgS5g8eT3zalksoXjlUzY3igg9Rr72h3hKbwc4w==}
 
   '@ionic/cli-framework-output@2.2.8':
     resolution: {integrity: sha512-TshtaFQsovB4NWRBydbNFawql6yul7d5bMiW1WYYf17hd99V6xdDdk3vtF51bw6sLkxON3bDQpWsnUc9/hVo3g==}
@@ -3390,6 +3404,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.1.1
 
+  '@capgo/capacitor-updater@9.1.1(@capacitor/core@9.1.1)':
+    dependencies:
+      '@capacitor/core': 9.1.1
+
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
 
@@ -3468,9 +3486,11 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
+  '@fontsource-variable/geologica@5.3.1': {}
+
   '@fontsource-variable/jetbrains-mono@5.3.1': {}
 
-  '@fontsource-variable/manrope@5.3.2': {}
+  '@fontsource-variable/onest@5.3.2': {}
 
   '@ionic/cli-framework-output@2.2.8':
     dependencies:

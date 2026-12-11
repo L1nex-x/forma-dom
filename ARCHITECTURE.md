@@ -1,7 +1,7 @@
-# Архитектура приложения «Форма» v2.1
+# Архитектура приложения «Форма» v2.2
 
 «Форма» — персональное офлайн-приложение для домашних тренировок, контроля питания, рецептов без блендера, учёта столовой и дневника прогресса. Работает в двух форматах из одной кодовой базы:
-- **Android-приложение (`.apk`)** через Capacitor 9 (`pnpm build:android` → `dist/` с `base: '/'`);
+- **Android-приложение (`.apk`)** через Capacitor 9 (`pnpm build:android` → `dist/` с `base: '/'`) с поддержкой встроенных **OTA-обновлений интерфейса** (`@capgo/capacitor-updater`, self-hosted через GitHub Releases);
 - **Веб-PWA** на GitHub Pages (`pnpm build` → `dist/` с `base: '/forma-dom/'` и Service Worker).
 
 ---
@@ -10,25 +10,26 @@
 
 ```text
 src/
-├── design-system/      # Темы, акценты, BrandMark, ProgressRing, SegmentedControl, Bottom Sheet (ModalDialog), плавающая навигация
+├── design-system/      # 8 тем × 12 акцентов, BrandMark, ProgressRing, SegmentedControl, Bottom Sheet (ModalDialog), плавающая навигация
 ├── data/               # Чистые типизированные данные отдельно от UI
 │   ├── exercises.ts    # Библиотека домашних упражнений (39 шт. по 7 мышечным группам)
 │   ├── workouts.ts     # Недельное расписание, программы дней, разминки, 4 ступени прогрессии
 │   ├── recipes.ts      # 24 рецепта без блендера + теги продуктов для офлайн-подбора
 │   ├── cafeteria.ts    # Каталог блюд студенческой столовой с КБЖУ на 100 г
 │   └── nutrition.ts    # Ориентиры КБЖУ, 4 рациона, нелюбимые по умолчанию, список покупок
-├── storage/            # Локальное хранилище, версионирование схемы и нативный мост Android
-│   ├── storage.ts      # schemaVersion: 4 (профиль + замеры тела), миграции v1/v2/v3 → v4, дебаунс сохранения, JSON-бэкап
-│   └── native.ts       # Capacitor StatusBar, Haptics, KeepAwake, кнопка «Назад» Android
+├── storage/            # Локальное хранилище, версионирование схемы, нативный мост и автообновления
+│   ├── storage.ts      # schemaVersion: 5 (8 тем, 12 акцентов, colorMode, calmMotion), миграции v1–v4 → v5, дебаунс сохранения, JSON-бэкап
+│   ├── native.ts       # Capacitor StatusBar, Haptics, KeepAwake, кнопка «Назад» Android
+│   └── updater.ts      # Чекер релизов GitHub API (кэш 3 ч) + self-hosted OTA через @capgo/capacitor-updater
 ├── context/
 │   ├── AppContext.tsx  # Основное состояние приложения (без тиков таймера)
 │   └── TimerContext.tsx# Изолированный контекст таймера отдыха/планки/готовки (для стабильных 120 Гц)
 ├── features/           # Экраны и компоненты по доменам
-│   ├── today/          # Главный экран дня, вода, креатин, сон, План Б, «Болею / Пауза»
-│   ├── workouts/       # Тренировка, карточки упражнений, SVG-схемы, модалка замены и итогов
+│   ├── today/          # Главный экран дня: живые плитки воды (аква), креатина (розовый), сна (лавандовый), 1-тап выбор рациона
+│   ├── workouts/       # Тренировка, выделение активного упражнения, SVG-схемы, модалка замены и итогов с конфетти
 │   ├── nutrition/      # Рационы, офлайн-подбор по ингредиентам, столовая, рецепты, покупки, нелюбимое
-│   ├── calendar/       # Живой календарь статусов, карточка сводки дня с заметкой, график веса
-│   └── settings/       # Темы, акценты, плотность, шрифт, тумблеры подсказок, JSON-бэкап
+│   ├── calendar/       # Живой календарь статусов, сводка дня, паспорт прогресса, интерактивный сплайн-график веса (WeightChart)
+│   └── settings/       # 8 тем, 12 акцентов, режим цветов, «Спокойные анимации», проверка обновлений (UpdateSheet), JSON-бэкап
 ├── hooks/              # useWakeLock (Capacitor KeepAwake + Web Wake Lock API)
 ├── types/              # Строгие TypeScript-интерфейсы (src/types/app.ts)
 └── utils/              # Даты/серии, статистика тренировок, движок подбора рецептов, звук/вибрация
@@ -36,63 +37,77 @@ src/
 
 ---
 
-## 2. Как легко расширять приложение
+## 2. Дизайн-система (`unslop`) и шрифты
+- **Локальные шрифты (100% офлайн с полной кириллицей):**
+  - заголовки: `Geologica Variable`;
+  - основной текст: `Onest Variable`;
+  - цифры, таймеры, веса и граммовки: `JetBrains Mono Variable` (`tabular-nums`).
+- **8 тем × 12 акцентов + 2 режима цвета:**
+  - Темы: `graphite`, `amoled`, `light`, `paper`, `ocean`, `matcha`, `twilight`, `sakura`.
+  - Акценты: `ochre`, `rose`, `coral`, `mint`, `cobalt`, `teal`, `lavender`, `lime`, `terracotta`, `sky`, `amber`, `steel`.
+  - Режим `vivid` («Живые цвета по разделам», по умолчанию): креатин (`--creatine`), вода (`--water`), сон (`--sleep`), питание (`--food`).
+  - Режим `uniform` («Единый строгий акцент»): все семантические цвета перенаправляются на `var(--accent)`.
+
+---
+
+## 3. Как легко расширять приложение
 
 ### Добавить новое упражнение
 1. Открой `src/data/exercises.ts`.
-2. Добавь новый объект `Exercise` в массив `EXERCISES_LIBRARY` с уникальным `id`, нужной `muscleGroup` и подходящей схемой `diagram`.
-3. Упражнение автоматически появится в модалке **«Заменить упражнение»**.
-4. Если нужно добавить его в конкретный день по умолчанию — укажи его `id` в массиве `exerciseIds` нужного дня в `src/data/workouts.ts`.
+2. Добавь объект `Exercise` в `EXERCISES_LIBRARY` с уникальным `id`, `muscleGroup` и `diagram`.
+3. Оно автоматически появится в шторке **«Заменить упражнение»**.
 
 ### Добавить новый рецепт
-1. Открой `src/data/recipes.ts`.
-2. Добавь объект `Recipe` в массив `RECIPES` (укажи `category`, `kcal/protein/fat/carbs`, `ingredientTags` в нижнем регистре, `substitutes`, `ingredients`, `shoppingEntries` и `steps`).
-3. Рецепт сразу заработает и в списке рецептов, и в офлайн-подборе **«Что приготовить из моих ингредиентов»**, и в кнопке **«В покупки»**, и в фильтре нелюбимых продуктов.
+1. Открой `src/data/recipes.ts` и добавь объект `Recipe` в `RECIPES`.
+2. Рецепт сразу заработает в списке рецептов, в офлайн-подборе по ингредиентам, в кнопке «В покупки» и в фильтре нелюбимых продуктов.
 
-### Добавить блюдо столовой
-1. Открой `src/data/cafeteria.ts`.
-2. Добавь объект `CafeteriaCatalogItem` в массив `CAFETERIA_CATALOG` (укажи `defaultGrams`, `kcalPer100g`, `proteinPer100g`).
-
-### Добавить новую тему или акцентный цвет
-1. Добавь ID темы/акцента в типы `ThemeId` / `AccentId` (`src/types/app.ts`).
-2. Пропиши CSS-переменные в `src/index.css` под `html[data-theme="..."]` или `html[data-accent="..."]`.
-3. Добавь описание и цвета превью в `THEMES` / `ACCENTS` (`src/design-system/themes.ts`) и в массивы валидации `VALID_THEMES` / `VALID_ACCENTS` (`src/storage/storage.ts`).
+### Добавить тему или акцент
+1. Добавь ID в `ThemeId` / `AccentId` (`src/types/app.ts`).
+2. Пропиши переменные в `src/index.css` под `html[data-theme="..."]` или `html[data-accent="..."]` (не забудь ветку контраста для светлых тем `light` и `paper`).
+3. Добавь карточку превью и `statusBarHex` в `src/design-system/themes.ts` и обнови `VALID_THEMES` / `VALID_ACCENTS` в `src/storage/storage.ts`.
 
 ---
 
-## 3. Версионирование данных и миграции
-- Все пользовательские данные хранятся в `localStorage` под ключом `forma_pwa_state_v1` с полем `schemaVersion` (сейчас `4`).
-- При добавлении новых полей в `AppState` обнови `CURRENT_SCHEMA_VERSION` и нормализацию в `migrateState()` (`src/storage/storage.ts`).
-- Любые старые сохранённые состояния и JSON-бэкапы v1/v2 автоматически дозаполняются новыми полями без потери истории тренировок, замеров веса и дневных отметок.
+## 4. Версионирование данных и миграции
+- Данные хранятся в `localStorage` под ключом `forma_pwa_state_v1` с полем `schemaVersion` (сейчас `5`).
+- При добавлении новых полей обнови `CURRENT_SCHEMA_VERSION` и логику в `migrateState()` (`src/storage/storage.ts`).
+- Любые старые сохранения и JSON-бэкапы `v1–v4` мигрируются без потерь (старые темы `warm` → `sakura`, акценты `sage` → `mint`, `plum` → `rose`).
 
 ---
 
-## 4. Производительность (120 Гц на Android)
+## 5. Производительность (120 Гц на Android)
 - Запрещены `backdrop-blur`, `filter: blur`, `transition-all` и `background-attachment: fixed`.
-- Тики таймера полностью изолированы в `TimerContext.tsx` и обновляют только `ActiveTimerBar.tsx`.
-- Запись в `localStorage` отложена через `createDeferredSaver` (дебаунс + `requestIdleCallback` + сброс на `pagehide`/`visibilitychange`).
-- Скрытые SVG-схемы, описания рецептов и мини-история монтируются лениво только при раскрытии `<details>`.
+- Все анимации (розовая таблетка креатина + искорки, уровень воды, пружинные чекбоксы, конфетти итогов, Bottom Sheet) работают строго на `transform`, `opacity` и `stroke-dashoffset`.
+- В настройках есть переключатель **«Спокойные анимации»** (`data-motion="calm"`).
+- Тики таймера изолированы в `TimerContext.tsx` и перерисовывают только `ActiveTimerBar.tsx`.
+- Сохранение в `localStorage` отложено через `createDeferredSaver` (дебаунс + `requestIdleCallback` + сброс на `pagehide`/`visibilitychange`).
 
 ---
 
-## 5. Как выпустить новую версию `.apk` и PWA
+## 6. Постоянная подпись `.apk` и автообновления (OTA)
 
-Локальный Android Studio не нужен — `.apk` автоматически собирается в GitHub Actions.
+### Постоянная подпись без конфликтов
+- Ключ подписи `forma-release.jks` хранится **вне репозитория** (`C:\Users\mihai\.gemini\keys\forma-release.jks`) и загружен в секреты GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
+- Workflow `.github/workflows/build-android-apk.yml` подписывает релиз строго этим ключом и автоматически вычисляет монотонно растущий `versionCode` — все обновления `.apk` ставятся поверх старой версии без удаления приложения и без потери данных.
 
-1. Обнови версию в `package.json` (`"version": "2.x.x"`) и в `android/app/build.gradle` (`versionCode` и `versionName`).
-2. Проверь код локально:
+### Встроенные автообновления внутри приложения
+- Приложение раз в 3 часа (или по кнопке **«Проверить обновления»** в Настройках) проверяет последний релиз на `https://api.github.com/repos/L1nex-x/forma-dom/releases/latest`.
+- **Веб-обновление без переустановки `.apk` (OTA):** если в релизе прикреплён `forma-web-vX.Y.Z.zip` и нативная оболочка не менялась, `@capgo/capacitor-updater` скачивает свежий бандл прямо внутри приложения и применяет его в один тап — без повторной установки `.apk` и без окна Google Play Защиты.
+- **Фоллбэк на `.apk`:** в той же шторке обновления всегда доступна прямая ссылка на `Forma-vX.Y.Z.apk` (нужна, только если обновились нативные плагины или Android-код).
+
+### Как выпустить новую версию
+1. Обнови версию в `package.json`, `android/app/build.gradle` (`versionName`) и `APP_VERSION` в `src/storage/updater.ts`.
+2. Выполни локально:
    ```powershell
    pnpm check
    pnpm build
    pnpm build:android
+   pnpm exec cap sync android
    ```
-3. Закоммить и запушь изменения в ветку `main`:
+3. Закоммить и запушь в `main`:
    ```powershell
    git add -A
    git commit -m "Release v2.x.x"
    git push
    ```
-4. В репозитории автоматически запустятся два workflow:
-   - **Deploy to GitHub Pages** (`.github/workflows/deploy.yml`) — обновляет веб-PWA;
-   - **Build Android APK** (`.github/workflows/build-android-apk.yml`) — собирает и подписывает установочный `Forma-v2.x.x.apk` и прикрепляет его к **GitHub Releases** и к артефактам workflow.
-5. Для стабильной подписи обновлений поверх уже установленного `.apk` (чтобы Android ставил апдейт без удаления старого приложения) можно один раз сохранить свой keystore в секретах репозитория (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Без секретов workflow создаст детерминированную подпись на время сборки.
+4. GitHub Actions автоматически обновит веб-PWA и создаст GitHub Release с подписанным `Forma-v2.x.x.apk` и OTA-архивом `forma-web-v2.x.x.zip`.

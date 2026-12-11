@@ -25,6 +25,7 @@ interface ExerciseCardProps {
   totalExercises: number;
   isReplaced: boolean;
   isSessionActive: boolean;
+  isCurrentActive: boolean;
   isRampUp: boolean;
   sets: SetLog[];
   historyEntries: ExerciseHistoryEntry[];
@@ -47,6 +48,7 @@ export const ExerciseCard = memo(function ExerciseCard({
   totalExercises,
   isReplaced,
   isSessionActive,
+  isCurrentActive,
   isRampUp,
   sets,
   historyEntries,
@@ -78,7 +80,11 @@ export const ExerciseCard = memo(function ExerciseCard({
     <article
       id={`exercise-card-${exercise.id}`}
       className={`card-contain card-pad rounded-[24px] ${
-        allDone ? 'bg-surface ring-1 ring-sage/45' : 'bg-surface'
+        allDone
+          ? 'bg-surface ring-1 ring-sage/45'
+          : isCurrentActive
+            ? 'bg-surface ring-1 ring-accent/55'
+            : 'bg-surface'
       }`}
     >
       {/* Шапка упражнения */}
@@ -88,6 +94,11 @@ export const ExerciseCard = memo(function ExerciseCard({
             <span className="font-mono text-[11px] font-extrabold text-ink-subtle tabular-nums">
               {String(index + 1).padStart(2, '0')}
             </span>
+            {isCurrentActive && !allDone && (
+              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-extrabold text-accent-bright">
+                Сейчас
+              </span>
+            )}
             <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
               {exercise.equipment}
             </span>

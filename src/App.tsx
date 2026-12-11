@@ -1,5 +1,5 @@
-import { Settings } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Settings, Sparkles } from 'lucide-react';
+import { startTransition, useCallback, useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { TimerProvider } from './context/TimerContext';
 import { getScheduleForWeekday } from './data/workouts';
@@ -9,10 +9,12 @@ import { WakeLockIndicator } from './design-system/WakeLockIndicator';
 import { ProgressPage } from './features/calendar/ProgressPage';
 import { NutritionPage } from './features/nutrition/NutritionPage';
 import { SettingsModal } from './features/settings/SettingsModal';
+import { UpdateSheet } from './features/settings/UpdateSheet';
 import { TodayPage } from './features/today/TodayPage';
 import { ActiveTimerBar } from './features/workouts/ActiveTimerBar';
 import { WorkoutPage } from './features/workouts/WorkoutPage';
 import { registerAndroidBackHandler } from './storage/native';
+import { APP_VERSION, type AppUpdateInfo, checkForAppUpdate } from './storage/updater';
 import type { TabId, WorkoutId } from './types/app';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -26,6 +28,11 @@ function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocusProfile, setSettingsFocusProfile] = useState(false);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+
+  // Встроенная проверка обновлений (OTA + GitHub Releases)
+  const [runningVersion, setRunningVersion] = useState(APP_VERSION);
+  const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null);
+  const [updateSheetOpen, setUpdateSheetOpen] = useState(false);
 
   const initialWorkoutId: WorkoutId =
     state.activeSession?.workoutId ??
@@ -42,12 +49,29 @@ function AppShell() {
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
   }, []);
 
+  // Тихая фоновая проверка обновлений (не чаще раза в 3 часа, 0 влияния на старт)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkForAppUpdate(false).then((res) => {
+        setRunningVersion(res.currentVersion);
+        if (res.update) {
+          setAvailableUpdate(res.update);
+        }
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // Системная кнопка «Назад» на Android (Capacitor)
   useEffect(() => {
     return registerAndroidBackHandler(() => {
       const openDialog = document.querySelector<HTMLDialogElement>('dialog[open]');
       if (openDialog) {
         openDialog.close();
+        return true;
+      }
+      if (updateSheetOpen) {
+        setUpdateSheetOpen(false);
         return true;
       }
       if (settingsOpen) {
@@ -60,7 +84,7 @@ function AppShell() {
       }
       return false;
     });
-  }, [activeTab, settingsOpen]);
+  }, [activeTab, settingsOpen, updateSheetOpen]);
 
   const handleInstallPwa = useCallback(async () => {
     if (!installEvent) return;
@@ -70,14 +94,23 @@ function AppShell() {
   }, [installEvent]);
 
   const handleGoToWorkout = useCallback((workoutId: WorkoutId) => {
-    setSelectedWorkoutId(workoutId);
-    setActiveTab('workout');
+    startTransition(() => {
+      setSelectedWorkoutId(workoutId);
+      setActiveTab('workout');
+    });
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
   const handleSelectTab = useCallback((tab: TabId) => {
-    setActiveTab(tab);
+    startTransition(() => {
+      setActiveTab(tab);
+    });
     window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false);
+    setSettingsFocusProfile(false);
   }, []);
 
   const handleOpenProfileSettings = useCallback(() => {
@@ -85,10 +118,17 @@ function AppShell() {
     setSettingsOpen(true);
   }, []);
 
+  const handleManualUpdateFound = useCallback((info: AppUpdateInfo, version: string) => {
+    setRunningVersion(version);
+    setAvailableUpdate(info);
+    setSettingsOpen(false);
+    setUpdateSheetOpen(true);
+  }, []);
+
   return (
     <TimerProvider soundEnabled={state.soundEnabled} vibrationEnabled={state.vibrationEnabled}>
       <div className="min-h-dvh bg-canvas text-ink">
-        {/* Чистая верхняя шапка без тяжёлых рамок */}
+        {/* Чистая верхняя шапка */}
         <header className="safe-top-header sticky top-0 z-30 bg-canvas">
           <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-2 px-4">
             <button
@@ -98,17 +138,26 @@ function AppShell() {
             >
               <BrandMark className="h-8 w-8 shrink-0 rounded-[10px]" />
               <div className="min-w-0">
-                <span className="block truncate text-[15px] leading-none font-extrabold tracking-tight text-ink">
+                <span className="font-display block truncate text-[16px] leading-none font-extrabold text-ink">
                   Форма
                 </span>
-                <span className="mt-0.5 block font-mono text-[10px] leading-none text-ink-subtle">
+                <span className="mt-0.5 block font-mono text-[10px] leading-none text-ink-subtle tabular-nums">
                   {state.profile.startWeightKg.toFixed(1).replace('.', ',')} →{' '}
                   {state.profile.targetWeightMin}–{state.profile.targetWeightMax} кг
                 </span>
               </div>
             </button>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
+              {availableUpdate && (
+                <button
+                  type="button"
+                  onClick={() => setUpdateSheetOpen(true)}
+                  className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-extrabold text-accent-bright active:scale-[0.95]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />v{availableUpdate.version}
+                </button>
+              )}
               <WakeLockIndicator />
               <button
                 type="button"
@@ -116,10 +165,16 @@ function AppShell() {
                   setSettingsFocusProfile(false);
                   setSettingsOpen(true);
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-muted transition-transform duration-100 hover:text-ink active:scale-[0.94]"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-muted transition-transform duration-100 hover:text-ink active:scale-[0.94]"
                 aria-label="Настройки и оформление"
               >
                 <Settings className="h-[18px] w-[18px]" />
+                {availableUpdate && (
+                  <span
+                    className="absolute top-2 right-2 h-2 w-2 rounded-full bg-accent"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             </div>
           </div>
@@ -156,12 +211,19 @@ function AppShell() {
         <SettingsModal
           open={settingsOpen}
           initialExpandProfile={settingsFocusProfile}
-          onClose={() => {
-            setSettingsOpen(false);
-            setSettingsFocusProfile(false);
-          }}
+          runningVersion={runningVersion}
+          availableUpdate={availableUpdate}
+          onUpdateFound={handleManualUpdateFound}
+          onClose={handleCloseSettings}
           canInstallPwa={Boolean(installEvent)}
           onInstallPwa={handleInstallPwa}
+        />
+
+        {/* Шторка доступного обновления */}
+        <UpdateSheet
+          update={updateSheetOpen ? availableUpdate : null}
+          currentVersion={runningVersion}
+          onClose={() => setUpdateSheetOpen(false)}
         />
       </div>
     </TimerProvider>

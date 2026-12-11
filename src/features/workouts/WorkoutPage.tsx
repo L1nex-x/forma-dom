@@ -104,6 +104,15 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const workoutProgress =
     totalSetsPlanned > 0 ? Math.min(1, totalSetsCompleted / totalSetsPlanned) : 0;
 
+  // Индекс первого незавершённого упражнения в активной тренировке — для мгновенного фокуса
+  const activeExerciseIndex = useMemo(() => {
+    if (!isCurrentPlanActive || !activeSession) return -1;
+    return exercises.findIndex((ex) => {
+      const list = activeSession.sets[ex.id] ?? [];
+      return list.length === 0 || list.some((s) => !s.completed);
+    });
+  }, [isCurrentPlanActive, activeSession, exercises]);
+
   const handleToggleSet = useCallback(
     (exerciseId: string, setIndex: number, restSeconds: number) => {
       const completedNow = toggleSetComplete(exerciseId, setIndex);
@@ -361,6 +370,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
               totalExercises={exercises.length}
               isReplaced={isReplaced}
               isSessionActive={isCurrentPlanActive}
+              isCurrentActive={isCurrentPlanActive && idx === activeExerciseIndex}
               isRampUp={isRampUpView}
               sets={sets}
               historyEntries={historyEntries}
