@@ -31,7 +31,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           <button
             type="button"
             onClick={dismissTimerFinished}
-            className="btn-tactile btn-tactile-sage shrink-0 rounded-full bg-sage px-4 py-2 text-xs font-extrabold text-sage-on"
+            className="btn-primary shrink-0 rounded-full bg-sage px-4 py-2 text-xs font-extrabold text-sage-on"
           >
             Готово
           </button>
@@ -48,7 +48,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
   );
   const isPlank = timer.kind === 'plank';
   const isCook = timer.kind === 'cook';
-  const ringColor = isPlank ? 'var(--sage)' : isCook ? 'var(--food)' : 'var(--accent)';
+  const ringColor = isPlank ? 'var(--sage)' : isCook ? 'var(--steel)' : 'var(--accent)';
 
   return (
     <div className="pointer-events-none fixed right-0 bottom-[5.85rem] left-0 z-30 mx-auto max-w-md px-3.5">

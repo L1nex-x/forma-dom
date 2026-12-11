@@ -3,7 +3,7 @@
 @import "@fontsource-variable/onest";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* ==================== «Форма» v2.2 — Дизайн-система unslop (8 тем × 12 акцентов + живые цвета) ==================== */
+/* ==================== «Форма» v3.5 — Дизайн-система unslop (8 тем × 12 акцентов) ==================== */
 :root {
   color-scheme: dark;
 
@@ -54,10 +54,11 @@
   --sleep-soft: #1d1833;
   --sleep-on: #100c20;
 
-  --food: #f0a442;
-  --food-bright: #f8bc6c;
-  --food-soft: #2d2113;
-  --food-on: #181108;
+  /* Питание всегда подчиняется активной теме и выбранному акценту (0 залипшего жёлтого!) */
+  --food: var(--accent);
+  --food-bright: var(--accent-bright);
+  --food-soft: var(--accent-soft);
+  --food-on: var(--accent-on);
 
   --backdrop-scrim: rgba(7, 9, 12, 0.78);
   --scrollbar-track: #12151a;
@@ -144,11 +145,6 @@ html[data-theme="light"] {
   --sleep-soft: #ece6fe;
   --sleep-on: #ffffff;
 
-  --food: #c7760e;
-  --food-bright: #a35e06;
-  --food-soft: #fef0d6;
-  --food-on: #ffffff;
-
   --backdrop-scrim: rgba(16, 20, 28, 0.5);
   --scrollbar-track: #e4e8ef;
   --scrollbar-thumb: #b4becd;
@@ -191,11 +187,6 @@ html[data-theme="paper"] {
   --sleep-bright: #5539b0;
   --sleep-soft: #eae4fa;
   --sleep-on: #fbf8f2;
-
-  --food: #bf7312;
-  --food-bright: #9c5b0a;
-  --food-soft: #f9ecd4;
-  --food-on: #fbf8f2;
 
   --backdrop-scrim: rgba(24, 20, 14, 0.5);
   --scrollbar-track: #e6e0d4;
@@ -585,14 +576,14 @@ label {
   gap: var(--stack-gap);
 }
 
-/* ==================== ЖИВЫЕ 120 Гц GPU-АНИМАЦИИ v3.0 (M3 Expressive Springs + Duolingo 3D Depth) ==================== */
+/* ==================== ФИЗИКА И АНИМАЦИИ v3.5 (Apple Fluid Springs + Linear/Oura Craft, 120 Гц GPU) ==================== */
 .ring-stroke-smooth {
   transition: stroke-dashoffset 0.52s var(--ease-out-quart);
 }
 
 .bar-scale-smooth {
   transform-origin: left center;
-  transition: transform 0.48s var(--ease-out-quart);
+  transition: transform 0.44s var(--ease-out-quart);
 }
 
 .segment-thumb {
@@ -602,59 +593,42 @@ label {
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="calm"]) .segment-thumb {
     transition-timing-function: var(--spring-snappy);
-    transition-duration: 0.44s;
+    transition-duration: 0.42s;
   }
 }
 
-/* Тактильная 3D-глубина кнопок в духе Duolingo (жёсткая подложка без blur — 120 Гц GPU) */
-.btn-tactile {
+/* Взрослая тактильная физика кнопок (Apple Fitness / Linear — чистый объём без мультяшной 3D-стенки) */
+.btn-primary {
   position: relative;
-  transform: translateY(0);
-  box-shadow: 0 4px 0 var(--btn-depth, rgba(0, 0, 0, 0.32));
+  transform: scale(1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition:
+    transform 0.16s var(--ease-out-quart),
+    opacity 0.16s ease-out;
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.972);
+}
+
+.btn-subtle {
+  position: relative;
+  transform: scale(1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition:
     transform 0.14s var(--ease-out-quart),
-    box-shadow 0.14s var(--ease-out-quart);
+    opacity 0.14s ease-out;
 }
 
-html[data-motion="calm"] .btn-tactile {
-  box-shadow: none;
+.btn-subtle:active:not(:disabled) {
+  transform: scale(0.972);
 }
 
-.btn-tactile:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--btn-depth, rgba(0, 0, 0, 0.32));
-}
-
-html[data-motion="calm"] .btn-tactile:active:not(:disabled) {
-  transform: scale(0.985);
-  box-shadow: none;
-}
-
-.btn-tactile-accent {
-  --btn-depth: color-mix(in srgb, var(--accent) 56%, #000000);
-}
-
-.btn-tactile-sage {
-  --btn-depth: color-mix(in srgb, var(--sage) 56%, #000000);
-}
-
-.btn-tactile-water {
-  --btn-depth: color-mix(in srgb, var(--water) 56%, #000000);
-}
-
-.btn-tactile-creatine {
-  --btn-depth: color-mix(in srgb, var(--creatine) 56%, #000000);
-}
-
-.btn-tactile-surface {
-  --btn-depth: color-mix(in srgb, var(--bg-surface-raised) 70%, #000000);
-}
-
-/* Full-bleed атмосферные Hero-ауры без blur (в духе Oura / Gentler Streak) */
+/* Full-bleed атмосферные Hero-ауры без blur (единый язык всех экранов, привязан к теме и акценту) */
 .hero-aura-accent {
   background-image: radial-gradient(
     115% 88% at 88% -8%,
-    color-mix(in srgb, var(--accent) 20%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 18%, transparent) 0%,
     transparent 68%
   );
 }
@@ -662,7 +636,7 @@ html[data-motion="calm"] .btn-tactile:active:not(:disabled) {
 .hero-aura-sage {
   background-image: radial-gradient(
     115% 88% at 88% -8%,
-    color-mix(in srgb, var(--sage) 24%, transparent) 0%,
+    color-mix(in srgb, var(--sage) 22%, transparent) 0%,
     transparent 68%
   );
 }
@@ -670,20 +644,61 @@ html[data-motion="calm"] .btn-tactile:active:not(:disabled) {
 .hero-aura-steel {
   background-image: radial-gradient(
     115% 88% at 88% -8%,
-    color-mix(in srgb, var(--steel) 22%, transparent) 0%,
+    color-mix(in srgb, var(--steel) 20%, transparent) 0%,
     transparent 68%
   );
 }
 
-.hero-aura-food {
-  background-image: radial-gradient(
-    120% 90% at 90% -10%,
-    color-mix(in srgb, var(--food) 19%, transparent) 0%,
-    transparent 68%
-  );
+/* Плавное появление экранов, раскрываемых блоков и прорисовка сплайн-графика */
+@keyframes view-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-/* Двухслойная анимированная SVG-волна уровня воды (строго translateX, 0 reflow) */
+@keyframes reveal-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes spline-draw {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.spline-draw-path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="calm"]) .animate-view-enter {
+    animation: view-enter 0.22s var(--ease-out-quart) both;
+  }
+  html:not([data-motion="calm"]) .animate-reveal {
+    animation: reveal-in 0.2s var(--ease-out-quart) both;
+  }
+  html:not([data-motion="calm"]) .spline-draw-path {
+    animation: spline-draw 0.65s var(--ease-out-quart) both;
+  }
+}
+
+/* Двухслойная спокойная SVG-волна уровня воды (строго translateX, 0 reflow) */
 @keyframes wave-drift-a {
   0% {
     transform: translateX(0);
@@ -921,7 +936,7 @@ details.disclosure[open] > summary .disclosure-chevron {
   }
 }
 
-/* Нативный Bottom Sheet (<dialog>) */
+/* Нативный Bottom Sheet (<dialog>) — асимметричный iOS WWDC23 вход (340ms) и чистый выход (220ms) */
 dialog.app-sheet {
   padding: 0;
   margin: auto auto 0 auto;
@@ -933,11 +948,11 @@ dialog.app-sheet {
   width: min(100vw, 29rem);
   max-width: 100vw;
   max-height: min(90dvh, 52rem);
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.28);
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.28s;
-  transition-timing-function: var(--ease-out-quart);
+  transition-duration: 0.22s;
+  transition-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
   transition-behavior: allow-discrete;
 }
 
@@ -954,6 +969,8 @@ dialog.app-sheet[open] {
 
 dialog.app-sheet[open]:where(:not([data-closing])) {
   opacity: 1;
+  transition-duration: 0.34s;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @starting-style {
@@ -978,18 +995,27 @@ dialog.app-sheet:modal {
   overscroll-behavior: contain;
 }
 
+/* Плавное раскрытие содержимого <details> */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="calm"]) details.disclosure[open] > :not(summary) {
+    animation: reveal-in 0.2s var(--ease-out-quart) both;
+  }
+}
+
 dialog.app-sheet::backdrop {
   background-color: rgba(0, 0, 0, 0);
   overflow: hidden;
   overscroll-behavior: contain;
   transition-property: background-color, display, overlay;
-  transition-duration: 0.26s;
-  transition-timing-function: ease-out;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-in;
   transition-behavior: allow-discrete;
 }
 
 dialog.app-sheet[open]:where(:not([data-closing]))::backdrop {
   background-color: var(--backdrop-scrim);
+  transition-duration: 0.3s;
+  transition-timing-function: ease-out;
 }
 
 @starting-style {

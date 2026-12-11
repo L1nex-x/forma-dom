@@ -1,12 +1,12 @@
 import { X } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 
 interface ModalDialogProps {
   open: boolean;
   onClose: () => void;
   title: string;
   subtitle?: string;
-  children: ReactNode;
+  children: ReactNode | (() => ReactNode);
 }
 
 let cachedSupportsDisplayTransition: boolean | undefined;
@@ -38,14 +38,37 @@ function supportsTopLayerExit(): boolean {
 }
 
 /**
- * Нативная шторка Bottom Sheet на базе <dialog>:
- * плавный выезд снизу через @starting-style + allow-discrete + overlay (с fallback для Firefox/Safari),
- * ручка-индикатор сверху, light-dismiss и ленивый рендер содержимого.
+ * Нативная шторка Bottom Sheet v3.5 на базе <dialog>:
+ * — плавный iOS-подобный выезд снизу и асимметрично-быстрый, но плавный уход при закрытии;
+ * — сохраняет children в DOM до окончания exit-анимации (0 резких исчезновений!);
+ * — при закрытом состоянии не держит тяжёлое дерево в DOM.
  */
 export function ModalDialog({ open, onClose, title, subtitle, children }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const unmountTimerRef = useRef<number | null>(null);
   const titleId = useId();
+
+  const [mounted, setMounted] = useState(open);
+
+  const clearUnmountTimer = useCallback(() => {
+    if (unmountTimerRef.current !== null) {
+      window.clearTimeout(unmountTimerRef.current);
+      unmountTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleUnmount = useCallback(() => {
+    clearUnmountTimer();
+    const isCalm = document.documentElement.dataset.motion === 'calm';
+    unmountTimerRef.current = window.setTimeout(
+      () => {
+        unmountTimerRef.current = null;
+        setMounted(false);
+      },
+      isCalm ? 140 : 280,
+    );
+  }, [clearUnmountTimer]);
 
   const requestClose = useCallback(() => {
     const dialog = dialogRef.current;
@@ -53,40 +76,52 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
 
     if (supportsTopLayerExit()) {
       dialog.close();
+      scheduleUnmount();
       return;
     }
 
-    // Fallback-анимация закрытия для браузеров без overlay / discrete display
     if (dialog.hasAttribute('data-closing')) return;
     dialog.setAttribute('data-closing', '');
     const animations = dialog.getAnimations({ subtree: true });
     if (animations.length === 0) {
       dialog.removeAttribute('data-closing');
       dialog.close();
+      setMounted(false);
       return;
     }
     void Promise.race([
       Promise.allSettled(animations.map((a) => a.finished)),
-      new Promise((r) => window.setTimeout(r, 380)),
+      new Promise((r) => window.setTimeout(r, 320)),
     ]).then(() => {
       if (!dialog.hasAttribute('data-closing')) return;
       dialog.removeAttribute('data-closing');
       if (dialog.open) dialog.close();
+      setMounted(false);
     });
-  }, []);
+  }, [scheduleUnmount]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (open && !dialog.open) {
-      dialog.removeAttribute('data-closing');
-      dialog.showModal();
-      if (bodyRef.current) bodyRef.current.scrollTop = 0;
-    } else if (!open && dialog.open) {
+    if (open) {
+      clearUnmountTimer();
+      setMounted(true);
+      if (!dialog.open) {
+        dialog.removeAttribute('data-closing');
+        dialog.showModal();
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
+      }
+    } else if (dialog.open) {
       requestClose();
+    } else if (mounted) {
+      scheduleUnmount();
     }
-  }, [open, requestClose]);
+  }, [open, mounted, clearUnmountTimer, requestClose, scheduleUnmount]);
+
+  useEffect(() => {
+    return () => clearUnmountTimer();
+  }, [clearUnmountTimer]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -95,6 +130,7 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
     const handleClose = () => {
       dialog.removeAttribute('data-closing');
       dialog.returnValue = '';
+      scheduleUnmount();
       onClose();
     };
 
@@ -145,7 +181,7 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
       dialog.removeEventListener('pointerdown', handlePointerDown);
       dialog.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [onClose, requestClose]);
+  }, [onClose, requestClose, scheduleUnmount]);
 
   return (
     <dialog
@@ -154,7 +190,7 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
     >
-      {/* Ручка Bottom Sheet (drag handle) */}
+      {/* Ручка Bottom Sheet */}
       <div className="flex justify-center pt-2.5 pb-1" aria-hidden="true">
         <span className="h-1 w-10 rounded-full bg-line-strong" />
       </div>
@@ -164,7 +200,7 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
         <div className="min-w-0 flex-1">
           <h1
             id={titleId}
-            className="text-[17px] leading-snug font-extrabold tracking-tight text-ink"
+            className="font-display text-[18px] leading-snug font-extrabold tracking-[-0.02em] text-ink"
           >
             {title}
           </h1>
@@ -180,9 +216,9 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
         </button>
       </div>
 
-      {/* Скроллируемое тело */}
+      {/* Скроллируемое тело — остаётся в DOM до конца exit-анимации */}
       <div ref={bodyRef} className="safe-bottom-sheet overflow-y-auto px-5 pt-1">
-        {open ? children : null}
+        {mounted ? (typeof children === 'function' ? children() : children) : null}
       </div>
     </dialog>
   );

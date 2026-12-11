@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '3.5.0';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/L1nex-x/forma-dom/releases/latest';
 const CACHE_KEY = 'forma_update_check_v1';
 const CHECK_TTL_MS = 3 * 60 * 60 * 1000; // Не чаще раза в 3 часа автоматически

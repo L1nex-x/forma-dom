@@ -102,7 +102,9 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
       const status = getCalendarDayStatus(dateKey, todayKey, logs, state);
       const dayLog = state.dailyLogs[dateKey];
       const hasExtraInfo = Boolean(
-        dayLog?.note?.trim() || (dayLog?.cafeteriaEntries?.length ?? 0) > 0,
+        dayLog?.note?.trim() ||
+          (dayLog?.cafeteriaEntries?.length ?? 0) > 0 ||
+          (dayLog?.freeFoodEntries?.length ?? 0) > 0,
       );
       cells.push({ key: dateKey, day, dateKey, status, hasExtraInfo });
     }
@@ -221,9 +223,9 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         />
       </div>
 
-      {/* ==================== ВКЛАДКА 1: КАЛЕНДАРЬ (Streaks / Gentler Streak) ==================== */}
+      {/* ==================== ВКЛАДКА 1: КАЛЕНДАРЬ ==================== */}
       {subTab === 'calendar' && (
-        <div className="mt-5 space-y-6">
+        <div key="calendar" className="animate-reveal mt-5 space-y-6">
           <section className="card-contain">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-xl font-extrabold text-ink">
@@ -316,18 +318,13 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                 <span className="h-2 w-2 rounded-full bg-ink-subtle/50" /> Отдых
               </span>
             </div>
-            <p className="mt-1.5 text-[11px] text-ink-subtle">
-              Нажми на любую дату, чтобы открыть дневник подходов, столовой и заметок.
-            </p>
           </section>
 
-          {/* Недавние тренировки — чистый список через hairlines */}
+          {/* Недавние тренировки */}
           <section className="card-contain border-t border-line pt-5">
             <h2 className="font-display text-lg font-extrabold text-ink">Недавние тренировки</h2>
             {state.workoutHistory.length === 0 ? (
-              <p className="mt-2.5 text-xs text-ink-muted">
-                Пока пусто — заверши первую тренировку, и она сразу появится здесь и в календаре.
-              </p>
+              <p className="mt-2 text-xs text-ink-muted">Пока пусто</p>
             ) : (
               <ul className="mt-2.5 divide-y divide-line">
                 {state.workoutHistory.slice(0, 8).map((log) => {
@@ -373,15 +370,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         </div>
       )}
 
-      {/* ==================== ВКЛАДКА 2: ДИНАМИКА ВЕСА И ЗАМЕРЫ (Apple Health / WHOOP) ==================== */}
+      {/* ==================== ВКЛАДКА 2: ДИНАМИКА ВЕСА И ЗАМЕРЫ ==================== */}
       {subTab === 'body' && (
-        <div className="mt-5 space-y-6">
+        <div key="body" className="animate-reveal mt-5 space-y-6">
           <section className="card-contain space-y-4">
-            <div>
+            <div className="flex items-baseline justify-between gap-2">
               <h2 className="font-display text-xl font-extrabold text-ink">Динамика веса</h2>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Воскресное утро натощак · ориентир {state.profile.weeklyRateLabel}
-              </p>
+              <span className="font-mono text-[11px] font-semibold text-ink-subtle tabular-nums">
+                {state.profile.weeklyRateLabel}
+              </span>
             </div>
 
             <WeightChart
@@ -414,7 +411,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                 />
                 <button
                   type="submit"
-                  className="btn-tactile btn-tactile-accent flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
+                  className="btn-primary flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
                 >
                   <Plus className="h-4 w-4" />
                   Записать

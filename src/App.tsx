@@ -8,7 +8,7 @@ import { BrandMark } from './design-system/BrandMark';
 import { ParticleLayer } from './design-system/ParticleLayer';
 import { WakeLockIndicator } from './design-system/WakeLockIndicator';
 import { ProgressPage } from './features/calendar/ProgressPage';
-import { NutritionPage } from './features/nutrition/NutritionPage';
+import { NutritionPage, type NutritionTab } from './features/nutrition/NutritionPage';
 import { SettingsModal } from './features/settings/SettingsModal';
 import { UpdateSheet } from './features/settings/UpdateSheet';
 import { TodayPage } from './features/today/TodayPage';
@@ -26,6 +26,8 @@ interface BeforeInstallPromptEvent extends Event {
 function AppShell() {
   const { state } = useApp();
   const [activeTab, setActiveTab] = useState<TabId>('today');
+  const [nutritionTab, setNutritionTab] = useState<NutritionTab>('meals');
+  const [nutritionFocusSignal, setNutritionFocusSignal] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocusProfile, setSettingsFocusProfile] = useState(false);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -109,6 +111,15 @@ function AppShell() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
+  const handleOpenFreeFood = useCallback(() => {
+    startTransition(() => {
+      setNutritionTab('free');
+      setNutritionFocusSignal((n) => n + 1);
+      setActiveTab('nutrition');
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
   const handleCloseSettings = useCallback(() => {
     setSettingsOpen(false);
     setSettingsFocusProfile(false);
@@ -181,21 +192,33 @@ function AppShell() {
           </div>
         </header>
 
-        {/* Основной контент вкладки */}
+        {/* Основной контент вкладки с плавным переходом */}
         <main className="mx-auto max-w-md px-4 pt-2 pb-36">
-          {activeTab === 'today' && (
-            <TodayPage onGoToWorkout={handleGoToWorkout} onGoToTab={handleSelectTab} />
-          )}
-          {activeTab === 'workout' && (
-            <WorkoutPage
-              selectedWorkoutId={selectedWorkoutId}
-              onSelectWorkoutId={setSelectedWorkoutId}
-            />
-          )}
-          {activeTab === 'nutrition' && <NutritionPage />}
-          {activeTab === 'progress' && (
-            <ProgressPage onOpenProfileSettings={handleOpenProfileSettings} />
-          )}
+          <div key={activeTab} className="animate-view-enter">
+            {activeTab === 'today' && (
+              <TodayPage
+                onGoToWorkout={handleGoToWorkout}
+                onGoToTab={handleSelectTab}
+                onOpenFreeFood={handleOpenFreeFood}
+              />
+            )}
+            {activeTab === 'workout' && (
+              <WorkoutPage
+                selectedWorkoutId={selectedWorkoutId}
+                onSelectWorkoutId={setSelectedWorkoutId}
+              />
+            )}
+            {activeTab === 'nutrition' && (
+              <NutritionPage
+                subTab={nutritionTab}
+                onSelectSubTab={setNutritionTab}
+                focusSignal={nutritionFocusSignal}
+              />
+            )}
+            {activeTab === 'progress' && (
+              <ProgressPage onOpenProfileSettings={handleOpenProfileSettings} />
+            )}
+          </div>
         </main>
 
         {/* Единый 120 Гц Canvas-слой частиц (0% CPU в простое) */}

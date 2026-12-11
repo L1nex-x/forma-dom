@@ -267,9 +267,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
           })}
         </div>
 
-        {plan.note && <p className="mt-3 text-xs leading-relaxed text-ink-muted">{plan.note}</p>}
-
-        {/* Главная 3D-кнопка старта / завершения */}
+        {/* Главная кнопка старта / завершения */}
         <div className="mt-4">
           {isCurrentPlanActive ? (
             <div className="flex gap-2.5">
@@ -277,10 +275,10 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 type="button"
                 onClick={handleFinish}
                 disabled={totalSetsCompleted === 0}
-                className="btn-tactile btn-tactile-sage flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-extrabold text-sage-on disabled:opacity-45"
+                className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-extrabold text-sage-on disabled:opacity-45"
               >
                 <CheckCircle2 className="h-4.5 w-4.5" />
-                Завершить тренировку ({totalSetsCompleted})
+                Завершить ({totalSetsCompleted})
               </button>
               <button
                 type="button"
@@ -288,7 +286,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                   stopTimer();
                   cancelActiveWorkout();
                 }}
-                className="flex min-h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-ink active:scale-[0.93]"
+                className="btn-subtle flex min-h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-ink"
                 aria-label="Отменить текущую тренировку"
               >
                 <X className="h-5 w-5" />
@@ -299,7 +297,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
               <button
                 type="button"
                 onClick={() => startWorkout(selectedWorkoutId)}
-                className="btn-tactile btn-tactile-accent flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-[15px] font-extrabold text-accent-on"
+                className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-[15px] font-extrabold text-accent-on"
               >
                 <Play className="h-4 w-4 fill-current" />
                 {isRampUpView ? 'Начать вкатывание' : 'Начать тренировку'}
@@ -308,7 +306,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 <button
                   type="button"
                   onClick={() => resetWorkoutOverrides(selectedWorkoutId)}
-                  className="flex min-h-13 shrink-0 items-center gap-1.5 rounded-2xl bg-surface px-3.5 text-xs font-bold text-ink-muted hover:text-ink active:scale-[0.95]"
+                  className="btn-subtle flex min-h-13 shrink-0 items-center gap-1.5 rounded-2xl bg-surface px-3.5 text-xs font-bold text-ink-muted hover:text-ink"
                   title="Вернуть стандартный набор упражнений"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />

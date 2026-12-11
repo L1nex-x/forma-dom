@@ -10,6 +10,7 @@ import type {
   DensityMode,
   Exercise,
   FontSizeMode,
+  FreeFoodEntry,
   MealPlanId,
   MotionIntensity,
   SickModeState,
@@ -20,7 +21,7 @@ import type {
 } from '../types/app';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -118,6 +119,7 @@ export function createEmptyDailyLog(date: Date = new Date()): DailyLog {
     planBActive: false,
     cafeteriaFallback: false,
     cafeteriaEntries: [],
+    freeFoodEntries: [],
     note: '',
     sickDay: false,
   };
@@ -266,6 +268,44 @@ function normalizeCafeteriaEntries(raw: unknown): CafeteriaLogEntry[] {
   return entries;
 }
 
+function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: FreeFoodEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<FreeFoodEntry>;
+    if (typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    entries.push({
+      id: typeof obj.id === 'string' ? obj.id : `ff-${entries.length + 1}`,
+      foodId: typeof obj.foodId === 'string' ? obj.foodId : undefined,
+      name: obj.name.trim(),
+      grams:
+        typeof obj.grams === 'number' && Number.isFinite(obj.grams)
+          ? Math.max(1, Math.round(obj.grams))
+          : 100,
+      isLiquid: Boolean(obj.isLiquid),
+      unitSummary: typeof obj.unitSummary === 'string' ? obj.unitSummary : undefined,
+      kcal:
+        typeof obj.kcal === 'number' && Number.isFinite(obj.kcal)
+          ? Math.max(0, Math.round(obj.kcal))
+          : 0,
+      protein:
+        typeof obj.protein === 'number' && Number.isFinite(obj.protein)
+          ? Math.max(0, Math.round(obj.protein))
+          : 0,
+      fat:
+        typeof obj.fat === 'number' && Number.isFinite(obj.fat)
+          ? Math.max(0, Math.round(obj.fat))
+          : 0,
+      carbs:
+        typeof obj.carbs === 'number' && Number.isFinite(obj.carbs)
+          ? Math.max(0, Math.round(obj.carbs))
+          : 0,
+    });
+  }
+  return entries;
+}
+
 function normalizeDislikedFoods(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [...DEFAULT_DISLIKED_FOODS];
   const seen = new Set<string>();
@@ -404,6 +444,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
         planBActive: Boolean(rawLog.planBActive),
         cafeteriaFallback: Boolean(rawLog.cafeteriaFallback),
         cafeteriaEntries: normalizeCafeteriaEntries(rawLog.cafeteriaEntries),
+        freeFoodEntries: normalizeFreeFoodEntries(rawLog.freeFoodEntries),
         note: typeof rawLog.note === 'string' ? rawLog.note : '',
         sickDay: Boolean(rawLog.sickDay),
       };

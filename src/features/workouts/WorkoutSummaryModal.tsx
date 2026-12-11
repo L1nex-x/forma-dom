@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock, Flame, PenLine, Repeat, Trophy } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { RollingNumber } from '../../design-system/RollingNumber';
@@ -19,6 +19,10 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
   const { todayKey, todayLog, setDayNote } = useApp();
   const [note, setNote] = useState(todayLog.note);
 
+  const lastSummaryRef = useRef<WorkoutSummaryData | null>(summary);
+  if (summary) lastSummaryRef.current = summary;
+  const shown = summary ?? lastSummaryRef.current;
+
   useEffect(() => {
     if (summary) {
       setNote(todayLog.note);
@@ -37,9 +41,9 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
       open={summary !== null}
       onClose={handleDone}
       title="Тренировка сохранена"
-      subtitle={summary ? summary.workoutTitle : undefined}
+      subtitle={shown ? shown.workoutTitle : undefined}
     >
-      {summary && (
+      {shown && (
         <div className="space-y-4">
           <div className="flex items-center gap-3.5 rounded-3xl bg-sage-soft p-4">
             <span className="animate-check-pop flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sage text-sage-on">
@@ -47,13 +51,13 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
             </span>
             <div className="min-w-0">
               <p className="font-display text-base font-extrabold text-ink">
-                {summary.isRampUp
-                  ? 'Отличное мягкое вкатывание'
-                  : summary.isPlanB
-                    ? 'Ритм сохранён по Плану Б'
-                    : 'Сильная работа — так держать!'}
+                {shown.isRampUp
+                  ? 'Мягкое вкатывание'
+                  : shown.isPlanB
+                    ? 'План Б закрыт'
+                    : 'Тренировка выполнена'}
               </p>
-              <p className="mt-0.5 text-xs text-ink-muted">День уже отмечен в календаре.</p>
+              <p className="mt-0.5 text-xs text-ink-muted">Добавлено в календарь</p>
             </div>
           </div>
 
@@ -62,44 +66,44 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
             <div className="px-2 text-center">
               <Clock className="mx-auto h-4 w-4 text-ink-subtle" />
               <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
-                <RollingNumber value={summary.durationMinutes} durationMs={480} />
+                <RollingNumber value={shown.durationMinutes} durationMs={480} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink-muted">мин</p>
             </div>
             <div className="px-2 text-center">
               <Repeat className="mx-auto h-4 w-4 text-accent-bright" />
               <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
-                <RollingNumber value={summary.totalSetsDone} durationMs={520} />
+                <RollingNumber value={shown.totalSetsDone} durationMs={520} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink-muted">подходов</p>
             </div>
             <div className="px-2 text-center">
               <Flame className="mx-auto h-4 w-4 text-sage" />
               <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
-                {summary.totalReps > 0 ? (
-                  <RollingNumber value={summary.totalReps} durationMs={620} />
+                {shown.totalReps > 0 ? (
+                  <RollingNumber value={shown.totalReps} durationMs={620} />
                 ) : (
                   <>
-                    <RollingNumber value={summary.totalPlankSeconds} durationMs={620} />с
+                    <RollingNumber value={shown.totalPlankSeconds} durationMs={620} />с
                   </>
                 )}
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink-muted">
-                {summary.totalReps > 0 ? 'повторов' : 'статики'}
+                {shown.totalReps > 0 ? 'повторов' : 'статики'}
               </p>
             </div>
           </div>
 
-          {summary.newPrs.length > 0 && (
+          {shown.newPrs.length > 0 && (
             <div className="pr-shimmer animate-pr-pop rounded-3xl bg-accent-soft p-4">
               <div className="flex items-center gap-2">
                 <Trophy className="h-4.5 w-4.5 text-accent-bright" />
                 <p className="text-xs font-extrabold text-accent-bright">
-                  Новые рекорды ({summary.newPrs.length})
+                  Новые рекорды ({shown.newPrs.length})
                 </p>
               </div>
               <ul className="mt-2.5 divide-y divide-line">
-                {summary.newPrs.map((pr) => (
+                {shown.newPrs.map((pr) => (
                   <li
                     key={pr.exerciseId}
                     className="flex items-center justify-between gap-2 py-1.5 text-xs"
@@ -121,14 +125,14 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
               className="flex items-center gap-1.5 text-xs font-bold text-ink-muted"
             >
               <PenLine className="h-3.5 w-3.5 text-ink-subtle" />
-              Заметка за сегодня
+              Заметка
             </label>
             <textarea
               id="workout-summary-note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={2}
-              placeholder="Хорошо пошло, чувствуется запас..."
+              placeholder="Ощущения, запас в подходах..."
               className="mt-2 w-full rounded-2xl bg-surface-raised px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
@@ -136,7 +140,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
           <button
             type="button"
             onClick={handleDone}
-            className="btn-tactile btn-tactile-accent flex min-h-13 w-full items-center justify-center rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+            className="btn-primary flex min-h-13 w-full items-center justify-center rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
           >
             Отлично
           </button>

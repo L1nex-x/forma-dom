@@ -21,30 +21,31 @@ function RecipeAccordionCard({
   const [open, setOpen] = useState(false);
 
   return (
-    <article className="card-contain rounded-2xl border border-line bg-surface px-3.5 py-3">
+    <article className="card-contain py-3.5">
       <details
         className="disclosure"
         onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
       >
         <summary className="flex items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-md bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+              <span className="font-bold text-ink-muted">
                 {RECIPE_CATEGORY_LABELS[recipe.category]}
               </span>
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-subtle tabular-nums">
+              <span className="inline-flex items-center gap-1 font-mono text-ink-subtle tabular-nums">
                 <Clock className="h-3 w-3" />
                 {recipe.prepTime}
               </span>
-              <span className="font-mono text-[11px] font-semibold text-accent-bright tabular-nums">
-                ~{recipe.kcal} ккал · {recipe.protein} г Б
+              <span className="font-mono font-bold text-accent-bright tabular-nums">
+                {recipe.kcal} ккал · Б {recipe.protein} г
               </span>
             </div>
-            <h3 className="mt-1.5 text-sm leading-snug font-bold text-ink">{recipe.title}</h3>
-            <p className="mt-0.5 text-xs text-ink-muted">{recipe.yieldNote}</p>
+            <h3 className="mt-1 text-[15px] leading-snug font-extrabold text-ink">
+              {recipe.title}
+            </h3>
             {dislikedHits.length > 0 && (
               <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-terracotta">
-                <AlertCircle className="h-3 w-3" /> Содержит: {dislikedHits.join(', ')}
+                <AlertCircle className="h-3 w-3" /> {dislikedHits.join(', ')}
               </p>
             )}
           </div>
@@ -52,20 +53,25 @@ function RecipeAccordionCard({
         </summary>
 
         {open && (
-          <div className="mt-3 space-y-3 border-t border-line pt-3">
+          <div className="mt-3 space-y-3 rounded-[20px] bg-surface p-3.5">
             <div className="flex flex-wrap gap-2 font-mono text-[11px] text-ink-muted tabular-nums">
-              <span className="rounded-lg bg-surface-raised px-2 py-1">Б {recipe.protein} г</span>
-              <span className="rounded-lg bg-surface-raised px-2 py-1">Ж {recipe.fat} г</span>
-              <span className="rounded-lg bg-surface-raised px-2 py-1">У {recipe.carbs} г</span>
+              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">
+                Б {recipe.protein} г
+              </span>
+              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">Ж {recipe.fat} г</span>
+              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">
+                У {recipe.carbs} г
+              </span>
+              <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-ink-subtle">
+                {recipe.yieldNote}
+              </span>
             </div>
 
             <div>
-              <p className="text-[11px] font-bold tracking-wider text-ink-subtle uppercase">
-                Ингредиенты
-              </p>
+              <p className="text-xs font-extrabold text-ink">Ингредиенты</p>
               <ul className="mt-1.5 space-y-1">
                 {recipe.ingredients.map((ing) => (
-                  <li key={ing} className="flex gap-2 text-xs text-ink">
+                  <li key={ing} className="flex gap-2 text-xs text-ink-muted">
                     <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent-bright" />
                     <span>{ing}</span>
                   </li>
@@ -74,9 +80,7 @@ function RecipeAccordionCard({
             </div>
 
             <div>
-              <p className="text-[11px] font-bold tracking-wider text-ink-subtle uppercase">
-                Приготовление
-              </p>
+              <p className="text-xs font-extrabold text-ink">Приготовление</p>
               <ol className="mt-1.5 space-y-1.5">
                 {recipe.steps.map((step, i) => (
                   <li key={step} className="flex gap-2 text-xs leading-relaxed text-ink">
@@ -89,14 +93,14 @@ function RecipeAccordionCard({
               </ol>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 pt-0.5">
               {recipe.timerSeconds && (
                 <button
                   type="button"
                   onClick={() =>
                     onStartTimer(recipe.timerSeconds ?? 300, recipe.timerLabel ?? recipe.title)
                   }
-                  className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-steel px-3 text-xs font-bold text-steel-on active:scale-[0.97]"
+                  className="btn-primary flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
                 >
                   <Timer className="h-3.5 w-3.5" />
                   Таймер
@@ -105,7 +109,7 @@ function RecipeAccordionCard({
               <button
                 type="button"
                 onClick={() => onAddToShopping(recipe)}
-                className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface-raised px-3 text-xs font-semibold text-ink active:scale-[0.97]"
+                className="btn-subtle flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface-raised px-3 text-xs font-bold text-ink"
               >
                 <ShoppingBasket className="h-3.5 w-3.5 text-accent-bright" />В покупки
               </button>
@@ -141,26 +145,21 @@ export function RecipesSection() {
   const handleAddToShopping = (recipe: Recipe) => {
     const { added, unchecked } = addRecipeIngredientsToShopping(recipe.shoppingEntries);
     const total = added + unchecked;
-    setToast(
-      total > 0
-        ? `В список покупок добавлено: ${total} поз.`
-        : 'Все продукты уже в активном списке покупок',
-    );
-    window.setTimeout(() => setToast(null), 2600);
+    setToast(total > 0 ? `В покупки: +${total}` : 'Уже в списке покупок');
+    window.setTimeout(() => setToast(null), 2400);
   };
 
   return (
-    <div className="space-y-3">
-      {/* Поиск и категории */}
-      <div className="space-y-2">
+    <div className="space-y-4">
+      <div className="space-y-2.5">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск среди 24 рецептов без блендера..."
-            className="min-h-10 w-full rounded-xl border border-line bg-surface py-2 pr-3 pl-9 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+            placeholder="Поиск рецепта..."
+            className="min-h-11 w-full rounded-2xl bg-surface py-2 pr-3 pl-10 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
@@ -168,23 +167,23 @@ export function RecipesSection() {
           <button
             type="button"
             onClick={() => setCategory('all')}
-            className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
               category === 'all'
-                ? 'border-accent bg-accent-soft text-accent-bright'
-                : 'border-line bg-surface text-ink-muted'
+                ? 'bg-accent text-accent-on'
+                : 'bg-surface text-ink-muted hover:text-ink'
             }`}
           >
-            Все ({RECIPES.length})
+            Все · {RECIPES.length}
           </button>
           {RECIPE_CATEGORY_ORDER.map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
                 category === cat
-                  ? 'border-accent bg-accent-soft text-accent-bright'
-                  : 'border-line bg-surface text-ink-muted'
+                  ? 'bg-accent text-accent-on'
+                  : 'bg-surface text-ink-muted hover:text-ink'
               }`}
             >
               {RECIPE_CATEGORY_LABELS[cat]}
@@ -194,13 +193,12 @@ export function RecipesSection() {
       </div>
 
       {toast && (
-        <div className="rounded-xl border border-sage/40 bg-sage-soft px-3.5 py-2 text-xs font-semibold text-sage">
+        <div className="animate-reveal rounded-2xl bg-sage-soft px-3.5 py-2 text-xs font-bold text-sage">
           {toast}
         </div>
       )}
 
-      {/* Список рецептов */}
-      <div className="space-y-2.5">
+      <div className="divide-y divide-line border-y border-line">
         {filtered.map((recipe) => (
           <RecipeAccordionCard
             key={recipe.id}
@@ -212,7 +210,6 @@ export function RecipesSection() {
         ))}
       </div>
 
-      {/* Быстрый редактор нелюбимых продуктов */}
       <DislikesEditor />
     </div>
   );

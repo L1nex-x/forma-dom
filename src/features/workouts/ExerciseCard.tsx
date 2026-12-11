@@ -158,12 +158,9 @@ export const ExerciseCard = memo(function ExerciseCard({
 
       {/* Подсказка прогрессии */}
       {showProgressionHints && suggestProgression && !isRampUp && (
-        <div className="mt-2.5 flex items-start gap-2 rounded-2xl bg-accent-soft px-3 py-2 text-xs">
-          <TrendingUp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-bright" />
-          <p className="leading-snug text-ink">
-            2 тренировки подряд закрыт верх диапазона — пора замедлить темп до 3 сек или добавить
-            вес.
-          </p>
+        <div className="mt-2.5 flex items-center gap-2 rounded-2xl bg-accent-soft px-3 py-2 text-xs">
+          <TrendingUp className="h-3.5 w-3.5 shrink-0 text-accent-bright" />
+          <p className="font-semibold text-ink">Пора усложнить: темп 3 с или +вес</p>
         </div>
       )}
 
@@ -179,10 +176,10 @@ export const ExerciseCard = memo(function ExerciseCard({
             <button
               type="button"
               onClick={() => onCopyLast(exercise.id)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-raised px-3 py-1 text-[11px] font-bold text-ink active:scale-[0.94]"
+              className="btn-subtle inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-raised px-3 py-1 text-[11px] font-bold text-ink"
             >
               <Copy className="h-3 w-3 text-accent-bright" />
-              Как в прошлый раз
+              Повторить
             </button>
           )}
         </div>
@@ -389,9 +386,9 @@ export const ExerciseCard = memo(function ExerciseCard({
         <button
           type="button"
           onClick={onStartWorkout}
-          className="mt-3 flex min-h-11 w-full items-center justify-center rounded-2xl bg-surface-raised px-3 py-2 text-xs font-bold text-ink active:scale-[0.97]"
+          className="btn-subtle mt-3 flex min-h-11 w-full items-center justify-center rounded-2xl bg-surface-raised px-3 py-2 text-xs font-bold text-ink"
         >
-          Начать тренировку, чтобы отмечать подходы
+          Начать тренировку
         </button>
       )}
 

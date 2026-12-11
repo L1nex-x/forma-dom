@@ -1,69 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <!-- Тонкий объёмный градиент для скульптурной глубины каждой ступени (без кислотного неона) -->
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="0.8" y2="1">
-      <stop offset="0%" stop-color="#171A21"/>
-      <stop offset="100%" stop-color="#111318"/>
+    <radialGradient id="bg-glow" cx="50%" cy="18%" r="78%">
+      <stop offset="0%" stop-color="#1e222b" />
+      <stop offset="65%" stop-color="#11141a" />
+      <stop offset="100%" stop-color="#0d0f14" />
+    </radialGradient>
+    <linearGradient id="outer-arc" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#faf7f0" />
+      <stop offset="55%" stop-color="#eeeae1" />
+      <stop offset="100%" stop-color="#d7d2c7" />
     </linearGradient>
-    <linearGradient id="barSage" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0%" stop-color="#7EC49A"/>
-      <stop offset="55%" stop-color="#64AC82"/>
-      <stop offset="100%" stop-color="#4D916A"/>
-    </linearGradient>
-    <linearGradient id="barIvory" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0%" stop-color="#FAF7F0"/>
-      <stop offset="60%" stop-color="#EFEAE0"/>
-      <stop offset="100%" stop-color="#DCD5C7"/>
-    </linearGradient>
-    <linearGradient id="barOchre" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0%" stop-color="#EDB254"/>
-      <stop offset="55%" stop-color="#DC9B39"/>
-      <stop offset="100%" stop-color="#BD7E23"/>
+    <linearGradient id="inner-arc" x1="20%" y1="20%" x2="85%" y2="80%">
+      <stop offset="0%" stop-color="#efb558" />
+      <stop offset="55%" stop-color="#dd9c3a" />
+      <stop offset="100%" stop-color="#be7f22" />
     </linearGradient>
   </defs>
-
-  <rect width="1024" height="1024" fill="url(#bgGrad)"/>
-
-  <!-- 3 скульптурные восходящие колонны строго внутри 60% safe-zone (x: 248..776, y: 230..776) -->
-  <!-- 1. Шалфей (старт) -->
+  <rect width="512" height="512" rx="112" fill="url(#bg-glow)" />
+  <!-- Внешняя титановая дуга (от 145° до 325° — косой 35° архитектурный срез) -->
   <path
-    d="M 264 470 Q 264 452 280 444 L 376 396 Q 394 388 394 406 L 394 696 A 65 65 0 0 1 264 696 Z"
-    fill="url(#barSage)"
+    d="M 145 349 A 148 148 0 1 1 391 215 L 359 237 A 110 110 0 1 0 177 327 Z"
+    fill="url(#outer-arc)"
   />
+  <!-- Внутренняя охристая дуга -->
   <path
-    d="M 271 468 Q 271 456 283 450 L 376 403 Q 386 398 388 408"
-    fill="none"
-    stroke="#A6DFBC"
-    stroke-opacity="0.55"
-    stroke-width="6"
-    stroke-linecap="round"
-  />
-
-  <!-- 2. Слоновая кость (баланс и дисциплина) -->
-  <path
-    d="M 447 386 Q 447 368 463 360 L 559 312 Q 577 304 577 322 L 577 696 A 65 65 0 0 1 447 696 Z"
-    fill="url(#barIvory)"
-  />
-  <path
-    d="M 454 384 Q 454 372 466 366 L 559 319 Q 569 314 571 324"
-    fill="none"
-    stroke="#FFFFFF"
-    stroke-opacity="0.7"
-    stroke-width="6"
-    stroke-linecap="round"
-  />
-
-  <!-- 3. Матовая охра (рост и цель) -->
-  <path
-    d="M 630 302 Q 630 284 646 276 L 742 228 Q 760 220 760 238 L 760 696 A 65 65 0 0 1 630 696 Z"
-    fill="url(#barOchre)"
-  />
-  <path
-    d="M 637 300 Q 637 288 649 282 L 742 235 Q 752 230 754 240"
-    fill="none"
-    stroke="#F8D28C"
-    stroke-opacity="0.65"
-    stroke-width="6"
-    stroke-linecap="round"
+    d="M 192 317 A 92 92 0 1 1 345 234 L 315 255 A 56 56 0 1 0 222 296 Z"
+    fill="url(#inner-arc)"
   />
 </svg>

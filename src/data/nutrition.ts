@@ -394,27 +394,44 @@ export const DEFAULT_SHOPPING_ITEMS: ShoppingItem[] = [
   { id: 'sh-s4', category: 'snacks', name: 'Мёд, варенье, какао-порошок', checked: false },
 ];
 
-/** Считает примерные ккал и белок за день (отмеченные приёмы пищи + записи столовой) */
+/** Считает примерные ккал, Б, Ж, У за день (отмеченные приёмы + столовая + свободный ввод) */
 export function calculateDailyNutritionTotals(
   selectedMealPlanId: MealPlanId,
   mealsDone: Record<string, boolean>,
   cafeteriaEntries: { kcal: number; protein: number }[],
-): { kcal: number; protein: number; mealsCount: number; totalMeals: number } {
+  freeFoodEntries: { kcal: number; protein: number; fat: number; carbs: number }[] = [],
+): {
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  mealsCount: number;
+  totalMeals: number;
+} {
   const plan = MEAL_PLANS[selectedMealPlanId] ?? MEAL_PLANS.classic;
   const hasCafeteriaItems = cafeteriaEntries.length > 0;
 
   let kcal = 0;
   let protein = 0;
+  let fat = 0;
+  let carbs = 0;
   let mealsCount = 0;
 
   for (const meal of plan.meals) {
     if (mealsDone[meal.id]) {
       mealsCount += 1;
-      // Если пользователь подробно записал обед в столовой по позициям, не удваиваем стандартный пункт «Обед в столовой»
       const isCafeteriaMeal = meal.label.toLowerCase().includes('столов');
       if (!(isCafeteriaMeal && hasCafeteriaItems)) {
         kcal += meal.approxKcal;
         protein += meal.approxProtein;
+        // Оценочные Ж и У для планового приёма (~26% ккал от жиров, остаток — углеводы)
+        const estFat = Math.round((meal.approxKcal * 0.25) / 9);
+        const estCarbs = Math.max(
+          0,
+          Math.round((meal.approxKcal - meal.approxProtein * 4 - estFat * 9) / 4),
+        );
+        fat += estFat;
+        carbs += estCarbs;
       }
     }
   }
@@ -422,7 +439,18 @@ export function calculateDailyNutritionTotals(
   for (const entry of cafeteriaEntries) {
     kcal += entry.kcal;
     protein += entry.protein;
+    const estFat = Math.round((entry.kcal * 0.27) / 9);
+    const estCarbs = Math.max(0, Math.round((entry.kcal - entry.protein * 4 - estFat * 9) / 4));
+    fat += estFat;
+    carbs += estCarbs;
   }
 
-  return { kcal, protein, mealsCount, totalMeals: plan.meals.length };
+  for (const entry of freeFoodEntries) {
+    kcal += entry.kcal;
+    protein += entry.protein;
+    fat += entry.fat;
+    carbs += entry.carbs;
+  }
+
+  return { kcal, protein, fat, carbs, mealsCount, totalMeals: plan.meals.length };
 }

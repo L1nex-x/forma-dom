@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { CAFETERIA_CATALOG, computeCafeteriaMacros } from '../data/cafeteria';
 import { getExerciseById } from '../data/exercises';
+import { getFoodById } from '../data/foodDatabase';
 import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
 import { WORKOUT_PLANS } from '../data/workouts';
 import {
@@ -37,6 +38,7 @@ import type {
   DensityMode,
   Exercise,
   FontSizeMode,
+  FreeFoodEntry,
   MealPlanId,
   MotionIntensity,
   RecipeShoppingEntry,
@@ -50,6 +52,7 @@ import type {
 } from '../types/app';
 import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
+import { computeFoodMacros } from '../utils/foodParser';
 import {
   buildWorkoutSummary,
   getEffectiveSetCount,
@@ -79,6 +82,10 @@ interface AppContextValue {
   updateCafeteriaEntryGrams: (entryId: string, grams: number) => void;
   removeCafeteriaEntry: (entryId: string) => void;
   clearTodayCafeteria: () => void;
+  addFreeFoodEntries: (entries: Omit<FreeFoodEntry, 'id'>[]) => void;
+  updateFreeFoodEntryGrams: (entryId: string, grams: number) => void;
+  removeFreeFoodEntry: (entryId: string) => void;
+  clearTodayFreeFood: () => void;
   addDislikedFood: (food: string) => void;
   removeDislikedFood: (food: string) => void;
   resetDislikedFoods: () => void;
@@ -415,6 +422,72 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearTodayCafeteria = useCallback(() => {
     updateTodayLog((log) => ({ ...log, cafeteriaEntries: [] }));
+  }, [updateTodayLog]);
+
+  const addFreeFoodEntries = useCallback(
+    (entries: Omit<FreeFoodEntry, 'id'>[]) => {
+      if (entries.length === 0) return;
+      const stamped: FreeFoodEntry[] = entries.map((entry, idx) => ({
+        ...entry,
+        id: `ff-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      }));
+      updateTodayLog((log) => ({
+        ...log,
+        freeFoodEntries: [...stamped, ...log.freeFoodEntries],
+      }));
+    },
+    [updateTodayLog],
+  );
+
+  const updateFreeFoodEntryGrams = useCallback(
+    (entryId: string, grams: number) => {
+      const safeGrams = Math.max(5, Math.min(2500, Math.round(grams)));
+      updateTodayLog((log) => ({
+        ...log,
+        freeFoodEntries: log.freeFoodEntries.map((item) => {
+          if (item.id !== entryId) return item;
+          const dbItem = item.foodId ? getFoodById(item.foodId) : undefined;
+          const suffix = item.isLiquid ? 'мл' : 'г';
+          if (dbItem) {
+            const m = computeFoodMacros(dbItem, safeGrams);
+            return {
+              ...item,
+              grams: m.grams,
+              unitSummary: `${m.grams} ${suffix}`,
+              kcal: m.kcal,
+              protein: m.protein,
+              fat: m.fat,
+              carbs: m.carbs,
+            };
+          }
+          const ratio = safeGrams / Math.max(1, item.grams);
+          return {
+            ...item,
+            grams: safeGrams,
+            unitSummary: `${safeGrams} ${suffix}`,
+            kcal: Math.round(item.kcal * ratio),
+            protein: Math.round(item.protein * ratio),
+            fat: Math.round(item.fat * ratio),
+            carbs: Math.round(item.carbs * ratio),
+          };
+        }),
+      }));
+    },
+    [updateTodayLog],
+  );
+
+  const removeFreeFoodEntry = useCallback(
+    (entryId: string) => {
+      updateTodayLog((log) => ({
+        ...log,
+        freeFoodEntries: log.freeFoodEntries.filter((item) => item.id !== entryId),
+      }));
+    },
+    [updateTodayLog],
+  );
+
+  const clearTodayFreeFood = useCallback(() => {
+    updateTodayLog((log) => ({ ...log, freeFoodEntries: [] }));
   }, [updateTodayLog]);
 
   const addDislikedFood = useCallback((food: string) => {
@@ -1019,6 +1092,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateCafeteriaEntryGrams,
       removeCafeteriaEntry,
       clearTodayCafeteria,
+      addFreeFoodEntries,
+      updateFreeFoodEntryGrams,
+      removeFreeFoodEntry,
+      clearTodayFreeFood,
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
@@ -1077,6 +1154,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateCafeteriaEntryGrams,
       removeCafeteriaEntry,
       clearTodayCafeteria,
+      addFreeFoodEntries,
+      updateFreeFoodEntryGrams,
+      removeFreeFoodEntry,
+      clearTodayFreeFood,
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,

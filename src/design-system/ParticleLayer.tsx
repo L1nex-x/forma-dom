@@ -184,7 +184,7 @@ function buildPresetParticles(x: number, y: number, preset: ParticlePreset): Par
   const out: Particle[] = [];
 
   if (preset === 'creatine') {
-    // Розовое кольцо-вспышка
+    // Деликатный розовый световой импульс + утончённые микро-искры (без мультяшного перегруза)
     out.push({
       x,
       y,
@@ -197,57 +197,33 @@ function buildPresetParticles(x: number, y: number, preset: ParticlePreset): Par
       vRot: 0,
       flip: 0,
       vFlip: 0,
-      life: 0.42,
-      maxLife: 0.42,
+      life: 0.44,
+      maxLife: 0.44,
       color: pal.creatine,
       shape: 'ring',
-      ringMaxRadius: 56,
+      ringMaxRadius: 52,
     });
-    // Мини-капсулы креатина
-    for (let i = 0; i < 6; i += 1) {
-      const angle = rand(-Math.PI * 0.92, -Math.PI * 0.08);
-      const speed = rand(140, 290);
-      out.push({
-        x: x + rand(-8, 8),
-        y: y + rand(-6, 6),
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 40,
-        gravity: 680,
-        drag: 0.97,
-        size: rand(5.5, 7.5),
-        rotation: rand(0, Math.PI * 2),
-        vRot: rand(-9, 9),
-        flip: 0,
-        vFlip: 0,
-        life: rand(0.68, 0.95),
-        maxLife: 0.95,
-        color: pal.creatine,
-        secondaryColor: '#fff5f8',
-        shape: 'capsule',
-      });
-    }
-    // Розово-золотые звёзды-искры
-    const colors = [pal.creatine, pal.creatineBright, '#ffd166', '#ffb4cf'];
-    for (let i = 0; i < 20; i += 1) {
-      const angle = rand(0, Math.PI * 2);
-      const speed = rand(70, 260);
-      const maxLife = rand(0.5, 0.85);
+    const colors = [pal.creatine, pal.creatineBright, '#f9d7e3'];
+    for (let i = 0; i < 12; i += 1) {
+      const angle = (i / 12) * Math.PI * 2 + rand(-0.2, 0.2);
+      const speed = rand(65, 165);
+      const maxLife = rand(0.42, 0.68);
       out.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 75,
-        gravity: 480,
-        drag: 0.96,
-        size: rand(3.5, 7),
+        vy: Math.sin(angle) * speed - 25,
+        gravity: 240,
+        drag: 0.93,
+        size: rand(2.6, 4.8),
         rotation: rand(0, Math.PI),
-        vRot: rand(-8, 8),
+        vRot: rand(-4, 4),
         flip: 0,
         vFlip: 0,
         life: maxLife,
         maxLife,
         color: colors[i % colors.length],
-        shape: i % 3 === 0 ? 'circle' : 'star',
+        shape: i % 3 === 0 ? 'star' : 'circle',
       });
     }
     return out;
@@ -267,27 +243,27 @@ function buildPresetParticles(x: number, y: number, preset: ParticlePreset): Par
       vRot: 0,
       flip: 0,
       vFlip: 0,
-      life: 0.42,
-      maxLife: 0.42,
+      life: 0.46,
+      maxLife: 0.46,
       color: pal.water,
       shape: 'ring',
-      ringMaxRadius: isGoal ? 78 : 52,
+      ringMaxRadius: isGoal ? 68 : 44,
     });
-    const colors = [pal.water, pal.waterBright, '#bae6fd', '#38bdf8'];
-    const count = isGoal ? 34 : 18;
+    const colors = [pal.water, pal.waterBright, '#bae6fd'];
+    const count = isGoal ? 22 : 11;
     for (let i = 0; i < count; i += 1) {
-      const spread = isGoal ? Math.PI * 1.1 : Math.PI * 0.82;
+      const spread = isGoal ? Math.PI * 0.95 : Math.PI * 0.68;
       const angle = -Math.PI / 2 + rand(-spread / 2, spread / 2);
-      const speed = rand(isGoal ? 160 : 120, isGoal ? 390 : 285);
-      const maxLife = rand(0.52, isGoal ? 0.98 : 0.78);
+      const speed = rand(isGoal ? 130 : 95, isGoal ? 290 : 210);
+      const maxLife = rand(0.45, isGoal ? 0.85 : 0.68);
       out.push({
-        x: x + rand(-14, 14),
-        y: y + rand(-4, 4),
+        x: x + rand(-10, 10),
+        y: y + rand(-3, 3),
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 40,
-        gravity: 780,
+        vy: Math.sin(angle) * speed - 20,
+        gravity: 660,
         drag: 0.985,
-        size: rand(3.6, isGoal ? 6.8 : 5.6),
+        size: rand(2.8, isGoal ? 5.2 : 4.2),
         rotation: 0,
         vRot: 0,
         flip: 0,
@@ -295,13 +271,14 @@ function buildPresetParticles(x: number, y: number, preset: ParticlePreset): Par
         life: maxLife,
         maxLife,
         color: colors[i % colors.length],
-        shape: i % 5 === 0 && isGoal ? 'star' : 'drop',
+        shape: 'drop',
       });
     }
     return out;
   }
 
   if (preset === 'setDone') {
+    // Собранный «механический» клик-отклик подхода: чёткое кольцо + 8 точных искр
     out.push({
       x,
       y,
@@ -314,33 +291,33 @@ function buildPresetParticles(x: number, y: number, preset: ParticlePreset): Par
       vRot: 0,
       flip: 0,
       vFlip: 0,
-      life: 0.36,
-      maxLife: 0.36,
+      life: 0.34,
+      maxLife: 0.34,
       color: pal.sage,
       shape: 'ring',
-      ringMaxRadius: 44,
+      ringMaxRadius: 38,
     });
-    const colors = [pal.sage, pal.accentBright, pal.accent, '#a7f3d0'];
-    for (let i = 0; i < 15; i += 1) {
-      const angle = rand(0, Math.PI * 2);
-      const speed = rand(65, 220);
-      const maxLife = rand(0.38, 0.65);
+    const colors = [pal.sage, pal.accentBright];
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2 + rand(-0.18, 0.18);
+      const speed = rand(55, 135);
+      const maxLife = rand(0.32, 0.5);
       out.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 45,
-        gravity: 460,
-        drag: 0.94,
-        size: rand(2.8, 5.4),
-        rotation: rand(0, Math.PI),
-        vRot: rand(-8, 8),
+        vy: Math.sin(angle) * speed - 18,
+        gravity: 260,
+        drag: 0.91,
+        size: rand(2.2, 3.6),
+        rotation: 0,
+        vRot: 0,
         flip: 0,
         vFlip: 0,
         life: maxLife,
         maxLife,
         color: colors[i % colors.length],
-        shape: i % 2 === 0 ? 'star' : 'circle',
+        shape: 'circle',
       });
     }
     return out;
@@ -359,29 +336,87 @@ function buildPresetParticles(x: number, y: number, preset: ParticlePreset): Par
       vRot: 0,
       flip: 0,
       vFlip: 0,
-      life: 0.48,
-      maxLife: 0.48,
+      life: 0.46,
+      maxLife: 0.46,
       color: pal.sage,
       shape: 'ring',
-      ringMaxRadius: 72,
+      ringMaxRadius: 62,
     });
-    const colors = [pal.sage, pal.accent, pal.accentBright, pal.water, pal.creatine];
-    for (let i = 0; i < 32; i += 1) {
-      const angle = rand(-Math.PI * 0.95, -Math.PI * 0.05);
-      const speed = rand(140, 360);
-      const maxLife = rand(0.68, 1.05);
+    const colors = [pal.sage, pal.accent, pal.accentBright];
+    for (let i = 0; i < 18; i += 1) {
+      const angle = rand(-Math.PI * 0.9, -Math.PI * 0.1);
+      const speed = rand(110, 260);
+      const maxLife = rand(0.55, 0.86);
       out.push({
-        x: x + rand(-18, 18),
+        x: x + rand(-14, 14),
         y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 60,
-        gravity: 640,
-        drag: 0.975,
-        size: rand(4.5, 7.5),
+        vy: Math.sin(angle) * speed - 35,
+        gravity: 520,
+        drag: 0.96,
+        size: rand(3.4, 5.6),
+        rotation: rand(0, Math.PI),
+        vRot: rand(-6, 6),
+        flip: 0,
+        vFlip: 0,
+        life: maxLife,
+        maxLife,
+        color: colors[i % colors.length],
+        shape: i % 2 === 0 ? 'star' : 'circle',
+      });
+    }
+    return out;
+  }
+
+  if (preset === 'pr') {
+    // Сдержанное благородное золотое сияние при новом рекорде
+    const colors = ['#f6d38b', pal.accentBright, pal.accent, '#f5efe0'];
+    for (let i = 0; i < 22; i += 1) {
+      const angle = -Math.PI / 2 + rand(-0.85, 0.85);
+      const speed = rand(140, 320);
+      const maxLife = rand(0.65, 1.05);
+      out.push({
+        x: x + rand(-20, 20),
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 25,
+        gravity: 480,
+        drag: 0.96,
+        size: rand(3.5, 6.2),
+        rotation: rand(0, Math.PI),
+        vRot: rand(-5, 5),
+        flip: 0,
+        vFlip: 0,
+        life: maxLife,
+        maxLife,
+        color: colors[i % colors.length],
+        shape: i % 2 === 0 ? 'star' : 'circle',
+      });
+    }
+    return out;
+  }
+
+  if (preset === 'workoutFinish') {
+    // Сдержанный премиальный салют при завершении тренировки (в цветах текущей темы)
+    const fromLeft = x < (typeof window !== 'undefined' ? window.innerWidth / 2 : 200);
+    const colors = [pal.accent, pal.accentBright, pal.sage, pal.water, '#f5efe0'];
+    for (let i = 0; i < 22; i += 1) {
+      const baseAngle = fromLeft ? -Math.PI * 0.34 : -Math.PI * 0.66;
+      const angle = baseAngle + rand(-0.34, 0.34);
+      const speed = rand(290, 560);
+      const maxLife = rand(0.95, 1.4);
+      out.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        gravity: 590,
+        drag: 0.982,
+        size: rand(4.2, 6.8),
         rotation: rand(0, Math.PI * 2),
-        vRot: rand(-10, 10),
-        flip: rand(0, Math.PI),
-        vFlip: rand(6, 12),
+        vRot: rand(-8, 8),
+        flip: rand(0, Math.PI * 2),
+        vFlip: rand(5, 10),
         life: maxLife,
         maxLife,
         color: colors[i % colors.length],
@@ -391,84 +426,28 @@ function buildPresetParticles(x: number, y: number, preset: ParticlePreset): Par
     return out;
   }
 
-  if (preset === 'pr') {
-    const colors = ['#ffd166', pal.accentBright, pal.accent, '#fff1b8', pal.food];
-    for (let i = 0; i < 36; i += 1) {
-      const angle = -Math.PI / 2 + rand(-0.95, 0.95);
-      const speed = rand(180, 420);
-      const maxLife = rand(0.75, 1.18);
-      out.push({
-        x: x + rand(-24, 24),
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 40,
-        gravity: 590,
-        drag: 0.97,
-        size: rand(4.5, 8.2),
-        rotation: rand(0, Math.PI * 2),
-        vRot: rand(-9, 9),
-        flip: rand(0, Math.PI),
-        vFlip: rand(5, 11),
-        life: maxLife,
-        maxLife,
-        color: colors[i % colors.length],
-        shape: i % 2 === 0 ? 'star' : 'confetti',
-      });
-    }
-    return out;
-  }
-
-  if (preset === 'workoutFinish') {
-    const fromLeft = x < (typeof window !== 'undefined' ? window.innerWidth / 2 : 200);
-    const colors = [pal.accent, pal.sage, pal.creatine, pal.water, '#ffd166', pal.sleep];
-    for (let i = 0; i < 34; i += 1) {
-      const baseAngle = fromLeft ? -Math.PI * 0.34 : -Math.PI * 0.66;
-      const angle = baseAngle + rand(-0.38, 0.38);
-      const speed = rand(340, 680);
-      const maxLife = rand(1.05, 1.55);
-      out.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        gravity: 690,
-        drag: 0.985,
-        size: rand(5.2, 8.5),
-        rotation: rand(0, Math.PI * 2),
-        vRot: rand(-11, 11),
-        flip: rand(0, Math.PI * 2),
-        vFlip: rand(7, 14),
-        life: maxLife,
-        maxLife,
-        color: colors[i % colors.length],
-        shape: i % 4 === 0 ? 'star' : 'confetti',
-      });
-    }
-    return out;
-  }
-
-  // 'meal'
-  const mealColors = [pal.food, pal.foodBright, pal.sage, pal.accentBright];
-  for (let i = 0; i < 12; i += 1) {
-    const angle = rand(0, Math.PI * 2);
-    const speed = rand(55, 185);
-    const maxLife = rand(0.4, 0.68);
+  // 'meal' — строго в цвете активного акцента и шалфея (0 чужеродного жёлтого!)
+  const mealColors = [pal.accent, pal.accentBright, pal.sage];
+  for (let i = 0; i < 7; i += 1) {
+    const angle = (i / 7) * Math.PI * 2 + rand(-0.2, 0.2);
+    const speed = rand(45, 120);
+    const maxLife = rand(0.32, 0.52);
     out.push({
       x,
       y,
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 40,
-      gravity: 400,
-      drag: 0.94,
-      size: rand(3, 5.2),
+      vy: Math.sin(angle) * speed - 18,
+      gravity: 240,
+      drag: 0.92,
+      size: rand(2.2, 3.8),
       rotation: rand(0, Math.PI),
-      vRot: rand(-7, 7),
+      vRot: rand(-4, 4),
       flip: 0,
       vFlip: 0,
       life: maxLife,
       maxLife,
       color: mealColors[i % mealColors.length],
-      shape: i % 2 === 0 ? 'star' : 'circle',
+      shape: 'circle',
     });
   }
   return out;
@@ -684,7 +663,13 @@ export const ParticleLayer = memo(function ParticleLayer() {
       }
     };
 
+    // Прогреваем кэш палитры в простое, чтобы самый первый клик не делал getComputedStyle
+    const warmTimer = window.setTimeout(() => {
+      readThemePalette();
+    }, 300);
+
     return () => {
+      window.clearTimeout(warmTimer);
       activeListener = null;
       window.removeEventListener('resize', resize);
       if (rafId !== 0) window.cancelAnimationFrame(rafId);

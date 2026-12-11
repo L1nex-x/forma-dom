@@ -21,18 +21,42 @@ const PERIOD_OPTIONS: SegmentOption<PeriodId>[] = [
   { id: 'all', label: 'Всё' },
 ];
 
-interface PlotPoint {
+interface XYPoint {
   x: number;
   y: number;
+}
+
+interface PlotPoint {
+  x: number;
+  scaleY: number;
+  trendY: number;
+  trendKg: number;
   entry: WeightEntry;
   globalIndex: number;
 }
 
 /**
- * Монотонный кубический сплайн (Fritsch-Carlson):
- * даёт идеально гладкую кривую без неестественных петель и выбросов за локальные экстремумы.
+ * Экспоненциальная скользящая линия тренда (EWMA с учётом реального числа дней между замерами),
+ * вдохновлено MacroFactor / Happy Scale: отсекает суточные колебания воды и показывает истинный вектор.
  */
-function buildMonotoneSplinePath(points: PlotPoint[]): string {
+function computeTrendSeries(entries: WeightEntry[]): number[] {
+  if (entries.length === 0) return [];
+  const trends: number[] = [entries[0].kg];
+  for (let i = 1; i < entries.length; i += 1) {
+    const dt = Math.max(1, daysBetween(entries[i - 1].dateKey, entries[i].dateKey));
+    // Временная константа ~10 дней: при частых замерах сглаживает мягко, при редких честно следует за трендом
+    const alpha = Math.min(0.62, 1 - Math.exp(-dt / 10));
+    const prev = trends[i - 1];
+    trends.push(prev + alpha * (entries[i].kg - prev));
+  }
+  return trends;
+}
+
+/**
+ * Монотонный кубический сплайн (Fritsch-Carlson):
+ * идеально гладкая кривая без неестественных петель и выбросов.
+ */
+function buildMonotoneSplinePath(points: XYPoint[]): string {
   const n = points.length;
   if (n === 0) return '';
   if (n === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
@@ -65,7 +89,6 @@ function buildMonotoneSplinePath(points: PlotPoint[]): string {
     }
   }
 
-  // Кламп касательных по условию монотонности Fritsch-Carlson
   for (let i = 0; i < n - 1; i += 1) {
     const m = slopes[i];
     if (Math.abs(m) < 1e-6) {
@@ -108,6 +131,12 @@ function formatSignedKg(val: number): string {
   return `${val > 0 ? '+' : '−'}${formatKg(abs)}`;
 }
 
+/**
+ * График веса v3.5 в духе MacroFactor / Happy Scale / Apple Health:
+ * — реальные замеры + сглаженная EWMA-линия тренда с плавной прорисовкой;
+ * — тонкий целевой коридор без тяжёлых рамок;
+ * — фиксированная динамическая шапка без скачков высоты при магнитном скраббинге пальцем.
+ */
 export const WeightChart = memo(function WeightChart({
   entries,
   startWeightKg,
@@ -120,130 +149,113 @@ export const WeightChart = memo(function WeightChart({
   const lastHapticIdxRef = useRef<number | null>(null);
 
   const [period, setPeriod] = useState<PeriodId>('all');
+  const [showTrend, setShowTrend] = useState(true);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Фильтруем записи по выбранному периоду относительно последнего замера
-  const visibleEntries = useMemo(() => {
-    if (entries.length === 0 || period === 'all') return entries;
+  // Считаем EWMA-тренд по всей истории, чтобы переключение периода не ломало значения тренда
+  const allTrends = useMemo(() => computeTrendSeries(entries), [entries]);
+
+  const visibleSlice = useMemo(() => {
+    if (entries.length === 0) return [];
+    const paired = entries.map((entry, globalIndex) => ({
+      entry,
+      trendKg: allTrends[globalIndex] ?? entry.kg,
+      globalIndex,
+    }));
+    if (period === 'all') return paired;
     const latestDate = entries[entries.length - 1].dateKey;
     const maxDays = period === '30d' ? 30 : 90;
-    const sliced = entries.filter((e) => daysBetween(e.dateKey, latestDate) <= maxDays);
-    return sliced.length >= 2 ? sliced : entries.slice(-Math.min(entries.length, 2));
-  }, [entries, period]);
+    const sliced = paired.filter((item) => daysBetween(item.entry.dateKey, latestDate) <= maxDays);
+    return sliced.length >= 2 ? sliced : paired.slice(-Math.min(paired.length, 2));
+  }, [entries, allTrends, period]);
 
   const baseStartKg = startWeightKg ?? entries[0]?.kg ?? 58.5;
-  const latestEntry = entries[entries.length - 1];
+  const latestItem = visibleSlice[visibleSlice.length - 1];
 
-  // Компактная сводка (KPI)
-  const kpi = useMemo(() => {
-    if (!latestEntry) {
-      return {
-        currentLabel: '—',
-        deltaStartVal: 0,
-        deltaStartLabel: '0,0 кг',
-        weeklyRateLabel: '—',
-        toGoalLabel: '—',
-        inGoal: false,
-      };
+  const summary = useMemo(() => {
+    if (!latestItem) {
+      return { weeklyRateLabel: '—', toGoalLabel: '—', inGoal: false, deltaStart: 0 };
     }
-
-    const deltaStartVal = latestEntry.kg - baseStartKg;
-
-    // Средний темп в неделю по видимому срезу
+    const deltaStart = latestItem.entry.kg - baseStartKg;
     let weeklyRateLabel = '—';
-    if (visibleEntries.length >= 2) {
-      const firstVis = visibleEntries[0];
-      const lastVis = visibleEntries[visibleEntries.length - 1];
-      const spanDays = Math.max(0, daysBetween(firstVis.dateKey, lastVis.dateKey));
+    if (visibleSlice.length >= 2) {
+      const firstVis = visibleSlice[0];
+      const spanDays = Math.max(0, daysBetween(firstVis.entry.dateKey, latestItem.entry.dateKey));
       if (spanDays >= 4) {
-        const perWeek = ((lastVis.kg - firstVis.kg) / spanDays) * 7;
-        weeklyRateLabel = `${formatSignedKg(perWeek)} кг`;
+        const perWeek = ((latestItem.trendKg - firstVis.trendKg) / spanDays) * 7;
+        weeklyRateLabel = `${formatSignedKg(perWeek)}/нед`;
       }
     }
+    const inGoal = latestItem.entry.kg >= targetMin && latestItem.entry.kg <= targetMax;
+    const toGoalLabel = inGoal
+      ? 'В цели'
+      : latestItem.entry.kg < targetMin
+        ? `ост. ${formatKg(targetMin - latestItem.entry.kg)} кг`
+        : `+${formatKg(latestItem.entry.kg - targetMax)} кг`;
 
-    const inGoal = latestEntry.kg >= targetMin && latestEntry.kg <= targetMax;
-    let toGoalLabel = 'В цели';
-    if (latestEntry.kg < targetMin) {
-      toGoalLabel = `${formatKg(targetMin - latestEntry.kg)} кг`;
-    } else if (latestEntry.kg > targetMax) {
-      toGoalLabel = `+${formatKg(latestEntry.kg - targetMax)} кг`;
-    }
+    return { weeklyRateLabel, toGoalLabel, inGoal, deltaStart };
+  }, [latestItem, visibleSlice, baseStartKg, targetMin, targetMax]);
 
-    return {
-      currentLabel: `${formatKg(latestEntry.kg)} кг`,
-      deltaStartVal,
-      deltaStartLabel: `${formatSignedKg(deltaStartVal)} кг`,
-      weeklyRateLabel,
-      toGoalLabel,
-      inGoal,
-    };
-  }, [latestEntry, baseStartKg, visibleEntries, targetMin, targetMax]);
-
-  // Геометрия SVG
+  // Геометрия холста
   const width = 340;
-  const height = 196;
-  const padLeft = 36;
+  const height = 210;
+  const padLeft = 34;
   const padRight = 14;
-  const padTop = 22;
+  const padTop = 18;
   const padBottom = 28;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
   const baselineY = height - padBottom;
 
   const geometry = useMemo(() => {
-    if (visibleEntries.length === 0) return null;
+    if (visibleSlice.length === 0) return null;
 
-    const weights = visibleEntries.map((e) => e.kg);
-    const minEntry = Math.min(...weights);
-    const maxEntry = Math.max(...weights);
+    const allVals = visibleSlice.flatMap((v) => [v.entry.kg, v.trendKg]);
+    const minEntry = Math.min(...allVals);
+    const maxEntry = Math.max(...allVals);
 
-    // Показываем целевую зону, не сплющивая реальную кривую
-    const rawMin = Math.min(minEntry - 0.6, targetMin - 3.2);
-    const rawMax = Math.max(maxEntry + 0.6, targetMax + 0.4);
+    const rawMin = Math.min(minEntry - 0.55, targetMin - 2.8);
+    const rawMax = Math.max(maxEntry + 0.55, targetMax + 0.35);
     const minVal = Math.floor(rawMin * 2) / 2;
     const maxVal = Math.ceil(rawMax * 2) / 2;
     const range = Math.max(1.5, maxVal - minVal);
 
     const toY = (kg: number) => padTop + (1 - (kg - minVal) / range) * plotH;
 
-    const firstKey = visibleEntries[0].dateKey;
-    const lastKey = visibleEntries[visibleEntries.length - 1].dateKey;
+    const firstKey = visibleSlice[0].entry.dateKey;
+    const lastKey = visibleSlice[visibleSlice.length - 1].entry.dateKey;
     const totalDays = Math.max(0, daysBetween(firstKey, lastKey));
 
-    const entryToGlobalIdx = new Map<string, number>();
-    for (let i = 0; i < entries.length; i += 1) {
-      entryToGlobalIdx.set(entries[i].id, i);
-    }
-
-    const points: PlotPoint[] = visibleEntries.map((entry, idx) => {
+    const points: PlotPoint[] = visibleSlice.map((item, idx) => {
       let x = padLeft + plotW / 2;
-      if (visibleEntries.length > 1) {
+      if (visibleSlice.length > 1) {
         if (totalDays > 0) {
-          const offset = daysBetween(firstKey, entry.dateKey);
-          x = padLeft + (offset / totalDays) * plotW;
+          x = padLeft + (daysBetween(firstKey, item.entry.dateKey) / totalDays) * plotW;
         } else {
-          x = padLeft + (idx / (visibleEntries.length - 1)) * plotW;
+          x = padLeft + (idx / (visibleSlice.length - 1)) * plotW;
         }
       }
       return {
         x,
-        y: toY(entry.kg),
-        entry,
-        globalIndex: entryToGlobalIdx.get(entry.id) ?? idx,
+        scaleY: toY(item.entry.kg),
+        trendY: toY(item.trendKg),
+        trendKg: item.trendKg,
+        entry: item.entry,
+        globalIndex: item.globalIndex,
       };
     });
 
-    const linePath = buildMonotoneSplinePath(points);
+    const scalePath = buildMonotoneSplinePath(points.map((p) => ({ x: p.x, y: p.scaleY })));
+    const trendPath = buildMonotoneSplinePath(points.map((p) => ({ x: p.x, y: p.trendY })));
+    const primaryLine = showTrend ? trendPath : scalePath;
     const areaPath =
       points.length > 1
-        ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${baselineY.toFixed(1)} L ${points[0].x.toFixed(1)} ${baselineY.toFixed(1)} Z`
+        ? `${primaryLine} L ${points[points.length - 1].x.toFixed(1)} ${baselineY.toFixed(1)} L ${points[0].x.toFixed(1)} ${baselineY.toFixed(1)} Z`
         : '';
 
-    // 4 чистые направляющие по Y
     const yTicks = [0, 1, 2, 3].map((step) => minVal + (range * step) / 3);
 
-    // Подписи по оси X без наслоений (минимум 54px между центрами)
     const xLabelIndices: number[] = [];
     if (points.length === 1) {
       xLabelIndices.push(0);
@@ -254,22 +266,20 @@ export const WeightChart = memo(function WeightChart({
       const lastPointX = points[lastIndex].x;
 
       if (points.length >= 4) {
-        const candidates = [Math.round(lastIndex / 3), Math.round((lastIndex * 2) / 3)];
-        for (const cIdx of candidates) {
+        for (const cIdx of [Math.round(lastIndex / 3), Math.round((lastIndex * 2) / 3)]) {
           if (cIdx <= 0 || cIdx >= lastIndex) continue;
           const cx = points[cIdx].x;
-          if (cx - lastDrawnX >= 56 && lastPointX - cx >= 56) {
+          if (cx - lastDrawnX >= 58 && lastPointX - cx >= 58) {
             xLabelIndices.push(cIdx);
             lastDrawnX = cx;
           }
         }
       } else if (points.length === 3) {
         const midX = points[1].x;
-        if (midX - lastDrawnX >= 56 && lastPointX - midX >= 56) {
+        if (midX - lastDrawnX >= 58 && lastPointX - midX >= 58) {
           xLabelIndices.push(1);
         }
       }
-
       if (lastPointX - lastDrawnX >= 36) {
         xLabelIndices.push(lastIndex);
       }
@@ -278,30 +288,31 @@ export const WeightChart = memo(function WeightChart({
     const goalTopY = Math.max(padTop, toY(targetMax));
     const goalBottomY = Math.min(baselineY, toY(targetMin));
     const goalHeight = Math.max(0, goalBottomY - goalTopY);
-    const goalLineY = toY(targetMin);
+    const goalLowY = toY(targetMin);
+    const goalHighY = toY(targetMax);
 
     return {
       minVal,
-      maxVal,
       range,
       points,
-      linePath,
+      scalePath,
+      trendPath,
       areaPath,
       yTicks,
       xLabelIndices,
       goalTopY,
       goalHeight,
-      goalLineY,
+      goalLowY,
+      goalHighY,
     };
-  }, [visibleEntries, entries, targetMin, targetMax, plotW, plotH, baselineY]);
+  }, [visibleSlice, showTrend, targetMin, targetMax, plotW, plotH, baselineY]);
 
-  if (!geometry || entries.length === 0) return null;
+  if (!geometry || entries.length === 0 || !latestItem) return null;
 
   const safeActiveIdx = activeIdx !== null && activeIdx < geometry.points.length ? activeIdx : null;
   const activePoint = safeActiveIdx !== null ? geometry.points[safeActiveIdx] : null;
   const lastPoint = geometry.points[geometry.points.length - 1];
 
-  // Дельты для выбранной точки скраббинга
   let activePrevDelta: number | null = null;
   let activeStartDelta = 0;
   if (activePoint) {
@@ -360,119 +371,83 @@ export const WeightChart = memo(function WeightChart({
     setActiveIdx(null);
   };
 
+  const displayedKg = activePoint ? activePoint.entry.kg : lastPoint.entry.kg;
+  const displayedTrendKg = activePoint ? activePoint.trendKg : lastPoint.trendKg;
+
   return (
-    <div className="space-y-3">
-      {/* Компактная сводка KPI в sentence case (ровная сетка 2×2 без переносов) */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-2xl bg-surface px-3 py-2.5">
-          <p className="text-[11px] font-semibold text-ink-subtle">Сейчас</p>
-          <p className="mt-0.5 font-mono text-base font-extrabold text-ink tabular-nums">
-            {kpi.currentLabel}
+    <div className="space-y-3.5">
+      {/* Фиксированная динамическая шапка — ноль скачков вёрстки при скраббинге (MacroFactor / Apple Health) */}
+      <div className="flex min-h-[54px] items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-[32px] leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+              {formatKg(displayedKg)}
+            </span>
+            <span className="text-xs font-bold text-ink-muted">кг</span>
+            {showTrend && (
+              <span className="font-mono text-xs font-semibold text-accent-bright tabular-nums">
+                тренд {formatKg(displayedTrendKg)}
+              </span>
+            )}
+          </div>
+
+          <p className="mt-1 truncate font-mono text-[11px] font-semibold text-ink-muted tabular-nums">
+            {activePoint ? (
+              <>
+                <span className="text-ink">{formatShortDate(activePoint.entry.dateKey)}</span>
+                {' · '}
+                {activePrevDelta !== null ? `${formatSignedKg(activePrevDelta)} к прошл. · ` : ''}
+                <span className="text-accent-bright">
+                  {formatSignedKg(activeStartDelta)} со старта
+                </span>
+              </>
+            ) : (
+              <>
+                <span className={summary.deltaStart >= 0 ? 'text-sage' : 'text-terracotta'}>
+                  {formatSignedKg(summary.deltaStart)} кг
+                </span>
+                {' · '}
+                {summary.weeklyRateLabel}
+                {' · '}
+                <span className={summary.inGoal ? 'text-sage' : 'text-ink-subtle'}>
+                  {summary.toGoalLabel}
+                </span>
+              </>
+            )}
           </p>
         </div>
 
-        <div className="rounded-2xl bg-surface px-3 py-2.5">
-          <p className="text-[11px] font-semibold text-ink-subtle">Со старта</p>
-          <p
-            className={`mt-0.5 font-mono text-base font-extrabold tabular-nums ${
-              kpi.deltaStartVal >= 0.05
-                ? 'text-sage'
-                : kpi.deltaStartVal <= -0.05
-                  ? 'text-terracotta'
-                  : 'text-ink'
-            }`}
+        {activePoint ? (
+          <button
+            type="button"
+            onClick={() => setActiveIdx(null)}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink active:scale-[0.92]"
+            aria-label="Сбросить выбранную точку"
           >
-            {kpi.deltaStartLabel}
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-surface px-3 py-2.5">
-          <p className="text-[11px] font-semibold text-ink-subtle">Темп в неделю</p>
-          <p className="mt-0.5 font-mono text-base font-extrabold text-ink tabular-nums">
-            {kpi.weeklyRateLabel}
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-surface px-3 py-2.5">
-          <p className="text-[11px] font-semibold text-ink-subtle">
-            {kpi.inGoal ? 'Статус' : 'До цели'}
-          </p>
-          <p
-            className={`mt-0.5 font-mono text-base font-extrabold tabular-nums ${
-              kpi.inGoal ? 'text-sage' : 'text-accent-bright'
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowTrend((v) => !v)}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition-transform duration-100 active:scale-[0.95] ${
+              showTrend
+                ? 'bg-accent-soft text-accent-bright'
+                : 'bg-surface text-ink-muted hover:text-ink'
             }`}
+            aria-pressed={showTrend}
           >
-            {kpi.toGoalLabel}
-          </p>
-        </div>
+            Тренд
+          </button>
+        )}
       </div>
 
-      {/* Переключатель периода (показываем, когда есть хотя бы 2 замера) */}
-      {entries.length >= 2 && (
-        <SegmentedControl
-          options={PERIOD_OPTIONS}
-          value={period}
-          onChange={handlePeriodChange}
-          ariaLabel="Период графика веса"
-        />
-      )}
-
-      {/* Поле графика — один чистый тональный холст без «коробки в коробке» */}
-      <div className="overflow-hidden rounded-[24px] bg-surface p-3">
-        {/* Верхняя строка тултипа — никогда не перекрывается пальцем и не выходит за границы */}
-        <div className="mb-2 flex min-h-11 items-center justify-between gap-2 border-b border-line pb-2">
-          {activePoint ? (
-            <>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-mono text-sm font-extrabold text-ink tabular-nums">
-                    {formatKg(activePoint.entry.kg)} кг
-                  </span>
-                  <span className="font-mono text-[11px] font-semibold text-ink-muted tabular-nums">
-                    {formatShortDate(activePoint.entry.dateKey)}
-                  </span>
-                </div>
-                <p className="mt-0.5 truncate font-mono text-[10px] font-semibold text-ink-subtle tabular-nums">
-                  {activePrevDelta !== null
-                    ? `${formatSignedKg(activePrevDelta)} кг к прошлому · `
-                    : 'Первый замер · '}
-                  <span className="text-accent-bright">
-                    {formatSignedKg(activeStartDelta)} кг со старта
-                  </span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveIdx(null)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
-                aria-label="Сбросить выбранную точку"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </>
-          ) : (
-            <div className="flex w-full items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold text-ink-muted">Коснись и проведи по графику</p>
-                <p className="text-[10px] text-ink-subtle">
-                  Последний замер: {formatShortDate(lastPoint.entry.dateKey)} ·{' '}
-                  <span className="font-mono font-bold text-ink tabular-nums">
-                    {formatKg(lastPoint.entry.kg)} кг
-                  </span>
-                </p>
-              </div>
-              <span className="shrink-0 rounded-full bg-sage-soft px-2 py-0.5 font-mono text-[10px] font-bold text-sage tabular-nums">
-                Цель {targetMin}–{targetMax}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Сам SVG-график с monotone cubic spline и touch scrubbing */}
+      {/* Единый чистый холст графика (без вложенных коробок) */}
+      <div className="rounded-[24px] bg-surface px-2.5 pt-3 pb-2">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
-          className="h-48 w-full select-none"
+          className="h-[208px] w-full select-none"
           style={{ touchAction: 'none' }}
           role="img"
           aria-label="Интерактивный график динамики веса"
@@ -483,13 +458,13 @@ export const WeightChart = memo(function WeightChart({
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
-              <stop offset="85%" stopColor="var(--accent)" stopOpacity="0.03" />
+              <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
+              <stop offset="80%" stopColor="var(--accent)" stopOpacity="0.02" />
               <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
             </linearGradient>
           </defs>
 
-          {/* Целевой коридор 62–64 кг */}
+          {/* Утончённый целевой коридор 62–64 кг */}
           {geometry.goalHeight > 2 && (
             <g>
               <rect
@@ -497,37 +472,49 @@ export const WeightChart = memo(function WeightChart({
                 y={geometry.goalTopY}
                 width={plotW}
                 height={geometry.goalHeight}
-                rx="6"
                 fill="var(--sage)"
-                fillOpacity="0.12"
+                fillOpacity="0.08"
               />
-              {geometry.goalLineY >= padTop && geometry.goalLineY <= baselineY && (
+              {geometry.goalLowY >= padTop && geometry.goalLowY <= baselineY && (
                 <line
                   x1={padLeft}
-                  y1={geometry.goalLineY}
+                  y1={geometry.goalLowY}
                   x2={width - padRight}
-                  y2={geometry.goalLineY}
+                  y2={geometry.goalLowY}
                   stroke="var(--sage)"
-                  strokeOpacity="0.55"
-                  strokeWidth="1.2"
-                  strokeDasharray="4 4"
+                  strokeOpacity="0.48"
+                  strokeWidth="1"
+                  strokeDasharray="3 4"
+                />
+              )}
+              {geometry.goalHighY >= padTop && geometry.goalHighY <= baselineY && (
+                <line
+                  x1={padLeft}
+                  y1={geometry.goalHighY}
+                  x2={width - padRight}
+                  y2={geometry.goalHighY}
+                  stroke="var(--sage)"
+                  strokeOpacity="0.28"
+                  strokeWidth="1"
+                  strokeDasharray="3 4"
                 />
               )}
               <text
-                x={width - padRight - 5}
-                y={Math.min(baselineY - 6, geometry.goalTopY + 11)}
+                x={width - padRight - 2}
+                y={Math.min(baselineY - 5, geometry.goalTopY + 11)}
                 textAnchor="end"
                 fill="var(--sage)"
-                fontSize="9"
+                fillOpacity="0.88"
+                fontSize="8.5"
                 fontWeight="700"
                 fontFamily="var(--font-mono)"
               >
-                {targetMin}–{targetMax} кг
+                цель {targetMin}–{targetMax}
               </text>
             </g>
           )}
 
-          {/* Горизонтальная сетка и подписи оси Y */}
+          {/* Тонкая горизонтальная сетка и выровненные подписи Y */}
           {geometry.yTicks.map((tick) => {
             const y = padTop + (1 - (tick - geometry.minVal) / geometry.range) * plotH;
             return (
@@ -539,14 +526,13 @@ export const WeightChart = memo(function WeightChart({
                   y2={y}
                   stroke="var(--border-hairline)"
                   strokeWidth="1"
-                  strokeDasharray="2 4"
                 />
                 <text
                   x={padLeft - 7}
-                  y={y + 3.5}
+                  y={y + 3}
                   textAnchor="end"
                   fill="var(--text-subtle)"
-                  fontSize="9.5"
+                  fontSize="9"
                   fontFamily="var(--font-mono)"
                 >
                   {geometry.range < 4 ? tick.toFixed(1) : Math.round(tick)}
@@ -555,18 +541,49 @@ export const WeightChart = memo(function WeightChart({
             );
           })}
 
-          {/* Мягкая вертикальная градиент-заливка под кривой */}
+          {/* Нежная заливка под главной кривой */}
           {geometry.areaPath && <path d={geometry.areaPath} fill={`url(#${gradientId})`} />}
 
-          {/* Плавная кривая Безье */}
+          {/* Тонкая фоновая нить реальных замеров + стебельки отклонений от тренда (Happy Scale) */}
+          {showTrend && geometry.points.length > 1 && (
+            <>
+              <path
+                d={geometry.scalePath}
+                fill="none"
+                stroke="var(--text-subtle)"
+                strokeOpacity="0.32"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+              />
+              {geometry.points.map((p) =>
+                Math.abs(p.scaleY - p.trendY) >= 2 ? (
+                  <line
+                    key={`stem-${p.entry.id}`}
+                    x1={p.x}
+                    y1={p.scaleY}
+                    x2={p.x}
+                    y2={p.trendY}
+                    stroke="var(--text-subtle)"
+                    strokeOpacity="0.28"
+                    strokeWidth="1"
+                  />
+                ) : null,
+              )}
+            </>
+          )}
+
+          {/* Главная кривая с плавной прорисовкой при смене периода */}
           {geometry.points.length > 1 && (
             <path
-              d={geometry.linePath}
+              key={`${period}-${showTrend ? 't' : 's'}-${geometry.points.length}`}
+              d={showTrend ? geometry.trendPath : geometry.scalePath}
+              pathLength={100}
               fill="none"
               stroke="var(--accent)"
-              strokeWidth="2.8"
+              strokeWidth="2.6"
               strokeLinecap="round"
               strokeLinejoin="round"
+              className="spline-draw-path"
             />
           )}
 
@@ -578,30 +595,40 @@ export const WeightChart = memo(function WeightChart({
               x2={activePoint.x}
               y2={baselineY}
               stroke="var(--accent)"
-              strokeOpacity="0.6"
-              strokeWidth="1.4"
-              strokeDasharray="3 3"
+              strokeOpacity="0.55"
+              strokeWidth="1.2"
+              strokeDasharray="2 3"
             />
           )}
 
-          {/* Точки замеров */}
+          {/* Точки реальных взвешиваний */}
           {geometry.points.map((p, idx) => {
             const isLast = idx === geometry.points.length - 1;
             const isSelected = safeActiveIdx === idx;
-            const showSmallDot = geometry.points.length <= 12;
+            const focusY = showTrend ? p.trendY : p.scaleY;
 
             if (isSelected) {
               return (
                 <g key={p.entry.id}>
-                  <circle cx={p.x} cy={p.y} r="11" fill="var(--accent)" fillOpacity="0.18" />
-                  <circle cx={p.x} cy={p.y} r="6.5" fill="var(--accent)" fillOpacity="0.34" />
+                  {/* Точка реального веса */}
+                  {showTrend && Math.abs(p.scaleY - p.trendY) >= 2 && (
+                    <circle
+                      cx={p.x}
+                      cy={p.scaleY}
+                      r="3.2"
+                      fill="var(--text-ink)"
+                      fillOpacity="0.8"
+                    />
+                  )}
+                  <circle cx={p.x} cy={focusY} r="10.5" fill="var(--accent)" fillOpacity="0.16" />
+                  <circle cx={p.x} cy={focusY} r="6" fill="var(--accent)" fillOpacity="0.3" />
                   <circle
                     cx={p.x}
-                    cy={p.y}
-                    r="4.4"
+                    cy={focusY}
+                    r="4"
                     fill="var(--accent)"
                     stroke="var(--bg-surface)"
-                    strokeWidth="2.2"
+                    strokeWidth="2"
                   />
                 </g>
               );
@@ -610,11 +637,19 @@ export const WeightChart = memo(function WeightChart({
             if (isLast) {
               return (
                 <g key={p.entry.id}>
-                  <circle cx={p.x} cy={p.y} r="10" fill="var(--accent)" fillOpacity="0.15" />
-                  <circle cx={p.x} cy={p.y} r="6" fill="var(--accent)" fillOpacity="0.26" />
+                  {showTrend && Math.abs(p.scaleY - p.trendY) >= 2 && (
+                    <circle
+                      cx={p.x}
+                      cy={p.scaleY}
+                      r="2.6"
+                      fill="var(--text-muted)"
+                      fillOpacity="0.7"
+                    />
+                  )}
+                  <circle cx={p.x} cy={focusY} r="9" fill="var(--accent)" fillOpacity="0.14" />
                   <circle
                     cx={p.x}
-                    cy={p.y}
+                    cy={focusY}
                     r="3.8"
                     fill="var(--accent)"
                     stroke="var(--bg-surface)"
@@ -624,17 +659,18 @@ export const WeightChart = memo(function WeightChart({
               );
             }
 
-            if (!showSmallDot) return null;
+            if (geometry.points.length > 18) return null;
 
             return (
               <circle
                 key={p.entry.id}
                 cx={p.x}
-                cy={p.y}
-                r="2.8"
+                cy={p.scaleY}
+                r="2.6"
                 fill="var(--bg-surface)"
-                stroke="var(--accent)"
-                strokeWidth="1.8"
+                stroke={showTrend ? 'var(--text-muted)' : 'var(--accent)'}
+                strokeOpacity={showTrend ? '0.75' : '1'}
+                strokeWidth="1.6"
               />
             );
           })}
@@ -653,7 +689,7 @@ export const WeightChart = memo(function WeightChart({
                 y={height - 7}
                 textAnchor={anchor}
                 fill={safeActiveIdx === idx ? 'var(--accent-bright)' : 'var(--text-subtle)'}
-                fontSize="9"
+                fontSize="8.8"
                 fontWeight={safeActiveIdx === idx ? '700' : '500'}
                 fontFamily="var(--font-mono)"
               >
@@ -663,6 +699,16 @@ export const WeightChart = memo(function WeightChart({
           })}
         </svg>
       </div>
+
+      {/* Переключатель периода — компактно под графиком */}
+      {entries.length >= 2 && (
+        <SegmentedControl
+          options={PERIOD_OPTIONS}
+          value={period}
+          onChange={handlePeriodChange}
+          ariaLabel="Период графика веса"
+        />
+      )}
     </div>
   );
 });

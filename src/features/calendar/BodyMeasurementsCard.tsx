@@ -73,17 +73,12 @@ export function BodyMeasurementsCard() {
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Ruler className="h-4 w-4 shrink-0 text-accent-bright" />
-          <div className="min-w-0">
-            <h2 className="text-sm font-extrabold text-ink">Замеры тела (см)</h2>
-            <p className="text-[11px] text-ink-muted">
-              Опционально — удобно раз в 3–4 недели для «было → стало»
-            </p>
-          </div>
+          <h2 className="text-sm font-extrabold text-ink">Замеры тела (см)</h2>
         </div>
         <button
           type="button"
           onClick={() => setFormOpen((v) => !v)}
-          className={`flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold active:scale-[0.95] ${
+          className={`btn-subtle flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold ${
             formOpen ? 'bg-accent text-accent-on' : 'bg-surface-raised text-ink'
           }`}
         >
@@ -130,9 +125,8 @@ export function BodyMeasurementsCard() {
         </div>
       ) : (
         !formOpen && (
-          <p className="rounded-2xl bg-surface-raised/50 px-3.5 py-3 text-xs text-ink-muted">
-            Пока замеров нет — добавь стартовые обхваты груди, плеч, бицепса, талии и бедра, чтобы
-            видеть рост формы в сантиметрах.
+          <p className="text-xs text-ink-muted">
+            Пока пусто — можно фиксировать обхваты раз в месяц.
           </p>
         )
       )}
@@ -141,7 +135,7 @@ export function BodyMeasurementsCard() {
       {formOpen && (
         <form
           onSubmit={handleSubmit}
-          className="space-y-2.5 rounded-2xl bg-surface-raised/70 p-3.5"
+          className="animate-reveal space-y-2.5 rounded-2xl bg-surface-raised/70 p-3.5"
         >
           <div className="grid grid-cols-2 gap-2">
             {[
@@ -166,9 +160,9 @@ export function BodyMeasurementsCard() {
           </div>
           <button
             type="submit"
-            className="flex min-h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on active:scale-[0.98]"
+            className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
           >
-            Сохранить замер за сегодня
+            Сохранить
           </button>
         </form>
       )}

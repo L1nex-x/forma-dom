@@ -143,7 +143,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           <span className="mt-0.5 block text-[10.5px] text-ink-subtle">ккал / день</span>
         </div>
         <div className="min-w-0 px-1">
-          <span className="block text-xs font-extrabold text-food-bright">
+          <span className="block text-xs font-extrabold text-accent-bright">
             {profile.proteinMin}–{profile.proteinMax} г
           </span>
           <span className="mt-0.5 block text-[10.5px] text-ink-subtle">

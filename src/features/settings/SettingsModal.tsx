@@ -155,10 +155,10 @@ export const SettingsModal = memo(function SettingsModal({
         setConfirmReset(false);
         onClose();
       }}
-      title="Настройки и оформление"
-      subtitle={`Форма v${runningVersion} · 100% офлайн`}
+      title="Настройки"
+      subtitle={`Форма v${runningVersion}`}
     >
-      {!open ? null : (
+      {() => (
         <div className="space-y-4">
           {/* 1. Обновления приложения (OTA + GitHub Releases) */}
           <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
@@ -201,9 +201,7 @@ export const SettingsModal = memo(function SettingsModal({
           <section className="space-y-3.5 rounded-[22px] bg-surface-raised/65 p-3.5">
             <div className="flex items-center gap-2">
               <Palette className="h-4 w-4 text-accent-bright" />
-              <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
-                Тема оформления ({THEMES.length})
-              </h3>
+              <h3 className="text-xs font-extrabold text-ink">Тема ({THEMES.length})</h3>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -392,9 +390,7 @@ export const SettingsModal = memo(function SettingsModal({
                 <div className="flex min-w-0 items-center gap-2">
                   <Target className="h-4 w-4 shrink-0 text-accent-bright" />
                   <div className="min-w-0">
-                    <h3 className="text-xs font-extrabold tracking-wide text-ink uppercase">
-                      Мои показатели и цели
-                    </h3>
+                    <h3 className="text-xs font-extrabold text-ink">Мои показатели и цели</h3>
                     <p className="font-mono text-[11px] text-ink-muted tabular-nums">
                       {profile.age} лет · {profile.heightCm} см · {profile.startWeightKg} →{' '}
                       {profile.targetWeightMin}–{profile.targetWeightMax} кг
@@ -639,9 +635,7 @@ export const SettingsModal = memo(function SettingsModal({
           <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-accent-bright" />
-              <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
-                Блоки и подсказки
-              </h3>
+              <h3 className="text-xs font-extrabold text-ink">Блоки и подсказки</h3>
             </div>
 
             <div className="space-y-3">
@@ -708,9 +702,7 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* 6. Режим и устройство */}
           <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
-            <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
-              Режим и устройство
-            </h3>
+            <h3 className="text-xs font-extrabold text-ink">Режим и устройство</h3>
 
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
@@ -771,12 +763,7 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* 7. Бэкап данных */}
           <section className="space-y-2.5 rounded-[22px] bg-surface-raised/65 p-3.5">
-            <h3 className="text-xs font-extrabold tracking-wide text-ink-subtle uppercase">
-              Данные и бэкап (JSON)
-            </h3>
-            <p className="text-[11px] leading-snug text-ink-muted">
-              Все данные хранятся локально. Старые бэкапы импортируются без потерь.
-            </p>
+            <h3 className="text-xs font-extrabold text-ink">Данные и бэкап</h3>
 
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -835,15 +822,15 @@ export const SettingsModal = memo(function SettingsModal({
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-terracotta-soft px-3 text-xs font-bold text-terracotta active:scale-[0.98]"
+                className="btn-subtle flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-terracotta-soft px-3 text-xs font-bold text-terracotta"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Сбросить все данные
               </button>
             ) : (
-              <div className="space-y-2 rounded-[22px] bg-terracotta-soft p-3.5">
+              <div className="animate-reveal space-y-2 rounded-[22px] bg-terracotta-soft p-3.5">
                 <p className="text-xs font-bold text-ink">
-                  Точно удалить всю историю тренировок, замеров и настроек?
+                  Удалить историю тренировок, замеров и настроек?
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -858,11 +845,11 @@ export const SettingsModal = memo(function SettingsModal({
                     onClick={() => {
                       resetAllData();
                       setConfirmReset(false);
-                      setStatusMsg({ kind: 'ok', text: 'Данные сброшены к начальному состоянию.' });
+                      setStatusMsg({ kind: 'ok', text: 'Данные сброшены.' });
                     }}
                     className="min-h-9 rounded-xl bg-terracotta text-xs font-extrabold text-white"
                   >
-                    Да, сбросить
+                    Сбросить
                   </button>
                 </div>
               </div>

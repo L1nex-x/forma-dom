@@ -244,6 +244,19 @@ export interface CafeteriaLogEntry {
   protein: number;
 }
 
+export interface FreeFoodEntry {
+  id: string;
+  foodId?: string;
+  name: string;
+  grams: number;
+  isLiquid?: boolean;
+  unitSummary?: string;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
 export interface ShoppingItem {
   id: string;
   category: ShoppingCategory;
@@ -262,6 +275,7 @@ export interface DailyLog {
   planBActive: boolean;
   cafeteriaFallback?: boolean;
   cafeteriaEntries: CafeteriaLogEntry[];
+  freeFoodEntries: FreeFoodEntry[];
   note: string;
   sickDay?: boolean;
 }
