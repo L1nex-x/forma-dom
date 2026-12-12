@@ -1,4 +1,4 @@
-import { Minus, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, ImagePlus, Minus, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { FoodDbItem } from '../../data/foodDatabase';
@@ -27,16 +27,10 @@ interface EditableDraft {
   suggestions: FoodDbItem[];
 }
 
-const QUICK_CHIPS = [
-  { label: 'Шаурма', query: 'шаурма 350 г' },
-  { label: 'Пельмени', query: 'пельмени 250 г' },
-  { label: 'Пицца 2 кус.', query: 'пицца 2 куска' },
-  { label: 'Банан 1 шт', query: 'банан 1 шт' },
-  { label: 'Сыр 40 г', query: 'сыр 40 г' },
-  { label: 'Сырок', query: 'сырок 1 шт' },
-  { label: 'Шоколад', query: 'шоколад 50 г' },
-  { label: 'Кола 500', query: 'кола 500 мл' },
-];
+interface FreeFoodSectionProps {
+  autoFocus?: boolean;
+  onOpenPhotoScanner: (file?: File) => void;
+}
 
 function toEditableDraft(d: ParsedFoodDraft, idx: number): EditableDraft {
   return {
@@ -64,7 +58,7 @@ function formatAmountLabel(draft: EditableDraft): string {
   return `${draft.grams} ${suffix}`;
 }
 
-export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) {
+export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeFoodSectionProps) {
   const {
     todayLog,
     addFreeFoodEntries,
@@ -74,6 +68,9 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
   } = useApp();
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
   const [rawInput, setRawInput] = useState('');
   const [drafts, setDrafts] = useState<EditableDraft[]>([]);
 
@@ -83,7 +80,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
     }
   }, [autoFocus]);
 
-  // Живой парсинг строки по мере ввода
+  // Живой офлайн-парсинг строки по мере ввода
   useEffect(() => {
     const parsed = parseFreeFoodInput(rawInput);
     setDrafts(parsed.map(toEditableDraft));
@@ -124,6 +121,14 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
       { kcal: 0, protein: 0, fat: 0, carbs: 0 },
     );
   }, [drafts]);
+
+  const handlePhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) {
+      onOpenPhotoScanner(file);
+    }
+  };
 
   const applyAutocomplete = (food: FoodDbItem) => {
     const suffix = food.isLiquid ? 'мл' : 'г';
@@ -241,6 +246,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
       protein: d.protein,
       fat: d.fat,
       carbs: d.carbs,
+      source: 'text',
     }));
     addFreeFoodEntries(entries);
     setRawInput('');
@@ -250,8 +256,44 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
 
   return (
     <div className="animate-reveal space-y-5">
-      {/* Поле быстрого ввода */}
+      {/* Скрытые системные input для нативной камеры и галереи Android/PWA */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handlePhotoPicked}
+        className="hidden"
+      />
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handlePhotoPicked}
+        className="hidden"
+      />
+
+      {/* Блок быстрого ввода: ИИ-сканер по фото + чистый текстовый ввод */}
       <section className="space-y-3">
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => cameraInputRef.current?.click()}
+            className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-3.5 text-xs font-extrabold text-accent-on"
+          >
+            <Camera className="h-4 w-4 shrink-0" />
+            Сфоткать блюдо
+          </button>
+          <button
+            type="button"
+            onClick={() => galleryInputRef.current?.click()}
+            className="btn-subtle flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface px-3.5 text-xs font-extrabold text-ink"
+          >
+            <ImagePlus className="h-4 w-4 shrink-0 text-accent-bright" />
+            Из галереи
+          </button>
+        </div>
+
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
           <input
@@ -259,9 +301,9 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
             type="text"
             value={rawInput}
             onChange={(e) => setRawInput(e.target.value)}
-            placeholder="шаурма 350 г · банан 2 шт · сыр 40 г и хлеб 2 куска"
+            placeholder="Название блюда и вес в граммах..."
             className="min-h-12 w-full rounded-2xl bg-surface py-2.5 pr-10 pl-10 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
-            aria-label="Записать, что съел"
+            aria-label="Записать еду текстом"
           />
           {rawInput && (
             <button
@@ -275,23 +317,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
           )}
         </div>
 
-        {/* Быстрые чипсы при пустом поле */}
-        {!rawInput.trim() && (
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-            {QUICK_CHIPS.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => setRawInput(chip.query)}
-                className="btn-subtle shrink-0 rounded-full bg-surface px-3 py-1.5 text-xs font-semibold text-ink-muted hover:text-ink"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Мгновенное автодополнение */}
+        {/* Мгновенное автодополнение по мере набора */}
         {autocompleteItems.length > 0 && drafts.length <= 1 && (
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
             {autocompleteItems.map((food) => (
@@ -299,7 +325,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
                 key={food.id}
                 type="button"
                 onClick={() => applyAutocomplete(food)}
-                className="shrink-0 rounded-full bg-surface-raised px-3 py-1 text-[11px] font-semibold text-ink hover:text-accent-bright active:scale-[0.96]"
+                className="btn-subtle shrink-0 rounded-full bg-surface-raised px-3 py-1.5 text-[11px] font-semibold text-ink hover:text-accent-bright"
               >
                 {food.name}
                 <span className="ml-1 font-mono text-ink-subtle tabular-nums">{food.kcal}</span>
@@ -336,14 +362,14 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
                         <button
                           type="button"
                           onClick={() => adjustDraftUnits(idx, -1)}
-                          className="flex h-8 items-center gap-1 rounded-full bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink active:scale-[0.94]"
+                          className="btn-subtle flex h-8 items-center gap-1 rounded-full bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink"
                         >
                           <Minus className="h-3 w-3" />1 {draft.unitLabel}
                         </button>
                         <button
                           type="button"
                           onClick={() => adjustDraftUnits(idx, 1)}
-                          className="flex h-8 items-center gap-1 rounded-full bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink active:scale-[0.94]"
+                          className="btn-subtle flex h-8 items-center gap-1 rounded-full bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink"
                         >
                           <Plus className="h-3 w-3" />1 {draft.unitLabel}
                         </button>
@@ -355,18 +381,18 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
                         key={delta}
                         type="button"
                         onClick={() => adjustDraftGrams(idx, delta)}
-                        className="h-8 rounded-full bg-surface-raised px-2.5 font-mono text-[11px] font-bold text-ink-muted hover:text-ink active:scale-[0.94] tabular-nums"
+                        className="btn-subtle h-8 rounded-full bg-surface-raised px-2.5 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
                       >
                         {delta > 0 ? `+${delta}` : delta}
                       </button>
                     ))}
                   </div>
 
-                  {/* Ручной ввод, если продукта нет в базе */}
+                  {/* Ручной ввод, если продукта нет в офлайн-базе */}
                   {!draft.item && (
                     <div className="space-y-2 rounded-2xl bg-surface-raised/65 p-3">
                       <p className="text-[11px] font-semibold text-ink-muted">
-                        Нет в базе — укажи примерно или выбери аналог
+                        Нет в базе — укажи КБЖУ вручную или выбери аналог
                       </p>
                       <div className="grid grid-cols-4 gap-1.5">
                         {(
@@ -442,7 +468,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
             <button
               type="button"
               onClick={clearTodayFreeFood}
-              className="rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-terracotta"
+              className="btn-subtle rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-terracotta"
             >
               Очистить
             </button>
@@ -455,10 +481,23 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
               <li key={entry.id} className="py-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-bold text-ink">{entry.name}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-[14px] font-bold text-ink">{entry.name}</p>
+                      {entry.source === 'photo' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
+                          <Camera className="h-2.5 w-2.5" />
+                          Фото
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
                       {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
                     </p>
+                    {entry.components && entry.components.length > 0 && (
+                      <p className="mt-1 text-[11px] text-ink-subtle">
+                        {entry.components.join(' · ')}
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -474,7 +513,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
                   <button
                     type="button"
                     onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams - 25)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink active:scale-[0.92]"
+                    className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
                     aria-label="Уменьшить на 25 г"
                   >
                     <Minus className="h-3 w-3" />
@@ -485,7 +524,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
                   <button
                     type="button"
                     onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams + 25)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink active:scale-[0.92]"
+                    className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
                     aria-label="Увеличить на 25 г"
                   >
                     <Plus className="h-3 w-3" />
@@ -501,7 +540,7 @@ export function FreeFoodSection({ autoFocus = false }: { autoFocus?: boolean }) 
           </ul>
         ) : (
           <p className="text-xs text-ink-muted">
-            Впиши любое блюдо выше — КБЖУ посчитается офлайн и прибавится к итогу дня.
+            Сфотографируй тарелку или впиши блюдо выше — КБЖУ сразу прибавится к итогу дня.
           </p>
         )}
       </section>

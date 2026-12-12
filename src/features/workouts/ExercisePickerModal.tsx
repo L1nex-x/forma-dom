@@ -3,9 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   DEFAULT_EYE_SAFETY,
+  EQUIPMENT_FILTER_LABELS,
+  EQUIPMENT_FILTER_ORDER,
+  type EquipmentFilter,
   getAllExercises,
   MUSCLE_GROUP_LABELS,
   MUSCLE_GROUP_ORDER,
+  matchesEquipmentFilter,
 } from '../../data/exercises';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
@@ -44,6 +48,7 @@ export function ExercisePickerModal({
   const [groupFilter, setGroupFilter] = useState<MuscleGroup | 'all'>(
     activeExercise?.muscleGroup ?? 'all',
   );
+  const [equipmentFilter, setEquipmentFilter] = useState<EquipmentFilter>('all');
   const [search, setSearch] = useState('');
   const [saveForFuture, setSaveForFuture] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -60,6 +65,7 @@ export function ExercisePickerModal({
   useEffect(() => {
     if (open && currentExercise) {
       setGroupFilter(currentExercise.muscleGroup);
+      setEquipmentFilter('all');
       setCustomGroup(currentExercise.muscleGroup);
       setSearch('');
       setShowCreateForm(false);
@@ -75,10 +81,12 @@ export function ExercisePickerModal({
     const q = search.trim().toLowerCase();
     const list = allExercises.filter((ex) => {
       if (groupFilter !== 'all' && ex.muscleGroup !== groupFilter) return false;
+      if (!matchesEquipmentFilter(ex, equipmentFilter)) return false;
       if (!q) return true;
       return (
         ex.name.toLowerCase().includes(q) ||
         ex.equipment.toLowerCase().includes(q) ||
+        ex.shortCue.toLowerCase().includes(q) ||
         MUSCLE_GROUP_LABELS[ex.muscleGroup].toLowerCase().includes(q)
       );
     });
@@ -91,7 +99,7 @@ export function ExercisePickerModal({
       }
       return a.name.localeCompare(b.name, 'ru');
     });
-  }, [allExercises, groupFilter, search, activeExercise]);
+  }, [allExercises, groupFilter, equipmentFilter, search, activeExercise]);
 
   const handleCreateCustom = (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,7 +140,11 @@ export function ExercisePickerModal({
       open={open}
       onClose={onClose}
       title="Заменить упражнение"
-      subtitle={activeExercise ? activeExercise.name : undefined}
+      subtitle={
+        activeExercise
+          ? `${activeExercise.name} · база ${allExercises.length}`
+          : `База ${allExercises.length}`
+      }
     >
       {() => (
         <div className="space-y-3">
@@ -166,7 +178,7 @@ export function ExercisePickerModal({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Поиск упражнения..."
+                placeholder={`Поиск среди ${allExercises.length} упражнений...`}
                 className="min-h-10 w-full rounded-xl bg-surface-raised py-2 pr-3 pl-9 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
@@ -260,7 +272,8 @@ export function ExercisePickerModal({
             </form>
           )}
 
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+          {/* Фильтр по мышечной группе */}
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
             <button
               type="button"
               onClick={() => setGroupFilter('all')}
@@ -286,6 +299,46 @@ export function ExercisePickerModal({
                 {MUSCLE_GROUP_LABELS[group]}
               </button>
             ))}
+          </div>
+
+          {/* Фильтр по инвентарю */}
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+            {EQUIPMENT_FILTER_ORDER.map((eq) => {
+              const active = equipmentFilter === eq;
+              return (
+                <button
+                  key={eq}
+                  type="button"
+                  onClick={() => setEquipmentFilter(eq)}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                    active
+                      ? 'bg-accent-soft text-accent-bright ring-1 ring-accent/45'
+                      : 'bg-surface-raised/65 text-ink-subtle hover:text-ink'
+                  }`}
+                >
+                  {EQUIPMENT_FILTER_LABELS[eq]}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] font-semibold text-ink-subtle">
+            <span>
+              Показано: <strong className="font-mono text-ink">{filteredExercises.length}</strong>
+            </span>
+            {(equipmentFilter !== 'all' || groupFilter !== 'all' || search.trim()) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGroupFilter('all');
+                  setEquipmentFilter('all');
+                  setSearch('');
+                }}
+                className="font-bold text-accent-bright"
+              >
+                Сбросить фильтры
+              </button>
+            )}
           </div>
 
           <div className="divide-y divide-line border-y border-line">

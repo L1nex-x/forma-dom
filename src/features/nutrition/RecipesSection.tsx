@@ -1,22 +1,19 @@
-import { AlertCircle, ChevronDown, Clock, Search, ShoppingBasket, Timer } from 'lucide-react';
+import { AlertCircle, ChevronDown, Clock, Search, Timer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
 import { RECIPE_CATEGORY_LABELS, RECIPE_CATEGORY_ORDER, RECIPES } from '../../data/recipes';
 import type { Recipe, RecipeCategory } from '../../types/app';
 import { getRecipeDislikedHits } from '../../utils/recipeMatcher';
-import { DislikesEditor } from './DislikesEditor';
 
 function RecipeAccordionCard({
   recipe,
   dislikedHits,
   onStartTimer,
-  onAddToShopping,
 }: {
   recipe: Recipe;
   dislikedHits: string[];
   onStartTimer: (sec: number, label: string) => void;
-  onAddToShopping: (recipe: Recipe) => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -93,27 +90,20 @@ function RecipeAccordionCard({
               </ol>
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-0.5">
-              {recipe.timerSeconds && (
+            {recipe.timerSeconds && (
+              <div className="pt-0.5">
                 <button
                   type="button"
                   onClick={() =>
                     onStartTimer(recipe.timerSeconds ?? 300, recipe.timerLabel ?? recipe.title)
                   }
-                  className="btn-primary flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+                  className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
                 >
                   <Timer className="h-3.5 w-3.5" />
-                  Таймер
+                  Запустить таймер готовки
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onAddToShopping(recipe)}
-                className="btn-subtle flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface-raised px-3 text-xs font-bold text-ink"
-              >
-                <ShoppingBasket className="h-3.5 w-3.5 text-accent-bright" />В покупки
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         )}
       </details>
@@ -122,12 +112,11 @@ function RecipeAccordionCard({
 }
 
 export function RecipesSection() {
-  const { state, addRecipeIngredientsToShopping } = useApp();
+  const { state } = useApp();
   const { startTimer } = useTimerActions();
 
   const [category, setCategory] = useState<RecipeCategory | 'all'>('all');
   const [search, setSearch] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -141,13 +130,6 @@ export function RecipesSection() {
       );
     });
   }, [category, search]);
-
-  const handleAddToShopping = (recipe: Recipe) => {
-    const { added, unchecked } = addRecipeIngredientsToShopping(recipe.shoppingEntries);
-    const total = added + unchecked;
-    setToast(total > 0 ? `В покупки: +${total}` : 'Уже в списке покупок');
-    window.setTimeout(() => setToast(null), 2400);
-  };
 
   return (
     <div className="space-y-4">
@@ -169,8 +151,8 @@ export function RecipesSection() {
             onClick={() => setCategory('all')}
             className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
               category === 'all'
-                ? 'bg-accent text-accent-on'
-                : 'bg-surface text-ink-muted hover:text-ink'
+                ? 'btn-primary bg-accent text-accent-on'
+                : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
             }`}
           >
             Все · {RECIPES.length}
@@ -182,8 +164,8 @@ export function RecipesSection() {
               onClick={() => setCategory(cat)}
               className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
                 category === cat
-                  ? 'bg-accent text-accent-on'
-                  : 'bg-surface text-ink-muted hover:text-ink'
+                  ? 'btn-primary bg-accent text-accent-on'
+                  : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
               }`}
             >
               {RECIPE_CATEGORY_LABELS[cat]}
@@ -192,12 +174,6 @@ export function RecipesSection() {
         </div>
       </div>
 
-      {toast && (
-        <div className="animate-reveal rounded-2xl bg-sage-soft px-3.5 py-2 text-xs font-bold text-sage">
-          {toast}
-        </div>
-      )}
-
       <div className="divide-y divide-line border-y border-line">
         {filtered.map((recipe) => (
           <RecipeAccordionCard
@@ -205,12 +181,9 @@ export function RecipesSection() {
             recipe={recipe}
             dislikedHits={getRecipeDislikedHits(recipe, state.dislikedFoods)}
             onStartTimer={(sec, label) => startTimer('cook', label, sec)}
-            onAddToShopping={handleAddToShopping}
           />
         ))}
       </div>
-
-      <DislikesEditor />
     </div>
   );
 }

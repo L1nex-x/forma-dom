@@ -1,71 +1,70 @@
 import {
-  AlertTriangle,
+  Ban,
   BookOpen,
+  Camera,
   Check,
   ChefHat,
   ChevronDown,
   PenLine,
   Pill,
-  Plus,
-  RotateCcw,
-  ShoppingCart,
   Sparkles,
-  Trash2,
-  Utensils,
 } from 'lucide-react';
-import { type ComponentType, useState } from 'react';
+import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   calculateDailyNutritionTotals,
   MEAL_PLAN_ORDER,
   MEAL_PLANS,
-  SHOPPING_CATEGORY_LABELS,
-  SHOPPING_CATEGORY_ORDER,
   SUBSTITUTIONS,
 } from '../../data/nutrition';
+import { RECIPES } from '../../data/recipes';
+import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
-import type { ShoppingCategory } from '../../types/app';
-import { CafeteriaSection } from './CafeteriaSection';
+import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
+import { DislikesEditor } from './DislikesEditor';
 import { FreeFoodSection } from './FreeFoodSection';
 import { RecipeMatcherSection } from './RecipeMatcherSection';
 import { RecipesSection } from './RecipesSection';
 
-export type NutritionTab = 'meals' | 'free' | 'cafeteria' | 'matcher' | 'recipes' | 'shopping';
+export type NutritionTab = 'log' | 'plans' | 'recipes';
+type RecipesMode = 'all' | 'matcher';
 
 interface NutritionPageProps {
   subTab: NutritionTab;
   onSelectSubTab: (tab: NutritionTab) => void;
   focusSignal?: number;
+  onOpenPhotoScanner: (file?: File) => void;
 }
 
-/**
- * Экран «Питание» v3.5 в едином студийном стиле Hero:
- * — полностью следует активной теме и акценту (0 «залипшего жёлтого»);
- * — реальные КБЖУ за день (план + столовая + свободный офлайн-ввод);
- * — лаконичный интерфейс и быстрый ввод любой еды в 1 тап.
- */
-export function NutritionPage({ subTab, onSelectSubTab, focusSignal = 0 }: NutritionPageProps) {
-  const {
-    state,
-    todayLog,
-    setMealPlan,
-    toggleMealDone,
-    toggleShoppingItem,
-    addShoppingItem,
-    removeShoppingItem,
-    resetShoppingChecks,
-  } = useApp();
+const NUTRITION_TABS: SegmentOption<NutritionTab>[] = [
+  { id: 'log', label: 'Еда дня', icon: PenLine },
+  { id: 'plans', label: 'Рационы', icon: BookOpen },
+  { id: 'recipes', label: 'Рецепты', icon: ChefHat },
+];
 
-  const [newItemName, setNewItemName] = useState('');
-  const [newItemCategory, setNewItemCategory] = useState<ShoppingCategory>('snacks');
+/**
+ * Экран «Питание» v4.0:
+ * — чистые 3 вкладки без лишнего шума (Еда дня · Рационы · Рецепты);
+ * — ИИ-сканер блюд по фото + офлайн-учёт КБЖУ в 1 тап;
+ * — полностью следует активной теме и кастомному RGB-акценту.
+ */
+export function NutritionPage({
+  subTab,
+  onSelectSubTab,
+  focusSignal = 0,
+  onOpenPhotoScanner,
+}: NutritionPageProps) {
+  const { state, todayLog, setMealPlan, toggleMealDone } = useApp();
+
+  const [recipesMode, setRecipesMode] = useState<RecipesMode>('all');
+  const [dislikesOpen, setDislikesOpen] = useState(false);
 
   const profile = state.profile;
   const activePlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.classic;
   const totals = calculateDailyNutritionTotals(
     todayLog.selectedMealPlanId,
     todayLog.mealsDone,
-    todayLog.cafeteriaEntries,
     todayLog.freeFoodEntries,
   );
   const kcalMid = Math.round((profile.kcalMin + profile.kcalMax) / 2);
@@ -74,45 +73,9 @@ export function NutritionPage({ subTab, onSelectSubTab, focusSignal = 0 }: Nutri
   const fatRatio = Math.min(1, totals.fat / Math.max(1, profile.fatMax));
   const carbsRatio = Math.min(1, totals.carbs / Math.max(1, profile.carbsMax));
 
-  const handleAddShopping = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newItemName.trim()) return;
-    addShoppingItem(newItemCategory, newItemName);
-    setNewItemName('');
-  };
-
-  const tabs: {
-    id: NutritionTab;
-    label: string;
-    icon: ComponentType<{ className?: string }>;
-    badge?: number;
-  }[] = [
-    { id: 'meals', label: 'Рацион', icon: BookOpen },
-    {
-      id: 'free',
-      label: 'Записать',
-      icon: PenLine,
-      badge: todayLog.freeFoodEntries.length,
-    },
-    {
-      id: 'cafeteria',
-      label: 'Столовая',
-      icon: Utensils,
-      badge: todayLog.cafeteriaEntries.length,
-    },
-    { id: 'matcher', label: 'Подбор', icon: Sparkles },
-    { id: 'recipes', label: 'Рецепты', icon: ChefHat },
-    {
-      id: 'shopping',
-      label: 'Покупки',
-      icon: ShoppingCart,
-      badge: state.shoppingItems.filter((i) => !i.checked).length,
-    },
-  ];
-
   return (
     <div className="pb-6">
-      {/* ==================== 1. FULL-BLEED HERO ПИТАНИЯ (единый язык с «Сегодня») ==================== */}
+      {/* ==================== 1. FULL-BLEED HERO ПИТАНИЯ ==================== */}
       <section className="-mx-4 -mt-2 px-4 pt-2 pb-5 hero-aura-accent">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -132,20 +95,19 @@ export function NutritionPage({ subTab, onSelectSubTab, focusSignal = 0 }: Nutri
             <span className="rounded-full bg-accent-soft px-2.5 py-1.5 font-mono text-xs font-extrabold text-accent-bright tabular-nums">
               {Math.round(kcalRatio * 100)}%
             </span>
-            {subTab !== 'free' && (
-              <button
-                type="button"
-                onClick={() => onSelectSubTab('free')}
-                className="btn-primary inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-xs font-extrabold text-accent-on"
-              >
-                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                Еда
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => onOpenPhotoScanner()}
+              className="btn-primary inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-extrabold text-accent-on"
+              aria-label="Сфоткать блюдо"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              Фото
+            </button>
           </div>
         </div>
 
-        {/* Полосы Б / Ж / У — адаптируются к теме и режиму палитры */}
+        {/* Полосы Б / Ж / У */}
         <div className="mt-4 grid grid-cols-3 gap-2.5">
           <div className="min-w-0">
             <p className="text-[11px] font-bold text-ink">Белок</p>
@@ -189,46 +151,24 @@ export function NutritionPage({ subTab, onSelectSubTab, focusSignal = 0 }: Nutri
           </div>
         </div>
 
-        {/* Свободная горизонтальная полоса разделов (без тесноты на 360px) */}
-        <div
-          role="tablist"
-          aria-label="Разделы питания"
-          className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto pb-0.5"
-        >
-          {tabs.map((tab) => {
-            const active = tab.id === subTab;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSelectSubTab(tab.id)}
-                className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
-                  active ? 'bg-accent text-accent-on' : 'bg-surface text-ink-muted hover:text-ink'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{tab.label}</span>
-                {tab.badge !== undefined && tab.badge > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none font-extrabold tabular-nums ${
-                      active ? 'bg-black/15 text-accent-on' : 'bg-accent-soft text-accent-bright'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        {/* Скользящий 3-вкладочный переключатель */}
+        <div className="mt-5">
+          <SegmentedControl
+            options={NUTRITION_TABS}
+            value={subTab}
+            onChange={onSelectSubTab}
+            ariaLabel="Разделы питания"
+          />
         </div>
       </section>
 
       {/* ==================== 2. КОНТЕНТ ПОДРАЗДЕЛА ==================== */}
-      <div key={subTab} className="animate-reveal mt-2">
-        {subTab === 'meals' && (
+      <div key={subTab} className="animate-reveal mt-3">
+        {subTab === 'log' && (
+          <FreeFoodSection autoFocus={focusSignal > 0} onOpenPhotoScanner={onOpenPhotoScanner} />
+        )}
+
+        {subTab === 'plans' && (
           <div className="space-y-5">
             {/* Конструкторы рациона */}
             <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
@@ -240,10 +180,10 @@ export function NutritionPage({ subTab, onSelectSubTab, focusSignal = 0 }: Nutri
                     key={id}
                     type="button"
                     onClick={() => setMealPlan(id)}
-                    className={`shrink-0 rounded-2xl px-4 py-2.5 text-left transition-transform duration-100 active:scale-[0.96] ${
+                    className={`shrink-0 rounded-2xl px-4 py-2.5 text-left ${
                       active
-                        ? 'bg-accent text-accent-on'
-                        : 'bg-surface text-ink-muted hover:text-ink'
+                        ? 'btn-primary bg-accent text-accent-on'
+                        : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                     }`}
                   >
                     <p className="text-xs font-extrabold">{plan.shortName}</p>
@@ -331,61 +271,6 @@ export function NutritionPage({ subTab, onSelectSubTab, focusSignal = 0 }: Nutri
               </div>
             </div>
 
-            {/* Быстрые переходы: свободный ввод и столовая */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onSelectSubTab('free')}
-                className="btn-subtle flex items-center gap-2.5 rounded-[22px] bg-surface p-3.5 text-left"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
-                  <PenLine className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-extrabold text-ink">Вне плана</p>
-                  <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
-                    {todayLog.freeFoodEntries.length > 0
-                      ? `${todayLog.freeFoodEntries.length} поз.`
-                      : 'Записать'}
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelectSubTab('cafeteria')}
-                className="btn-subtle flex items-center gap-2.5 rounded-[22px] bg-surface p-3.5 text-left"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
-                  <Utensils className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-extrabold text-ink">Столовая</p>
-                  <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
-                    {todayLog.cafeteriaEntries.length > 0
-                      ? `${todayLog.cafeteriaEntries.length} поз.`
-                      : 'Обед'}
-                  </p>
-                </div>
-              </button>
-            </div>
-
-            {state.tips.showCafeteriaWarning && (
-              <div className="rounded-[22px] bg-terracotta-soft p-4">
-                <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-ink">
-                      {SUBSTITUTIONS.cafeteriaRescue.title}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                      {SUBSTITUTIONS.cafeteriaRescue.text}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
             <section className="border-t border-line pt-3">
               <details className="disclosure">
                 <summary className="flex min-h-10 items-center justify-between gap-2 text-sm font-extrabold text-ink">
@@ -421,115 +306,61 @@ export function NutritionPage({ subTab, onSelectSubTab, focusSignal = 0 }: Nutri
           </div>
         )}
 
-        {subTab === 'free' && <FreeFoodSection autoFocus={focusSignal > 0} />}
-        {subTab === 'cafeteria' && <CafeteriaSection />}
-        {subTab === 'matcher' && <RecipeMatcherSection />}
-        {subTab === 'recipes' && <RecipesSection />}
-
-        {subTab === 'shopping' && (
-          <div className="space-y-5">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-extrabold text-ink">Покупки</h2>
+        {subTab === 'recipes' && (
+          <div className="space-y-4">
+            {/* Режим рецептов: Все / По продуктам дома + компактная шторка нелюбимых */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex rounded-full bg-surface p-1">
                 <button
                   type="button"
-                  onClick={resetShoppingChecks}
-                  className="btn-subtle flex items-center gap-1 rounded-full bg-surface px-3 py-1.5 text-xs font-bold text-ink-muted hover:text-ink"
+                  onClick={() => setRecipesMode('all')}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${
+                    recipesMode === 'all'
+                      ? 'btn-primary bg-accent text-accent-on'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Сбросить
+                  Все · {RECIPES.length}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecipesMode('matcher')}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${
+                    recipesMode === 'matcher'
+                      ? 'btn-primary bg-accent text-accent-on'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Из того, что есть
                 </button>
               </div>
 
-              <form onSubmit={handleAddShopping} className="flex flex-wrap gap-1.5">
-                <input
-                  type="text"
-                  value={newItemName}
-                  onChange={(e) => setNewItemName(e.target.value)}
-                  placeholder="Добавить продукт..."
-                  className="min-h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
-                />
-                <select
-                  value={newItemCategory}
-                  onChange={(e) => setNewItemCategory(e.target.value as ShoppingCategory)}
-                  aria-label="Категория продукта"
-                  className="min-h-11 rounded-2xl bg-surface px-2.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
-                >
-                  {SHOPPING_CATEGORY_ORDER.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {SHOPPING_CATEGORY_LABELS[cat]}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  className="btn-primary flex min-h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on"
-                  aria-label="Добавить в покупки"
-                >
-                  <Plus className="h-4.5 w-4.5" />
-                </button>
-              </form>
+              <button
+                type="button"
+                onClick={() => setDislikesOpen(true)}
+                className="btn-subtle inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-3 py-2 text-[11px] font-bold text-ink-muted hover:text-ink"
+                aria-label="Настроить нелюбимые продукты"
+              >
+                <Ban className="h-3.5 w-3.5 text-terracotta" />
+                <span className="font-mono tabular-nums">{state.dislikedFoods.length}</span>
+              </button>
             </div>
 
-            {SHOPPING_CATEGORY_ORDER.map((cat) => {
-              const items = state.shoppingItems.filter((i) => i.category === cat);
-              if (items.length === 0) return null;
-              return (
-                <section key={cat} className="card-contain border-t border-line pt-4">
-                  <h3 className="text-xs font-extrabold text-ink-muted">
-                    {SHOPPING_CATEGORY_LABELS[cat]}
-                  </h3>
-                  <ul className="mt-2 divide-y divide-line">
-                    {items.map((item) => (
-                      <li key={item.id} className="flex items-center gap-2 py-1">
-                        <button
-                          type="button"
-                          onClick={() => toggleShoppingItem(item.id)}
-                          className="flex min-h-11 min-w-0 flex-1 items-start gap-3 py-1.5 text-left"
-                        >
-                          <span
-                            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                              item.checked
-                                ? 'animate-check-pop bg-sage text-sage-on'
-                                : 'border border-line-strong bg-surface'
-                            }`}
-                          >
-                            {item.checked && <Check className="h-3 w-3 stroke-[3]" />}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span
-                              className={`block text-[13px] leading-snug font-semibold ${
-                                item.checked ? 'text-ink-subtle line-through' : 'text-ink'
-                              }`}
-                            >
-                              {item.name}
-                            </span>
-                            {item.note && (
-                              <span className="mt-0.5 block text-[11px] text-ink-subtle">
-                                {item.note}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                        {item.isCustom && (
-                          <button
-                            type="button"
-                            onClick={() => removeShoppingItem(item.id)}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
-                            aria-label={`Удалить ${item.name}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
+            {recipesMode === 'all' ? <RecipesSection /> : <RecipeMatcherSection />}
           </div>
         )}
       </div>
+
+      {/* Шторка списка нелюбимых продуктов */}
+      <ModalDialog
+        open={dislikesOpen}
+        onClose={() => setDislikesOpen(false)}
+        title="Нелюбимые продукты"
+        subtitle="Подсвечиваются и скрываются в подборе рецептов"
+      >
+        <DislikesEditor compact />
+      </ModalDialog>
     </div>
   );
 }

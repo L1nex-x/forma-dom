@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 export interface ActivityRingLayer {
   id: string;
@@ -17,8 +17,11 @@ interface ActivityRingsProps {
 }
 
 /**
- * Многослойные концентрические кольца дня (вдохновлено Apple Fitness+ / Oura):
- * плавно анимируются строго через stroke-dashoffset на 120 Гц без blur.
+ * Многослойные концентрические кольца дня v4.0 (Apple Fitness+ / Oura):
+ * — все кольца (внешнее, среднее и внутреннее) всегда смонтированы и каскадно
+ *   дотягиваются от 0 при появлении экрана (0ms / 90ms / 180ms);
+ * — при любом изменении прогресса плавно анимируются через stroke-dashoffset;
+ * — кольцо, которое только что выросло, даёт мягкий световой дуговой импульс (120 Гц GPU).
  */
 export const ActivityRings = memo(function ActivityRings({
   rings,
@@ -29,6 +32,54 @@ export const ActivityRings = memo(function ActivityRings({
   center,
 }: ActivityRingsProps) {
   const half = size / 2;
+  const [revealed, setRevealed] = useState(false);
+  const [pulseMap, setPulseMap] = useState<Record<string, number>>({});
+  const prevValuesRef = useRef<Record<string, number>>({});
+  const initializedRef = useRef(false);
+
+  // Каскадный старт всех 3 колец от 0 до реального значения при появлении экрана
+  useEffect(() => {
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setRevealed(true);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, []);
+
+  // Мягкий импульс на конкретном кольце при росте его значения
+  useEffect(() => {
+    if (!initializedRef.current) {
+      const initial: Record<string, number> = {};
+      for (const r of rings) initial[r.id] = r.progress;
+      prevValuesRef.current = initial;
+      initializedRef.current = true;
+      return;
+    }
+
+    const grown: string[] = [];
+    for (const r of rings) {
+      const prev = prevValuesRef.current[r.id] ?? 0;
+      if (r.progress > prev + 0.005) {
+        grown.push(r.id);
+      }
+      prevValuesRef.current[r.id] = r.progress;
+    }
+
+    if (grown.length > 0) {
+      setPulseMap((prev) => {
+        const next = { ...prev };
+        for (const id of grown) {
+          next[id] = (next[id] ?? 0) + 1;
+        }
+        return next;
+      });
+    }
+  }, [rings]);
 
   return (
     <div
@@ -48,12 +99,14 @@ export const ActivityRings = memo(function ActivityRings({
           const radius = half - strokeWidth / 2 - idx * (strokeWidth + gap);
           if (radius <= 2) return null;
           const circumference = 2 * Math.PI * radius;
-          // Показываем минимальную живую точку-старт (3%), чтобы пустое кольцо выглядело аккуратно
-          const visibleProgress = clamped > 0 ? Math.max(0.03, clamped) : 0;
+          const visibleProgress = revealed && clamped > 0 ? Math.max(0.035, clamped) : 0;
           const dashOffset = circumference * (1 - visibleProgress);
+          const pulseKey = pulseMap[ring.id] ?? 0;
+          const cascadeDelay = revealed && pulseKey === 0 ? `${idx * 90}ms` : '0ms';
 
           return (
             <g key={ring.id}>
+              {/* Трек кольца */}
               <circle
                 cx={half}
                 cy={half}
@@ -63,18 +116,39 @@ export const ActivityRings = memo(function ActivityRings({
                 strokeOpacity={ring.trackOpacity ?? 0.16}
                 strokeWidth={strokeWidth}
               />
-              {visibleProgress > 0 && (
+
+              {/* Активная полоса — всегда в DOM, поэтому переход 0 → X плавный для КАЖДОГО кольца */}
+              <circle
+                cx={half}
+                cy={half}
+                r={radius}
+                fill="none"
+                stroke={ring.color}
+                strokeWidth={strokeWidth}
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                className="ring-stroke-spring"
+                style={{
+                  opacity: visibleProgress > 0 ? 1 : 0,
+                  transitionDelay: cascadeDelay,
+                }}
+              />
+
+              {/* Деликатный световой импульс на выросшем кольце */}
+              {pulseKey > 0 && visibleProgress > 0 && (
                 <circle
+                  key={`${ring.id}-pulse-${pulseKey}`}
                   cx={half}
                   cy={half}
                   r={radius}
                   fill="none"
-                  stroke={ring.color}
-                  strokeWidth={strokeWidth}
+                  stroke="#ffffff"
+                  strokeWidth={Math.max(2, strokeWidth - 3)}
                   strokeLinecap="round"
                   strokeDasharray={circumference}
                   strokeDashoffset={dashOffset}
-                  className="ring-stroke-smooth"
+                  className="animate-ring-flash pointer-events-none"
                 />
               )}
             </g>

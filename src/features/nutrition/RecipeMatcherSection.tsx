@@ -1,13 +1,4 @@
-import {
-  AlertCircle,
-  Check,
-  ChevronDown,
-  Clock,
-  Search,
-  ShoppingBasket,
-  Timer,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, Clock, Search, Timer, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
@@ -17,11 +8,9 @@ import { matchRecipesByIngredients, type RecipeMatchResult } from '../../utils/r
 
 function MatchRecipeCard({
   match,
-  onAddShopping,
   onStartTimer,
 }: {
   match: RecipeMatchResult;
-  onAddShopping: (recipeId: string) => void;
   onStartTimer: (sec: number, label: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -129,27 +118,18 @@ function MatchRecipeCard({
               </ol>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {recipe.timerSeconds && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onStartTimer(recipe.timerSeconds ?? 300, recipe.timerLabel ?? recipe.title)
-                  }
-                  className="btn-primary flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
-                >
-                  <Timer className="h-3.5 w-3.5" />
-                  Таймер
-                </button>
-              )}
+            {recipe.timerSeconds && (
               <button
                 type="button"
-                onClick={() => onAddShopping(recipe.id)}
-                className="btn-subtle flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface-raised px-3 text-xs font-bold text-ink"
+                onClick={() =>
+                  onStartTimer(recipe.timerSeconds ?? 300, recipe.timerLabel ?? recipe.title)
+                }
+                className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
               >
-                <ShoppingBasket className="h-3.5 w-3.5 text-accent-bright" />В покупки
+                <Timer className="h-3.5 w-3.5" />
+                Запустить таймер готовки
               </button>
-            </div>
+            )}
           </div>
         )}
       </details>
@@ -158,13 +138,12 @@ function MatchRecipeCard({
 }
 
 export function RecipeMatcherSection() {
-  const { state, addRecipeIngredientsToShopping } = useApp();
+  const { state } = useApp();
   const { startTimer } = useTimerActions();
 
   const [selectedTags, setSelectedTags] = useState<string[]>(['курица', 'сыр']);
   const [searchQuery, setSearchQuery] = useState('');
   const [hideDisliked, setHideDisliked] = useState(true);
-  const [toast, setToast] = useState<string | null>(null);
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -184,15 +163,6 @@ export function RecipeMatcherSection() {
     [selectedTags, searchQuery, state.dislikedFoods, hideDisliked],
   );
 
-  const handleAddShopping = (recipeId: string) => {
-    const recipe = RECIPES.find((r) => r.id === recipeId);
-    if (!recipe) return;
-    const { added, unchecked } = addRecipeIngredientsToShopping(recipe.shoppingEntries);
-    const total = added + unchecked;
-    setToast(total > 0 ? `В покупки: +${total}` : 'Уже в списке покупок');
-    window.setTimeout(() => setToast(null), 2400);
-  };
-
   return (
     <div className="space-y-4">
       <section className="card-contain space-y-3">
@@ -205,7 +175,7 @@ export function RecipeMatcherSection() {
                 setSelectedTags([]);
                 setSearchQuery('');
               }}
-              className="flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-ink"
+              className="btn-subtle flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-ink"
             >
               <X className="h-3 w-3" />
               Сброс
@@ -219,7 +189,7 @@ export function RecipeMatcherSection() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="курица, макароны, сыр..."
+            placeholder="Поиск по продуктам..."
             className="min-h-11 w-full rounded-2xl bg-surface py-2 pr-3 pl-10 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
@@ -235,10 +205,10 @@ export function RecipeMatcherSection() {
                 onClick={() => toggleTag(chip)}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
                   active
-                    ? 'bg-accent text-accent-on'
+                    ? 'btn-primary bg-accent text-accent-on'
                     : isDisliked
                       ? 'bg-surface/50 text-ink-subtle line-through'
-                      : 'bg-surface text-ink-muted hover:text-ink'
+                      : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                 }`}
               >
                 {chip}
@@ -259,12 +229,6 @@ export function RecipeMatcherSection() {
         </div>
       </section>
 
-      {toast && (
-        <div className="animate-reveal rounded-2xl bg-sage-soft px-3.5 py-2 text-xs font-bold text-sage">
-          {toast}
-        </div>
-      )}
-
       <div className="flex items-center justify-between">
         <p className="text-xs font-bold text-ink-muted">
           Найдено: <span className="font-mono text-ink tabular-nums">{matches.length}</span>
@@ -277,7 +241,6 @@ export function RecipeMatcherSection() {
             <MatchRecipeCard
               key={match.recipe.id}
               match={match}
-              onAddShopping={handleAddShopping}
               onStartTimer={(sec, label) => startTimer('cook', label, sec)}
             />
           ))}

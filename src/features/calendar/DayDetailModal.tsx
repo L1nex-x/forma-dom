@@ -1,5 +1,6 @@
 import {
   BedDouble,
+  Camera,
   Check,
   Clock,
   Droplets,
@@ -92,7 +93,6 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
     ? calculateDailyNutritionTotals(
         dailyLog.selectedMealPlanId,
         dailyLog.mealsDone,
-        dailyLog.cafeteriaEntries,
         dailyLog.freeFoodEntries,
       )
     : null;
@@ -180,7 +180,7 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
             </section>
           )}
 
-          {/* Питание, столовая и свободная еда */}
+          {/* Питание и записанные блюда */}
           <section className="rounded-2xl bg-surface-raised/65 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
@@ -206,45 +206,27 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
 
                 {dailyLog.freeFoodEntries.length > 0 && (
                   <div className="border-t border-line pt-2">
-                    <p className="text-[11px] font-bold text-ink-subtle">Вне плана</p>
+                    <p className="text-[11px] font-bold text-ink-subtle">Записано за день</p>
                     <ul className="mt-1 space-y-1">
                       {dailyLog.freeFoodEntries.map((item) => (
                         <li
                           key={item.id}
                           className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-ink"
                         >
-                          <span className="min-w-0 font-medium">
-                            {item.name}{' '}
-                            <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
-                              ({item.unitSummary ?? `${item.grams} ${item.isLiquid ? 'мл' : 'г'}`})
+                          <span className="inline-flex min-w-0 items-center gap-1 font-medium">
+                            {item.source === 'photo' && (
+                              <Camera className="h-3 w-3 shrink-0 text-accent-bright" />
+                            )}
+                            <span>
+                              {item.name}{' '}
+                              <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                                ({item.unitSummary ?? `${item.grams} ${item.isLiquid ? 'мл' : 'г'}`}
+                                )
+                              </span>
                             </span>
                           </span>
                           <span className="shrink-0 font-mono text-[11px] whitespace-nowrap text-ink-muted tabular-nums">
                             {item.kcal} ккал · Б {item.protein}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {dailyLog.cafeteriaEntries.length > 0 && (
-                  <div className="border-t border-line pt-2">
-                    <p className="text-[11px] font-bold text-ink-subtle">Столовая</p>
-                    <ul className="mt-1 space-y-1">
-                      {dailyLog.cafeteriaEntries.map((c) => (
-                        <li
-                          key={c.id}
-                          className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-ink"
-                        >
-                          <span className="min-w-0 font-medium">
-                            {c.name}{' '}
-                            <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
-                              ({c.grams} г)
-                            </span>
-                          </span>
-                          <span className="shrink-0 font-mono text-[11px] whitespace-nowrap text-ink-muted tabular-nums">
-                            {c.kcal} ккал · Б {c.protein}
                           </span>
                         </li>
                       ))}

@@ -1,4 +1,43 @@
 import type { Exercise, MuscleGroup } from '../types/app';
+import { EXTRA_EXERCISES } from './exercisesExtra';
+
+export type EquipmentFilter =
+  | 'all'
+  | 'bodyweight'
+  | 'barbell'
+  | 'dumbbell'
+  | 'furniture'
+  | 'backpack';
+
+export const EQUIPMENT_FILTER_LABELS: Record<EquipmentFilter, string> = {
+  all: 'Любой инвентарь',
+  bodyweight: 'Свой вес',
+  barbell: 'Мини-штанга',
+  dumbbell: 'Гантель',
+  furniture: 'Диван / стул',
+  backpack: 'Рюкзак',
+};
+
+export const EQUIPMENT_FILTER_ORDER: EquipmentFilter[] = [
+  'all',
+  'bodyweight',
+  'barbell',
+  'dumbbell',
+  'furniture',
+  'backpack',
+];
+
+export function matchesEquipmentFilter(ex: Exercise, filter: EquipmentFilter): boolean {
+  if (filter === 'all') return true;
+  const hay = `${ex.equipment} ${ex.loadOptions.join(' ')}`.toLowerCase();
+  if (filter === 'bodyweight')
+    return hay.includes('свой вес') || hay.includes('стена') || hay.includes('полотенце');
+  if (filter === 'barbell') return hay.includes('штанга') || hay.includes('гриф');
+  if (filter === 'dumbbell') return hay.includes('гантел') || hay.includes('блин');
+  if (filter === 'furniture') return hay.includes('диван') || hay.includes('стул');
+  if (filter === 'backpack') return hay.includes('рюкзак');
+  return true;
+}
 
 export const DEFAULT_EYE_SAFETY =
   'Не задерживай дыхание на усилии и не три глаза руками после грифа/блинов. Держи рядом полотенце для пота.';
@@ -28,7 +67,7 @@ export const MUSCLE_GROUP_ORDER: MuscleGroup[] = [
  * свой вес, мини-штанга ~10–14 кг, гантель ~6 кг, диван/стул, рюкзак с блинами.
  * Чтобы добавить новое упражнение — просто добавь объект в этот массив.
  */
-export const EXERCISES_LIBRARY: Exercise[] = [
+const CORE_EXERCISES: Exercise[] = [
   // ==================== ГРУДЬ ====================
   {
     id: 'pushups-mid',
@@ -1076,6 +1115,9 @@ export const EXERCISES_LIBRARY: Exercise[] = [
     },
   },
 ];
+
+/** Полная библиотека домашних упражнений v4.0 (85 упражнений по 7 группам) */
+export const EXERCISES_LIBRARY: Exercise[] = [...CORE_EXERCISES, ...EXTRA_EXERCISES];
 
 /** Совместимость со старыми ID из v1/v2 для корректного отображения истории и бэкапов */
 const LEGACY_EXERCISE_ALIASES: Record<string, string> = {

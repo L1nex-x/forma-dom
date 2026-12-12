@@ -3,7 +3,7 @@
 @import "@fontsource-variable/onest";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* ==================== «Форма» v3.5 — Дизайн-система unslop (8 тем × 12 акцентов) ==================== */
+/* ==================== «Форма» v4.0 — Дизайн-система unslop (8 тем × 12 пресетов + RGB-круг) ==================== */
 :root {
   color-scheme: dark;
 
@@ -576,9 +576,36 @@ label {
   gap: var(--stack-gap);
 }
 
-/* ==================== ФИЗИКА И АНИМАЦИИ v3.5 (Apple Fluid Springs + Linear/Oura Craft, 120 Гц GPU) ==================== */
+/* ==================== ФИЗИКА И АНИМАЦИИ v4.0 (Teenage Engineering / Braun / Apple Fluid Springs, 120 Гц GPU) ==================== */
 .ring-stroke-smooth {
-  transition: stroke-dashoffset 0.52s var(--ease-out-quart);
+  transition: stroke-dashoffset 0.56s var(--ease-out-quart);
+}
+
+.ring-stroke-spring {
+  transition:
+    stroke-dashoffset 0.68s var(--ease-out-quart),
+    opacity 0.24s ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="calm"]) .ring-stroke-spring {
+    transition:
+      stroke-dashoffset 0.74s cubic-bezier(0.22, 1.08, 0.36, 1),
+      opacity 0.24s ease-out;
+  }
+}
+
+@keyframes ring-flash {
+  0% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-ring-flash {
+  animation: ring-flash 0.55s var(--ease-out-quart) both;
 }
 
 .bar-scale-smooth {
@@ -597,31 +624,105 @@ label {
   }
 }
 
-/* Взрослая тактильная физика кнопок (Apple Fitness / Linear — чистый объём без мультяшной 3D-стенки) */
+/* Благородные объёмные клавиши (Teenage Engineering / Braun / Linear / Raycast — НЕ Duolingo!) */
 .btn-primary {
   position: relative;
-  transform: scale(1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.02) 48%,
+    rgba(0, 0, 0, 0.1) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.24),
+    0 1px 0 rgba(0, 0, 0, 0.26),
+    0 2px 4px rgba(0, 0, 0, 0.16);
+  transform: translateY(0) scale(1);
   transition:
-    transform 0.16s var(--ease-out-quart),
-    opacity 0.16s ease-out;
+    transform 0.12s var(--ease-out-quart),
+    opacity 0.12s ease-out;
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: scale(0.972);
+  transform: translateY(1.5px) scale(0.985);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+    0 0 0 rgba(0, 0, 0, 0);
 }
 
 .btn-subtle {
   position: relative;
-  transform: scale(1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(0, 0, 0, 0.045) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 var(--border-strong),
+    inset 0 -1.5px 0 rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.14);
+  transform: translateY(0) scale(1);
   transition:
-    transform 0.14s var(--ease-out-quart),
-    opacity 0.14s ease-out;
+    transform 0.12s var(--ease-out-quart),
+    opacity 0.12s ease-out;
+}
+
+/* Светлая аппаратная фаска Braun / Apple Platinum на светлых темах */
+html[data-theme="light"] .btn-subtle,
+html[data-theme="paper"] .btn-subtle {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(20, 24, 33, 0.035) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 0 rgba(20, 24, 33, 0.12),
+    0 1px 2px rgba(20, 24, 33, 0.08);
 }
 
 .btn-subtle:active:not(:disabled) {
-  transform: scale(0.972);
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    inset 0 1.5px 2px rgba(0, 0, 0, 0.24),
+    inset 0 -1px 0 var(--border-hairline);
+}
+
+html[data-theme="light"] .btn-subtle:active:not(:disabled),
+html[data-theme="paper"] .btn-subtle:active:not(:disabled) {
+  box-shadow:
+    inset 0 1.5px 2px rgba(20, 24, 33, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* Прогрессивный WCAG contrast-color() поверх динамического --accent */
+@supports (color: contrast-color(red)) {
+  html[data-custom-accent="true"] .text-accent-on {
+    color: contrast-color(var(--accent));
+  }
+}
+
+/* Аккуратный ползунок для RGB-круга */
+.rgb-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.rgb-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 /* Full-bleed атмосферные Hero-ауры без blur (единый язык всех экранов, привязан к теме и акценту) */
@@ -1082,4 +1183,33 @@ input[type="number"] {
 
 .particle-top-layer::backdrop {
   display: none;
+}
+
+/* Луч видоискателя AI-сканера еды (строго GPU transform, 120 Гц) */
+@keyframes scan-beam {
+  0%,
+  100% {
+    transform: translateY(10px);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateY(182px);
+    opacity: 1;
+  }
+}
+
+.scan-beam {
+  animation: scan-beam 1.65s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-beam {
+    animation: none;
+    transform: translateY(96px);
+  }
+}
+
+html[data-motion="calm"] .scan-beam {
+  animation-duration: 2.4s;
 }

@@ -1,7 +1,10 @@
 import {
+  Camera,
   Check,
   ChevronDown,
   Download,
+  Eye,
+  EyeOff,
   HeartPulse,
   Palette,
   RefreshCw,
@@ -18,15 +21,21 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { ColorWheelPicker } from '../../design-system/ColorWheelPicker';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { SegmentedControl } from '../../design-system/SegmentedControl';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
-import { ACCENTS, THEMES } from '../../design-system/themes';
+import { ACCENTS, getThemeMeta, THEMES } from '../../design-system/themes';
 import { isNativeApp } from '../../storage/native';
 import { parseBackupJson } from '../../storage/storage';
 import { type AppUpdateInfo, checkForAppUpdate } from '../../storage/updater';
-import type { ColorMode, MotionIntensity } from '../../types/app';
+import type { ColorMode, MotionIntensity, VisionProvider } from '../../types/app';
 import { toDateKey } from '../../utils/dates';
+import {
+  GEMINI_MODEL_PRESETS,
+  hasVisionCredentials,
+  OPENAI_MODEL_PRESETS,
+} from '../../utils/foodVision';
 import { DislikesEditor } from '../nutrition/DislikesEditor';
 
 interface SettingsModalProps {
@@ -63,10 +72,13 @@ export const SettingsModal = memo(function SettingsModal({
 }: SettingsModalProps) {
   const {
     state,
+    visionSettings,
+    updateVisionSettings,
     updateProfile,
     resetProfile,
     setTheme,
     setAccent,
+    setCustomAccentHex,
     setColorMode,
     setMotionIntensity,
     setDensity,
@@ -84,6 +96,8 @@ export const SettingsModal = memo(function SettingsModal({
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [profileOpen, setProfileOpen] = useState(initialExpandProfile);
+  const [visionOpen, setVisionOpen] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
 
@@ -95,6 +109,10 @@ export const SettingsModal = memo(function SettingsModal({
   }, [open, initialExpandProfile]);
 
   const profile = state.profile;
+  const isLightTheme = !getThemeMeta(state.appearance.theme).isDark;
+  const fallbackAccentHex =
+    ACCENTS.find((a) => a.id === state.appearance.accent)?.swatchHex ?? '#de9e3c';
+  const visionConnected = hasVisionCredentials(visionSettings);
 
   const numPatch = (raw: string, fallback: number): number => {
     const parsed = Number.parseFloat(raw.replace(',', '.'));
@@ -124,7 +142,7 @@ export const SettingsModal = memo(function SettingsModal({
     a.download = `forma-backup-${toDateKey()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMsg({ kind: 'ok', text: 'Бэкап JSON сохранён на устройство.' });
+    setStatusMsg({ kind: 'ok', text: 'Бэкап JSON сохранён (API-ключи не экспортируются).' });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -148,6 +166,14 @@ export const SettingsModal = memo(function SettingsModal({
     e.target.value = '';
   };
 
+  const handleProviderChange = (provider: VisionProvider) => {
+    const defaultModel = provider === 'gemini' ? GEMINI_MODEL_PRESETS[0] : OPENAI_MODEL_PRESETS[0];
+    updateVisionSettings({ provider, model: defaultModel });
+  };
+
+  const activeModelPresets =
+    visionSettings.provider === 'gemini' ? GEMINI_MODEL_PRESETS : OPENAI_MODEL_PRESETS;
+
   return (
     <ModalDialog
       open={open}
@@ -160,7 +186,7 @@ export const SettingsModal = memo(function SettingsModal({
     >
       {() => (
         <div className="space-y-4">
-          {/* 1. Обновления приложения (OTA + GitHub Releases) */}
+          {/* 1. Обновления приложения (OTA через GitHub Pages + GitHub Releases) */}
           <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -175,8 +201,8 @@ export const SettingsModal = memo(function SettingsModal({
                   </p>
                   <p className="text-[11px] text-ink-muted">
                     {isNativeApp()
-                      ? 'Встроенные OTA-обновления без APK'
-                      : 'Проверка новых версий через GitHub'}
+                      ? 'Прямые OTA-обновления с проверкой SHA-256'
+                      : 'Проверка новых релизов'}
                   </p>
                 </div>
               </div>
@@ -184,7 +210,7 @@ export const SettingsModal = memo(function SettingsModal({
                 type="button"
                 disabled={checkingUpdate}
                 onClick={() => void handleCheckUpdates()}
-                className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-xs font-bold text-ink active:scale-[0.95] disabled:opacity-60"
+                className="btn-subtle flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-xs font-bold text-ink disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
                 {availableUpdate ? 'Обновить' : 'Проверить'}
@@ -197,7 +223,7 @@ export const SettingsModal = memo(function SettingsModal({
             )}
           </section>
 
-          {/* 2. Темы (8 шт.), Акценты (12 шт.) и Режим живых цветов */}
+          {/* 2. Темы (8 шт.), Акценты (12 шт.) + RGB Цветовой круг */}
           <section className="space-y-3.5 rounded-[22px] bg-surface-raised/65 p-3.5">
             <div className="flex items-center gap-2">
               <Palette className="h-4 w-4 text-accent-bright" />
@@ -245,11 +271,12 @@ export const SettingsModal = memo(function SettingsModal({
             {/* 12 акцентных цветов — круглые свотчи */}
             <div className="pt-1">
               <p className="text-[11px] font-bold text-ink-muted">
-                Акцентный цвет ({ACCENTS.length})
+                Готовые акценты ({ACCENTS.length})
               </p>
               <div className="mt-2 grid grid-cols-4 gap-1.5">
                 {ACCENTS.map((accent) => {
-                  const active = state.appearance.accent === accent.id;
+                  const active =
+                    !state.appearance.customAccentHex && state.appearance.accent === accent.id;
                   return (
                     <button
                       key={accent.id}
@@ -276,6 +303,16 @@ export const SettingsModal = memo(function SettingsModal({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Интерактивный RGB-круг (любой цвет с авто-WCAG контрастом) */}
+            <div className="border-t border-line pt-3">
+              <ColorWheelPicker
+                value={state.appearance.customAccentHex ?? null}
+                fallbackHex={fallbackAccentHex}
+                isLightTheme={isLightTheme}
+                onCommit={setCustomAccentHex}
+              />
             </div>
 
             {/* Режим живых цветов по разделам vs строгий единый акцент */}
@@ -306,7 +343,7 @@ export const SettingsModal = memo(function SettingsModal({
                     onClick={() => setDensity('standard')}
                     className={`rounded-xl py-1.5 text-[11px] font-bold ${
                       state.appearance.density === 'standard'
-                        ? 'bg-accent text-accent-on'
+                        ? 'btn-primary bg-accent text-accent-on'
                         : 'text-ink-muted'
                     }`}
                   >
@@ -317,7 +354,7 @@ export const SettingsModal = memo(function SettingsModal({
                     onClick={() => setDensity('compact')}
                     className={`rounded-xl py-1.5 text-[11px] font-bold ${
                       state.appearance.density === 'compact'
-                        ? 'bg-accent text-accent-on'
+                        ? 'btn-primary bg-accent text-accent-on'
                         : 'text-ink-muted'
                     }`}
                   >
@@ -334,7 +371,7 @@ export const SettingsModal = memo(function SettingsModal({
                     onClick={() => setFontSize('normal')}
                     className={`rounded-xl py-1.5 text-[11px] font-bold ${
                       state.appearance.fontSize === 'normal'
-                        ? 'bg-accent text-accent-on'
+                        ? 'btn-primary bg-accent text-accent-on'
                         : 'text-ink-muted'
                     }`}
                   >
@@ -345,7 +382,7 @@ export const SettingsModal = memo(function SettingsModal({
                     onClick={() => setFontSize('large')}
                     className={`rounded-xl py-1.5 text-[11px] font-bold ${
                       state.appearance.fontSize === 'large'
-                        ? 'bg-accent text-accent-on'
+                        ? 'btn-primary bg-accent text-accent-on'
                         : 'text-ink-muted'
                     }`}
                   >
@@ -379,7 +416,154 @@ export const SettingsModal = memo(function SettingsModal({
             </div>
           </section>
 
-          {/* 3. Редактор «Мои показатели (Точка А и цели)» */}
+          {/* 3. ИИ-сканер еды по фото */}
+          <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
+            <details
+              className="disclosure"
+              open={visionOpen}
+              onToggle={(e) => setVisionOpen((e.currentTarget as HTMLDetailsElement).open)}
+            >
+              <summary className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-bright">
+                    <Camera className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-xs font-extrabold text-ink">ИИ-сканер еды по фото</h3>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold ${
+                          visionConnected ? 'bg-sage-soft text-sage' : 'bg-surface text-ink-subtle'
+                        }`}
+                      >
+                        {visionConnected ? 'Подключён' : 'Не задан'}
+                      </span>
+                    </div>
+                    <p className="truncate font-mono text-[10.5px] text-ink-muted">
+                      {visionSettings.provider === 'gemini' ? 'Gemini' : 'OpenRouter / OpenAI'} ·{' '}
+                      {visionSettings.model}
+                    </p>
+                  </div>
+                </div>
+                <ChevronDown className="disclosure-chevron h-4 w-4 shrink-0 text-ink-subtle" />
+              </summary>
+
+              {visionOpen && (
+                <div className="mt-3 space-y-3 border-t border-line pt-3">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleProviderChange('gemini')}
+                      className={`min-h-9 rounded-xl text-xs font-extrabold ${
+                        visionSettings.provider === 'gemini'
+                          ? 'btn-primary bg-accent text-accent-on'
+                          : 'btn-subtle bg-surface text-ink-muted'
+                      }`}
+                    >
+                      Google Gemini
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleProviderChange('openai-compatible')}
+                      className={`min-h-9 rounded-xl text-xs font-extrabold ${
+                        visionSettings.provider === 'openai-compatible'
+                          ? 'btn-primary bg-accent text-accent-on'
+                          : 'btn-subtle bg-surface text-ink-muted'
+                      }`}
+                    >
+                      OpenRouter / OpenAI
+                    </button>
+                  </div>
+
+                  <label className="block text-[11px] font-semibold text-ink-muted">
+                    API-ключ (хранится только на этом устройстве)
+                    <div className="relative mt-1">
+                      <input
+                        type={showApiKey ? 'text' : 'password'}
+                        value={visionSettings.apiKey}
+                        onChange={(e) => updateVisionSettings({ apiKey: e.target.value.trim() })}
+                        placeholder={
+                          visionSettings.provider === 'gemini' ? 'AIzaSy...' : 'sk-or-v1-...'
+                        }
+                        className="min-h-10 w-full rounded-xl bg-surface py-2 pr-10 pl-3 font-mono text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowApiKey((v) => !v)}
+                        className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:text-ink"
+                        aria-label={showApiKey ? 'Скрыть ключ' : 'Показать ключ'}
+                      >
+                        {showApiKey ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </label>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-ink-muted">
+                      Модель
+                      <input
+                        type="text"
+                        value={visionSettings.model}
+                        onChange={(e) => updateVisionSettings({ model: e.target.value })}
+                        className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                      {activeModelPresets.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => updateVisionSettings({ model: preset })}
+                          className={`rounded-full px-2.5 py-1 font-mono text-[10px] font-bold ${
+                            visionSettings.model === preset
+                              ? 'bg-accent-soft text-accent-bright'
+                              : 'bg-surface text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {visionSettings.provider === 'openai-compatible' && (
+                    <label className="block text-[11px] font-semibold text-ink-muted">
+                      Base URL (OpenRouter / OpenAI-совместимый)
+                      <input
+                        type="url"
+                        value={visionSettings.openaiBaseUrl}
+                        onChange={(e) => updateVisionSettings({ openaiBaseUrl: e.target.value })}
+                        placeholder="https://openrouter.ai/api/v1"
+                        className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                      />
+                    </label>
+                  )}
+
+                  <label className="block text-[11px] font-semibold text-ink-muted">
+                    Свой прокси-эндпоинт (необязательно)
+                    <input
+                      type="url"
+                      value={visionSettings.proxyUrl}
+                      onChange={(e) => updateVisionSettings({ proxyUrl: e.target.value })}
+                      placeholder="https://my-worker.example.com/analyze-food"
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+                    />
+                  </label>
+
+                  <p className="text-[10.5px] leading-relaxed text-ink-subtle">
+                    Фото сжимается на телефоне до ~150 КБ и отправляется напрямую выбранному
+                    провайдеру. Ключ хранится отдельно и никогда не попадает в JSON-бэкап.
+                  </p>
+                </div>
+              )}
+            </details>
+          </section>
+
+          {/* 4. Редактор «Мои показатели (Точка А и цели)» */}
           <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
             <details
               className="disclosure"
@@ -621,7 +805,7 @@ export const SettingsModal = memo(function SettingsModal({
                   <button
                     type="button"
                     onClick={resetProfile}
-                    className="inline-flex items-center gap-1 rounded-full bg-surface px-3 py-1.5 text-[11px] font-semibold text-ink-muted hover:text-ink"
+                    className="btn-subtle inline-flex items-center gap-1 rounded-full bg-surface px-3 py-1.5 text-[11px] font-semibold text-ink-muted hover:text-ink"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Вернуть стартовые показатели
@@ -631,7 +815,7 @@ export const SettingsModal = memo(function SettingsModal({
             </details>
           </section>
 
-          {/* 4. Блоки и подсказки */}
+          {/* 5. Блоки и подсказки */}
           <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-accent-bright" />
@@ -639,20 +823,6 @@ export const SettingsModal = memo(function SettingsModal({
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-ink">Памятка про столовую</p>
-                  <p className="text-[11px] text-ink-subtle">
-                    «Что делать, если дали рыбу, сосиски или нелюбимое мясо»
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={state.tips.showCafeteriaWarning}
-                  onChange={() => toggleTip('showCafeteriaWarning')}
-                  label="Показывать памятку про столовую"
-                />
-              </div>
-
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-ink">Напоминание про сон</p>
@@ -695,12 +865,12 @@ export const SettingsModal = memo(function SettingsModal({
             </div>
           </section>
 
-          {/* 5. Нелюбимые продукты */}
+          {/* 6. Нелюбимые продукты */}
           <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
             <DislikesEditor compact />
           </section>
 
-          {/* 6. Режим и устройство */}
+          {/* 7. Режим и устройство */}
           <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
             <h3 className="text-xs font-extrabold text-ink">Режим и устройство</h3>
 
@@ -761,7 +931,7 @@ export const SettingsModal = memo(function SettingsModal({
             </div>
           </section>
 
-          {/* 7. Бэкап данных */}
+          {/* 8. Бэкап данных */}
           <section className="space-y-2.5 rounded-[22px] bg-surface-raised/65 p-3.5">
             <h3 className="text-xs font-extrabold text-ink">Данные и бэкап</h3>
 
@@ -769,7 +939,7 @@ export const SettingsModal = memo(function SettingsModal({
               <button
                 type="button"
                 onClick={handleExport}
-                className="flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-bold text-ink active:scale-[0.96]"
+                className="btn-subtle flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-bold text-ink"
               >
                 <Download className="h-3.5 w-3.5 text-accent-bright" />
                 Экспорт JSON
@@ -777,7 +947,7 @@ export const SettingsModal = memo(function SettingsModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-bold text-ink active:scale-[0.96]"
+                className="btn-subtle flex min-h-10 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-bold text-ink"
               >
                 <Upload className="h-3.5 w-3.5 text-sage" />
                 Импорт JSON
@@ -808,7 +978,7 @@ export const SettingsModal = memo(function SettingsModal({
               <button
                 type="button"
                 onClick={onInstallPwa}
-                className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on active:scale-[0.98]"
+                className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on"
               >
                 <Smartphone className="h-3.5 w-3.5" />
                 Установить PWA на экран телефона
@@ -836,7 +1006,7 @@ export const SettingsModal = memo(function SettingsModal({
                   <button
                     type="button"
                     onClick={() => setConfirmReset(false)}
-                    className="min-h-9 rounded-xl bg-surface text-xs font-bold text-ink"
+                    className="btn-subtle min-h-9 rounded-xl bg-surface text-xs font-bold text-ink"
                   >
                     Отмена
                   </button>
@@ -847,7 +1017,7 @@ export const SettingsModal = memo(function SettingsModal({
                       setConfirmReset(false);
                       setStatusMsg({ kind: 'ok', text: 'Данные сброшены.' });
                     }}
-                    className="min-h-9 rounded-xl bg-terracotta text-xs font-extrabold text-white"
+                    className="btn-primary min-h-9 rounded-xl bg-terracotta text-xs font-extrabold text-white"
                   >
                     Сбросить
                   </button>

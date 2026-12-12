@@ -1,6 +1,7 @@
 import {
   ArrowUpRight,
   BedDouble,
+  Camera,
   Check,
   Droplets,
   Flame,
@@ -30,11 +31,17 @@ interface TodayPageProps {
   onGoToWorkout: (workoutId: WorkoutId) => void;
   onGoToTab: (tab: TabId) => void;
   onOpenFreeFood: () => void;
+  onOpenPhotoScanner: (file?: File) => void;
 }
 
 const WATER_SEGMENTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPageProps) {
+export function TodayPage({
+  onGoToWorkout,
+  onGoToTab,
+  onOpenFreeFood,
+  onOpenPhotoScanner,
+}: TodayPageProps) {
   const {
     state,
     todayKey,
@@ -99,12 +106,17 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
   const nutritionTotals = calculateDailyNutritionTotals(
     todayLog.selectedMealPlanId,
     todayLog.mealsDone,
-    todayLog.cafeteriaEntries,
     todayLog.freeFoodEntries,
   );
   const mealsDoneCount = selectedMealPlan.meals.filter((m) => todayLog.mealsDone[m.id]).length;
-  const mealProgress =
-    selectedMealPlan.meals.length > 0 ? mealsDoneCount / selectedMealPlan.meals.length : 0;
+  const kcalMid = Math.round((profile.kcalMin + profile.kcalMax) / 2);
+  const mealProgress = Math.min(
+    1,
+    Math.max(
+      selectedMealPlan.meals.length > 0 ? mealsDoneCount / selectedMealPlan.meals.length : 0,
+      nutritionTotals.kcal / Math.max(1, kcalMid),
+    ),
+  );
 
   const waterTargetMl = Math.max(500, Math.round(profile.waterLiters * 1000));
   const waterProgress = Math.min(1, todayLog.waterMl / waterTargetMl);
@@ -175,7 +187,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
     }
   };
 
-  const waveOffsetPct = Math.round(102 - waterProgress * 94);
+  const waveOffsetPct = Math.round(104 - waterProgress * 92);
 
   return (
     <div className="pb-6">
@@ -186,7 +198,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
           <button
             type="button"
             onClick={() => onGoToTab('progress')}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold transition-transform duration-100 active:scale-[0.94] ${
+            className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold ${
               sickActive
                 ? 'bg-steel-soft text-steel'
                 : weekStreak > 0
@@ -264,7 +276,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
           </div>
 
           <ActivityRings
-            size={110}
+            size={112}
             strokeWidth={9}
             gap={4}
             ariaLabel={`Прогресс дня: ${overallDayPct}%`}
@@ -293,7 +305,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
           />
         </div>
 
-        {/* Короткая легенда колец */}
+        {/* Легенда всех 3 колец */}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-ink-muted">
           <span className="inline-flex items-center gap-1.5">
             <span
@@ -309,44 +321,44 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-creatine" />
-            Режим
+            Режим {Math.round(innerRingProgress * 100)}%
           </span>
         </div>
 
-        {/* Главная кнопка действия (чистый тактильный отклик без мультяшных 3D-стенок) */}
-        <div className="mt-5">
+        {/* Главный тактильный блок действий: Тренировка + Фото еды */}
+        <div className="mt-5 flex items-stretch gap-2.5">
           {sickActive ? (
             <button
               type="button"
               onClick={() => setSickSheetOpen(true)}
-              className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+              className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
             >
               <Sparkles className="h-4 w-4" />
               Выйти из паузы
             </button>
           ) : doneToday && latestTodayWorkout ? (
-            <div className="flex gap-2.5">
+            <>
               <button
                 type="button"
                 onClick={() => onGoToTab('progress')}
-                className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-5 text-sm font-extrabold text-sage-on"
+                className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-extrabold text-sage-on"
               >
-                Открыть дневник
+                Дневник
                 <ArrowUpRight className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={handleStartTodayWorkout}
-                className="btn-subtle flex min-h-13 shrink-0 items-center justify-center rounded-2xl bg-surface px-4 text-xs font-extrabold text-ink"
+                className="btn-subtle flex min-h-14 shrink-0 items-center justify-center rounded-2xl bg-surface px-4 text-xs font-extrabold text-ink"
               >
                 Ещё
               </button>
-            </div>
+            </>
           ) : effectivePlan ? (
             <button
               type="button"
               onClick={handleStartTodayWorkout}
-              className="btn-primary flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-accent px-5 text-[15px] font-extrabold text-accent-on"
+              className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2.5 rounded-2xl bg-accent px-5 text-[15px] font-extrabold text-accent-on"
             >
               <Play className="h-4.5 w-4.5 fill-current" />
               {activeSession?.workoutId === effectiveWorkoutId
@@ -364,12 +376,23 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
                 startWorkout('planB');
                 onGoToWorkout('planB');
               }}
-              className="btn-subtle flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-surface-raised px-5 text-sm font-extrabold text-ink"
+              className="btn-subtle flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-5 text-sm font-extrabold text-ink"
             >
               <Zap className="h-4 w-4 text-accent-bright" />
               План Б · 15 мин
             </button>
           )}
+
+          {/* Быстрая кнопка камеры — распознать еду по фото в 1 тап */}
+          <button
+            type="button"
+            onClick={() => onOpenPhotoScanner()}
+            className="btn-subtle flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-surface text-accent-bright"
+            aria-label="Сфоткать еду для подсчёта КБЖУ"
+            title="Сфоткать еду"
+          >
+            <Camera className="h-5 w-5" />
+          </button>
         </div>
 
         {/* Бесшовные переключатели дня */}
@@ -422,7 +445,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
       </section>
 
       {/* ==================== 2. НЕДЕЛЬНАЯ ПОЛОСА-ТРЕК ==================== */}
-      <section aria-label="Ритм недели" className="mt-1 grid grid-cols-7 gap-1.5">
+      <section aria-label="Ритм недели" className="mt-2 grid grid-cols-7 gap-1.5">
         {WEEKLY_SCHEDULE.map((item) => {
           const isToday = item.weekdayIndex === weekdayIndex;
           const isDone = completedWeekdays.has(item.weekdayIndex);
@@ -440,7 +463,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
               }}
               className={`flex min-w-0 flex-col items-center justify-center rounded-2xl py-2.5 transition-transform duration-100 active:scale-[0.94] ${
                 isToday
-                  ? 'bg-accent text-accent-on'
+                  ? 'btn-primary bg-accent text-accent-on'
                   : isDone
                     ? 'bg-sage-soft text-sage'
                     : 'bg-surface text-ink-muted hover:text-ink'
@@ -469,20 +492,20 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
         })}
       </section>
 
-      {/* ==================== 3. ПРИВЫЧКИ ДНЯ ==================== */}
-      <section className="mt-5 grid grid-cols-12 gap-3">
-        {/* Вода с плавным подъёмом волны */}
-        <div className="card-contain relative col-span-7 flex min-h-[228px] flex-col justify-between overflow-hidden rounded-[26px] bg-surface p-4">
+      {/* ==================== 3. ПРИВЫЧКИ ДНЯ (сбалансированная v4 компоновка) ==================== */}
+      <section className="mt-5 space-y-3">
+        {/* Широкая горизонтальная карточка Воды с живой волной */}
+        <div className="card-contain relative overflow-hidden rounded-[26px] bg-surface p-4">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
             <div
-              className="water-level-surface absolute inset-x-0 bottom-0 h-[112%] w-full"
+              className="water-level-surface absolute inset-x-0 bottom-0 h-[118%] w-full"
               style={{ transform: `translateY(${waveOffsetPct}%)` }}
             >
               <svg
                 viewBox="0 0 240 24"
                 preserveAspectRatio="none"
                 className="animate-wave-b absolute -top-4 left-0 h-5 w-[200%] text-water"
-                style={{ opacity: 0.18 }}
+                style={{ opacity: 0.16 }}
               >
                 <path
                   d="M0 12 Q 30 2, 60 12 T 120 12 T 180 12 T 240 12 L 240 24 L 0 24 Z"
@@ -493,7 +516,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
                 viewBox="0 0 240 24"
                 preserveAspectRatio="none"
                 className="animate-wave-a absolute -top-3 left-0 h-4 w-[200%] text-water"
-                style={{ opacity: 0.28 }}
+                style={{ opacity: 0.25 }}
               >
                 <path
                   d="M0 10 Q 30 20, 60 10 T 120 10 T 180 10 T 240 10 L 240 24 L 0 24 Z"
@@ -504,95 +527,93 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
             </div>
           </div>
 
-          <div className="relative z-10 flex items-center justify-between gap-1">
-            <div className="flex items-center gap-1.5">
-              <span
-                key={`drop-${waterBounceKey}`}
-                className={`inline-flex ${waterBounceKey > 0 ? 'animate-droplet-bounce' : ''}`}
-              >
-                <Droplets className="h-4 w-4 text-water" />
-              </span>
-              <span className="text-xs font-extrabold text-water-bright">Вода</span>
-            </div>
-            {todayLog.waterMl > 0 && (
-              <button
-                type="button"
-                onClick={resetWater}
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-surface/85 text-ink-subtle hover:text-ink active:scale-[0.9]"
-                aria-label="Сбросить воду"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <div className="relative z-10 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span
+                  key={`drop-${waterBounceKey}`}
+                  className={`inline-flex ${waterBounceKey > 0 ? 'animate-droplet-bounce' : ''}`}
+                >
+                  <Droplets className="h-4 w-4 text-water" />
+                </span>
+                <span className="text-xs font-extrabold text-water-bright">Вода</span>
+                {todayLog.waterMl > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetWater}
+                    className="ml-1 flex h-6 w-6 items-center justify-center rounded-full bg-surface/85 text-ink-subtle hover:text-ink active:scale-[0.9]"
+                    aria-label="Сбросить воду"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
 
-          <div className="relative z-10 my-2">
-            <div className="flex items-baseline gap-1">
-              <RollingNumber
-                value={todayLog.waterMl / 1000}
-                decimals={2}
-                className="font-mono text-[34px] leading-none font-extrabold tracking-[-0.03em] text-ink"
-              />
-              <span className="text-sm font-bold text-ink-muted">л</span>
-            </div>
-            <p className="mt-1 font-mono text-[11px] font-semibold text-ink-subtle tabular-nums">
-              / {profile.waterLiters.toFixed(1).replace('.', ',')} л ·{' '}
-              {Math.round(waterProgress * 100)}%
-            </p>
-          </div>
-
-          <div className="relative z-10 space-y-2.5">
-            <div className="grid grid-cols-10 gap-1" aria-hidden="true">
-              {WATER_SEGMENTS.map((seg) => {
-                const filled = seg <= filledWaterSegments;
-                return (
-                  <span
-                    key={seg}
-                    className={`h-2 rounded-full transition-transform duration-150 ${
-                      filled ? 'scale-y-100 bg-water' : 'scale-y-85 bg-surface-raised/90'
-                    }`}
-                  />
-                );
-              })}
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <RollingNumber
+                  value={todayLog.waterMl / 1000}
+                  decimals={2}
+                  className="font-mono text-[32px] leading-none font-extrabold tracking-[-0.03em] text-ink"
+                />
+                <span className="font-mono text-xs font-bold text-ink-muted tabular-nums">
+                  / {profile.waterLiters.toFixed(1).replace('.', ',')} л
+                </span>
+              </div>
             </div>
 
             <button
               type="button"
               onClick={handleAddWater}
-              className="btn-primary flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-water px-3 text-xs font-extrabold text-water-on tabular-nums"
+              className="btn-primary flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-water px-4 text-xs font-extrabold text-water-on tabular-nums"
             >
-              <Droplets className="h-3.5 w-3.5" />
-              +250 мл
+              <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
+              250 мл
             </button>
+          </div>
+
+          <div className="relative z-10 mt-3.5 grid grid-cols-10 gap-1" aria-hidden="true">
+            {WATER_SEGMENTS.map((seg) => {
+              const filled = seg <= filledWaterSegments;
+              return (
+                <span
+                  key={seg}
+                  className={`h-2 rounded-full transition-transform duration-150 ${
+                    filled ? 'scale-y-100 bg-water' : 'scale-y-85 bg-surface-raised/90'
+                  }`}
+                />
+              );
+            })}
           </div>
         </div>
 
-        {/* Креатин + Сон */}
-        <div className="col-span-5 flex flex-col gap-3">
+        {/* Симметричная пара тактильных плиток: Креатин + Сон */}
+        <div className={`grid gap-3 ${state.tips.showSleepHint ? 'grid-cols-2' : 'grid-cols-1'}`}>
           <button
             type="button"
             onClick={handleCreatineTap}
-            className={`btn-primary card-contain relative flex flex-1 flex-col justify-between overflow-hidden rounded-[26px] p-4 text-left ${
-              todayLog.creatineDone ? 'bg-creatine text-creatine-on' : 'bg-surface text-ink'
+            className={`card-contain relative flex min-h-[104px] flex-col justify-between overflow-hidden rounded-[24px] p-4 text-left ${
+              todayLog.creatineDone
+                ? 'btn-primary bg-creatine text-creatine-on'
+                : 'btn-subtle bg-surface text-ink'
             }`}
           >
             <div className="flex items-start justify-between gap-1">
               <span
                 key={`cr-icon-${creatineAnimKey}-${todayLog.creatineDone ? '1' : '0'}`}
-                className={`relative flex h-10 w-10 items-center justify-center rounded-2xl ${
+                className={`relative flex h-9 w-9 items-center justify-center rounded-2xl ${
                   todayLog.creatineDone
                     ? 'animate-pill-celebrate bg-black/15 text-creatine-on'
                     : 'bg-creatine-soft text-creatine-bright'
                 }`}
               >
-                <Pill className="h-5 w-5" />
+                <Pill className="h-4.5 w-4.5" />
                 {todayLog.creatineDone && (
-                  <span className="animate-check-pop absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-canvas text-creatine">
-                    <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden="true">
+                  <span className="animate-check-pop absolute -right-1 -bottom-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-canvas text-creatine">
+                    <svg viewBox="0 0 16 16" className="h-2.5 w-2.5" fill="none" aria-hidden="true">
                       <path
                         d="M3.2 8.4 L6.5 11.6 L12.8 4.8"
                         stroke="currentColor"
-                        strokeWidth="2.6"
+                        strokeWidth="2.8"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         className="check-draw-path animate-check-draw"
@@ -611,7 +632,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
               </span>
             </div>
 
-            <div className="mt-3">
+            <div className="mt-2.5">
               <p className="text-[15px] leading-tight font-extrabold">Креатин</p>
               <p
                 className={`mt-0.5 text-[11px] font-bold ${
@@ -627,7 +648,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
             <button
               type="button"
               onClick={handleSleepTap}
-              className={`btn-subtle card-contain flex flex-1 flex-col justify-between rounded-[26px] p-4 text-left ${
+              className={`btn-subtle card-contain flex min-h-[104px] flex-col justify-between rounded-[24px] p-4 text-left ${
                 todayLog.sleepChecked ? 'bg-sleep-soft' : 'bg-surface'
               }`}
             >
@@ -650,13 +671,13 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
                 </span>
               </div>
               <div className="mt-2.5">
-                <p className="text-sm leading-tight font-extrabold text-ink">Сон</p>
+                <p className="text-[15px] leading-tight font-extrabold text-ink">Сон</p>
                 <p
                   className={`mt-0.5 text-[11px] font-bold ${
                     todayLog.sleepChecked ? 'text-sleep-bright' : 'text-ink-muted'
                   }`}
                 >
-                  {todayLog.sleepChecked ? 'В режиме' : '22:45'}
+                  {todayLog.sleepChecked ? 'В режиме' : 'Отбой 22:45'}
                 </p>
               </div>
             </button>
@@ -664,7 +685,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
         </div>
       </section>
 
-      {/* ==================== 4. ПОЛОСА ПИТАНИЯ (полностью в активной теме) ==================== */}
+      {/* ==================== 4. ПОЛОСА ПИТАНИЯ ==================== */}
       <section className="mt-6 border-t border-line pt-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -687,8 +708,16 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
+              onClick={() => onOpenPhotoScanner()}
+              className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-accent-bright"
+              aria-label="Сфоткать еду"
+            >
+              <Camera className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={onOpenFreeFood}
-              className="btn-primary inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-xs font-extrabold text-accent-on"
+              className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 text-xs font-extrabold text-accent-on"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
               Еда
@@ -696,7 +725,7 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
             <button
               type="button"
               onClick={() => onGoToTab('nutrition')}
-              className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-accent-bright"
+              className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
               aria-label="Открыть Питание"
             >
               <ArrowUpRight className="h-4 w-4" />
@@ -736,7 +765,9 @@ export function TodayPage({ onGoToWorkout, onGoToTab, onOpenFreeFood }: TodayPag
                 type="button"
                 onClick={() => setMealPlan(id)}
                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
-                  active ? 'bg-accent text-accent-on' : 'bg-surface text-ink-muted hover:text-ink'
+                  active
+                    ? 'btn-primary bg-accent text-accent-on'
+                    : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                 }`}
               >
                 {p.shortName}

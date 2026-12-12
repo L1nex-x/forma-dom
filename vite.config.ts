@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
               name: 'Форма — Домашние тренировки и питание',
               short_name: 'Форма',
               description:
-                'Персональное офлайн-приложение для домашних тренировок, контроля питания, рецептов, столовой и календаря прогресса.',
+                'Персональное офлайн-приложение для домашних тренировок, контроля питания, ИИ-сканера блюд по фото, рецептов и календаря прогресса.',
               lang: 'ru',
               start_url: WEB_BASE_PATH,
               scope: WEB_BASE_PATH,
@@ -77,6 +77,7 @@ export default defineConfig(({ mode }) => {
               clientsClaim: true,
               skipWaiting: true,
               navigateFallback: `${WEB_BASE_PATH}index.html`,
+              navigateFallbackDenylist: [/^\/forma-dom\/ota\//],
             },
           }),
     ],

@@ -255,6 +255,22 @@ export interface FreeFoodEntry {
   protein: number;
   fat: number;
   carbs: number;
+  /** Источник записи: текст, фото-сканер ИИ или перенесённая запись столовой из v1–v7 */
+  source?: 'text' | 'photo' | 'legacy-cafeteria';
+  /** Распознанные компоненты блюда (для фото-сканера) */
+  components?: string[];
+  /** Уровень уверенности модели */
+  confidence?: 'high' | 'medium' | 'low';
+}
+
+export type VisionProvider = 'gemini' | 'openai-compatible';
+
+export interface VisionScannerSettings {
+  provider: VisionProvider;
+  apiKey: string;
+  model: string;
+  proxyUrl: string;
+  openaiBaseUrl: string;
 }
 
 export interface ShoppingItem {
@@ -338,7 +354,6 @@ export interface SickModeState {
 }
 
 export interface TipPreferences {
-  showCafeteriaWarning: boolean;
   showSleepHint: boolean;
   showProgressionHints: boolean;
   showEyeSafetyHint: boolean;
@@ -347,6 +362,8 @@ export interface TipPreferences {
 export interface AppearancePreferences {
   theme: ThemeId;
   accent: AccentId;
+  /** Произвольный HEX-акцент с RGB-круга (null — используется один из 12 готовых пресетов) */
+  customAccentHex?: string | null;
   colorMode: ColorMode;
   motionIntensity: MotionIntensity;
   /** Дублируется синхронно с motionIntensity === 'calm' для обратной совместимости */

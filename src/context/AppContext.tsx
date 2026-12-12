@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { CAFETERIA_CATALOG, computeCafeteriaMacros } from '../data/cafeteria';
 import { getExerciseById } from '../data/exercises';
 import { getFoodById } from '../data/foodDatabase';
 import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
@@ -17,6 +16,7 @@ import {
   invalidateParticlePalette,
   setParticleMotionIntensity,
 } from '../design-system/ParticleLayer';
+import { getThemeMeta } from '../design-system/themes';
 import { syncSystemThemeBar } from '../storage/native';
 import {
   createDefaultProfile,
@@ -24,14 +24,15 @@ import {
   createEmptyDailyLog,
   createInitialState,
   loadState,
+  loadVisionSettings,
   saveState,
+  saveVisionSettings,
 } from '../storage/storage';
 import type {
   AccentId,
   ActiveWorkoutSession,
   AppState,
   BodyMeasurementEntry,
-  CafeteriaLogEntry,
   ColorMode,
   CompletedWorkoutLog,
   DailyLog,
@@ -41,15 +42,15 @@ import type {
   FreeFoodEntry,
   MealPlanId,
   MotionIntensity,
-  RecipeShoppingEntry,
   SetLog,
-  ShoppingCategory,
   ThemeId,
   TipPreferences,
   UserProfile,
+  VisionScannerSettings,
   WorkoutId,
   WorkoutSummaryData,
 } from '../types/app';
+import { applyCustomAccentCss, normalizeHex } from '../utils/colorMath';
 import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
 import { computeFoodMacros } from '../utils/foodParser';
@@ -62,6 +63,7 @@ import {
 
 interface AppContextValue {
   state: AppState;
+  visionSettings: VisionScannerSettings;
   todayKey: string;
   todayLog: DailyLog;
   // Чек-лист дня и заметки
@@ -70,18 +72,13 @@ interface AppContextValue {
   resetWater: () => void;
   toggleSleep: () => void;
   togglePlanB: () => void;
-  toggleCafeteriaFallback: () => void;
   setDayNote: (dateKey: string, note: string) => void;
   // Режим болезни и мягкое вкатывание
   toggleSickMode: (enableRampUpOnExit?: boolean) => void;
   setRampUpRemaining: (count: number) => void;
-  // Питание и столовая
+  // Питание (рационы, текст, фото-сканер, нелюбимое)
   setMealPlan: (planId: MealPlanId) => void;
   toggleMealDone: (mealId: string) => void;
-  addCafeteriaEntry: (entry: Omit<CafeteriaLogEntry, 'id'>) => void;
-  updateCafeteriaEntryGrams: (entryId: string, grams: number) => void;
-  removeCafeteriaEntry: (entryId: string) => void;
-  clearTodayCafeteria: () => void;
   addFreeFoodEntries: (entries: Omit<FreeFoodEntry, 'id'>[]) => void;
   updateFreeFoodEntryGrams: (entryId: string, grams: number) => void;
   removeFreeFoodEntry: (entryId: string) => void;
@@ -89,6 +86,7 @@ interface AppContextValue {
   addDislikedFood: (food: string) => void;
   removeDislikedFood: (food: string) => void;
   resetDislikedFoods: () => void;
+  updateVisionSettings: (patch: Partial<VisionScannerSettings>) => void;
   // Тренировка, замены и пользовательские упражнения
   startWorkout: (workoutId: WorkoutId, forceRampUp?: boolean) => void;
   swapExerciseInWorkout: (
@@ -106,15 +104,6 @@ interface AppContextValue {
   finishWorkout: () => WorkoutSummaryData | null;
   cancelActiveWorkout: () => void;
   setProgressionStage: (stage: 1 | 2 | 3 | 4) => void;
-  // Список покупок
-  toggleShoppingItem: (id: string) => void;
-  addShoppingItem: (category: ShoppingCategory, name: string, note?: string) => void;
-  addRecipeIngredientsToShopping: (entries: RecipeShoppingEntry[]) => {
-    added: number;
-    unchecked: number;
-  };
-  removeShoppingItem: (id: string) => void;
-  resetShoppingChecks: () => void;
   // Вес и показатели профиля
   addWeightEntry: (kg: number, dateKey?: string, note?: string) => void;
   removeWeightEntry: (id: string) => void;
@@ -122,9 +111,10 @@ interface AppContextValue {
   resetProfile: () => void;
   addBodyMeasurement: (entry: Omit<BodyMeasurementEntry, 'id'>) => void;
   removeBodyMeasurement: (id: string) => void;
-  // Внешний вид, подсказки и системные настройки
+  // Внешний вид, RGB-акцент, подсказки и системные настройки
   setTheme: (theme: ThemeId) => void;
   setAccent: (accent: AccentId) => void;
+  setCustomAccentHex: (hex: string | null) => void;
   setColorMode: (mode: ColorMode) => void;
   setMotionIntensity: (mode: MotionIntensity) => void;
   toggleCalmMotion: () => void;
@@ -164,6 +154,9 @@ function makeInitialSetsForExercises(
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(() => loadState());
+  const [visionSettings, setVisionSettings] = useState<VisionScannerSettings>(() =>
+    loadVisionSettings(),
+  );
   const stateRef = useRef<AppState>(state);
   stateRef.current = state;
 
@@ -175,7 +168,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const todayKey = toDateKey();
 
-  // Синхронизация темы, акцента, живых цветов, спокойных анимаций, плотности, шрифта и статус-бара Android
+  // Синхронизация темы, пресета/RGB-акцента, живых цветов, анимаций, плотности, шрифта и статус-бара Android
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = state.appearance.theme;
@@ -183,9 +176,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     root.dataset.colorMode = state.appearance.colorMode;
     root.dataset.motion = state.appearance.motionIntensity;
     setParticleMotionIntensity(state.appearance.motionIntensity);
-    invalidateParticlePalette();
     root.dataset.density = state.appearance.density;
     root.dataset.fontSize = state.appearance.fontSize;
+
+    const isLight = !getThemeMeta(state.appearance.theme).isDark;
+    applyCustomAccentCss(state.appearance.customAccentHex ?? null, isLight);
+    invalidateParticlePalette();
     void syncSystemThemeBar(state.appearance.theme);
   }, [state.appearance]);
 
@@ -267,12 +263,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { soundEnabled, vibrationEnabled } = stateRef.current;
     playSoftTick(soundEnabled, vibrationEnabled);
     updateTodayLog((log) => ({ ...log, planBActive: !log.planBActive }));
-  }, [updateTodayLog]);
-
-  const toggleCafeteriaFallback = useCallback(() => {
-    const { soundEnabled, vibrationEnabled } = stateRef.current;
-    playSoftTick(soundEnabled, vibrationEnabled);
-    updateTodayLog((log) => ({ ...log, cafeteriaFallback: !log.cafeteriaFallback }));
   }, [updateTodayLog]);
 
   const setDayNote = useCallback(
@@ -361,72 +351,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [updateTodayLog],
   );
 
-  const addCafeteriaEntry = useCallback(
-    (entry: Omit<CafeteriaLogEntry, 'id'>) => {
-      const { soundEnabled, vibrationEnabled } = stateRef.current;
-      playSoftTick(soundEnabled, vibrationEnabled);
-      updateTodayLog((log) => ({
-        ...log,
-        cafeteriaEntries: [
-          ...log.cafeteriaEntries,
-          {
-            ...entry,
-            id: `caf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          },
-        ],
-      }));
-    },
-    [updateTodayLog],
-  );
-
-  const updateCafeteriaEntryGrams = useCallback(
-    (entryId: string, grams: number) => {
-      const safeGrams = Math.max(25, Math.min(800, Math.round(grams)));
-      updateTodayLog((log) => ({
-        ...log,
-        cafeteriaEntries: log.cafeteriaEntries.map((item) => {
-          if (item.id !== entryId) return item;
-          const catalogItem = item.itemId
-            ? CAFETERIA_CATALOG.find((c) => c.id === item.itemId)
-            : undefined;
-          if (catalogItem) {
-            const { kcal, protein } = computeCafeteriaMacros(
-              safeGrams,
-              catalogItem.kcalPer100g,
-              catalogItem.proteinPer100g,
-            );
-            return { ...item, grams: safeGrams, kcal, protein };
-          }
-          const ratio = safeGrams / Math.max(10, item.grams);
-          return {
-            ...item,
-            grams: safeGrams,
-            kcal: Math.round(item.kcal * ratio),
-            protein: Math.round(item.protein * ratio),
-          };
-        }),
-      }));
-    },
-    [updateTodayLog],
-  );
-
-  const removeCafeteriaEntry = useCallback(
-    (entryId: string) => {
-      updateTodayLog((log) => ({
-        ...log,
-        cafeteriaEntries: log.cafeteriaEntries.filter((item) => item.id !== entryId),
-      }));
-    },
-    [updateTodayLog],
-  );
-
-  const clearTodayCafeteria = useCallback(() => {
-    updateTodayLog((log) => ({ ...log, cafeteriaEntries: [] }));
-  }, [updateTodayLog]);
-
   const addFreeFoodEntries = useCallback(
     (entries: Omit<FreeFoodEntry, 'id'>[]) => {
       if (entries.length === 0) return;
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
       const stamped: FreeFoodEntry[] = entries.map((entry, idx) => ({
         ...entry,
         id: `ff-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -515,6 +444,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...prev,
       dislikedFoods: [...DEFAULT_DISLIKED_FOODS],
     }));
+  }, []);
+
+  const updateVisionSettings = useCallback((patch: Partial<VisionScannerSettings>) => {
+    setVisionSettings((prev) => {
+      const next: VisionScannerSettings = {
+        ...prev,
+        ...patch,
+      };
+      saveVisionSettings(next);
+      return next;
+    });
   }, []);
 
   const startWorkout = useCallback(
@@ -819,98 +759,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, progressionStage: stage }));
   }, []);
 
-  const toggleShoppingItem = useCallback((id: string) => {
-    const { soundEnabled, vibrationEnabled } = stateRef.current;
-    playSoftTick(soundEnabled, vibrationEnabled);
-    setState((prev) => ({
-      ...prev,
-      shoppingItems: prev.shoppingItems.map((item) =>
-        item.id === id ? { ...item, checked: !item.checked } : item,
-      ),
-    }));
-  }, []);
-
-  const addShoppingItem = useCallback((category: ShoppingCategory, name: string, note?: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setState((prev) => ({
-      ...prev,
-      shoppingItems: [
-        ...prev.shoppingItems,
-        {
-          id: `custom-${Date.now()}`,
-          category,
-          name: trimmed,
-          note: note?.trim() || undefined,
-          checked: false,
-          isCustom: true,
-        },
-      ],
-    }));
-  }, []);
-
-  const addRecipeIngredientsToShopping = useCallback(
-    (entries: RecipeShoppingEntry[]): { added: number; unchecked: number } => {
-      const snap = stateRef.current;
-      let added = 0;
-      let unchecked = 0;
-
-      const existingMap = new Map(
-        snap.shoppingItems.map((item) => [item.name.trim().toLowerCase(), item]),
-      );
-      for (const entry of entries) {
-        const key = entry.name.trim().toLowerCase();
-        const found = existingMap.get(key);
-        if (found) {
-          if (found.checked) unchecked += 1;
-        } else {
-          added += 1;
-        }
-      }
-
-      playSoftTick(snap.soundEnabled, snap.vibrationEnabled);
-
-      setState((prev) => {
-        const nextItems = prev.shoppingItems.map((item) => ({ ...item }));
-        for (const entry of entries) {
-          const key = entry.name.trim().toLowerCase();
-          const idx = nextItems.findIndex((item) => item.name.trim().toLowerCase() === key);
-          if (idx >= 0) {
-            if (nextItems[idx].checked) {
-              nextItems[idx] = { ...nextItems[idx], checked: false };
-            }
-          } else {
-            nextItems.push({
-              id: `recipe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              category: entry.category,
-              name: entry.name,
-              checked: false,
-              isCustom: true,
-            });
-          }
-        }
-        return { ...prev, shoppingItems: nextItems };
-      });
-
-      return { added, unchecked };
-    },
-    [],
-  );
-
-  const removeShoppingItem = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      shoppingItems: prev.shoppingItems.filter((item) => item.id !== id),
-    }));
-  }, []);
-
-  const resetShoppingChecks = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      shoppingItems: prev.shoppingItems.map((item) => ({ ...item, checked: false })),
-    }));
-  }, []);
-
   const addWeightEntry = useCallback(
     (kg: number, dateKey: string = todayKey, note?: string) => {
       if (!Number.isFinite(kg) || kg < 30 || kg > 160) return;
@@ -989,7 +837,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setAccent = useCallback((accent: AccentId) => {
     setState((prev) => ({
       ...prev,
-      appearance: { ...prev.appearance, accent },
+      appearance: { ...prev.appearance, accent, customAccentHex: null },
+    }));
+  }, []);
+
+  const setCustomAccentHex = useCallback((hex: string | null) => {
+    const valid = normalizeHex(hex);
+    setState((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, customAccentHex: valid },
     }));
   }, []);
 
@@ -1075,6 +931,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       state,
+      visionSettings,
       todayKey,
       todayLog,
       toggleCreatine,
@@ -1082,16 +939,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetWater,
       toggleSleep,
       togglePlanB,
-      toggleCafeteriaFallback,
       setDayNote,
       toggleSickMode,
       setRampUpRemaining,
       setMealPlan,
       toggleMealDone,
-      addCafeteriaEntry,
-      updateCafeteriaEntryGrams,
-      removeCafeteriaEntry,
-      clearTodayCafeteria,
       addFreeFoodEntries,
       updateFreeFoodEntryGrams,
       removeFreeFoodEntry,
@@ -1099,6 +951,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
+      updateVisionSettings,
       startWorkout,
       swapExerciseInWorkout,
       resetWorkoutOverrides,
@@ -1110,11 +963,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       finishWorkout,
       cancelActiveWorkout,
       setProgressionStage,
-      toggleShoppingItem,
-      addShoppingItem,
-      addRecipeIngredientsToShopping,
-      removeShoppingItem,
-      resetShoppingChecks,
       addWeightEntry,
       removeWeightEntry,
       updateProfile,
@@ -1123,6 +971,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeBodyMeasurement,
       setTheme,
       setAccent,
+      setCustomAccentHex,
       setColorMode,
       setMotionIntensity,
       toggleCalmMotion,
@@ -1137,6 +986,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
+      visionSettings,
       todayKey,
       todayLog,
       toggleCreatine,
@@ -1144,16 +994,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetWater,
       toggleSleep,
       togglePlanB,
-      toggleCafeteriaFallback,
       setDayNote,
       toggleSickMode,
       setRampUpRemaining,
       setMealPlan,
       toggleMealDone,
-      addCafeteriaEntry,
-      updateCafeteriaEntryGrams,
-      removeCafeteriaEntry,
-      clearTodayCafeteria,
       addFreeFoodEntries,
       updateFreeFoodEntryGrams,
       removeFreeFoodEntry,
@@ -1161,6 +1006,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
+      updateVisionSettings,
       startWorkout,
       swapExerciseInWorkout,
       resetWorkoutOverrides,
@@ -1172,11 +1018,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       finishWorkout,
       cancelActiveWorkout,
       setProgressionStage,
-      toggleShoppingItem,
-      addShoppingItem,
-      addRecipeIngredientsToShopping,
-      removeShoppingItem,
-      resetShoppingChecks,
       addWeightEntry,
       removeWeightEntry,
       updateProfile,
@@ -1185,6 +1026,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeBodyMeasurement,
       setTheme,
       setAccent,
+      setCustomAccentHex,
       setColorMode,
       setMotionIntensity,
       toggleCalmMotion,

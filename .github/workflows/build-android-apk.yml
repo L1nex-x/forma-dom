@@ -52,10 +52,22 @@ jobs:
       - name: Build Capacitor web bundle
         run: pnpm build:android
 
-      - name: Package OTA web bundle zip (for self-hosted Capgo updater)
+      - name: Package & verify OTA web bundle zip (for self-hosted Capgo updater)
         run: |
+          set -euo pipefail
           mkdir -p release-artifacts
-          (cd dist && zip -r "../release-artifacts/forma-web-v${{ steps.version.outputs.app_version }}.zip" .)
+          ZIP_OUT="release-artifacts/forma-web-v${{ steps.version.outputs.app_version }}.zip"
+          (cd dist && zip -r "../$ZIP_OUT" .)
+          unzip -l "$ZIP_OUT"
+          unzip -l "$ZIP_OUT" | grep -Eq '[[:space:]]index\.html$' || {
+            echo "ERROR: index.html missing in OTA zip root!"
+            exit 1
+          }
+          if unzip -l "$ZIP_OUT" | grep -Eq '[[:space:]]dist/'; then
+            echo "ERROR: OTA zip contains nested dist/ folder!"
+            exit 1
+          fi
+          sha256sum "$ZIP_OUT"
           ls -lh release-artifacts/
 
       - name: Sync Capacitor Android project
@@ -111,7 +123,7 @@ jobs:
           TAG="v${{ steps.version.outputs.app_version }}"
           APK_PATH="release-artifacts/Forma-v${{ steps.version.outputs.app_version }}.apk"
           ZIP_PATH="release-artifacts/forma-web-v${{ steps.version.outputs.app_version }}.zip"
-          NOTES="Обновление «Формы» $TAG (постоянная подпись + встроенные OTA-обновления).\n\n• Внутри приложения обновление ставится автоматически без скачивания APK.\n• Для чистой установки или обновления поверх скачай \`Forma-$TAG.apk\`."
+          NOTES="Обновление «Формы» $TAG (постоянная подпись + исправленные OTA-обновления через GitHub Pages + SHA-256).\n\n• Внутри приложения обновление скачивается напрямую без редиректов и без APK.\n• Для чистой установки или обновления нативной оболочки скачай \`Forma-$TAG.apk\`."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_PATH" "$ZIP_PATH" --clobber
           else

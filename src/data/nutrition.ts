@@ -1,4 +1,4 @@
-import type { MealPlan, MealPlanId, ShoppingCategory, ShoppingItem } from '../types/app';
+import type { MealPlan, MealPlanId } from '../types/app';
 
 export const MACRO_TARGETS = {
   kcal: '2700–2850',
@@ -51,7 +51,7 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
       {
         id: 'cl-3',
         time: '13:30',
-        label: 'Обед в столовой колледжа',
+        label: 'Обед (учёба или дом)',
         description:
           'Гарнир (макароны / рис / гречка / пюре) + куриное блюдо + суп или салат + кусок хлеба + чай/компот.',
         approxMacros: '~650 ккал · 25 г Б',
@@ -111,7 +111,7 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
       {
         id: 'lv-3',
         time: '13:30',
-        label: 'Обед в столовой колледжа',
+        label: 'Обед (учёба или дом)',
         description: 'Первое + гарнир + курица/запеканка + кусок хлеба + напиток.',
         approxMacros: '~650 ккал · 25 г Б',
         approxKcal: 650,
@@ -170,8 +170,8 @@ export const MEAL_PLANS: Record<MealPlanId, MealPlan> = {
       {
         id: 'hm-3',
         time: '13:30',
-        label: 'Обед в столовой колледжа',
-        description: 'Стандартный обед в столовой (гарнир, курица/суп, хлеб, чай/компот).',
+        label: 'Обед (учёба или дом)',
+        description: 'Стандартный обед (гарнир, курица/суп, хлеб, чай/компот).',
         approxMacros: '~650 ккал · 25 г Б',
         approxKcal: 650,
         approxProtein: 25,
@@ -272,133 +272,12 @@ export const SUBSTITUTIONS = {
     '2 горячих бутерброда с сыром + стакан молока/йогурта → +420 ккал без тяжести',
     '2 куска хлеба с арахисовой пастой + сладкий чай → +380 ккал',
   ],
-  cafeteriaRescue: {
-    title: 'Что делать, если в столовой дали рыбу, сосиски или нелюбимое мясо?',
-    text: 'Не давись и не пропускай обед: спокойно съешь гарнир, суп, кусок хлеба и компот (это уже нужные углеводы на пары). А дома к полднику или ужину просто докинь лишние +50 г курицы или баночку греческого йогурта — суточный белок полностью закроется.',
-  },
 };
 
-export const SHOPPING_CATEGORY_LABELS: Record<ShoppingCategory, string> = {
-  proteins: 'Белки',
-  carbs: 'Сложные углеводы',
-  fats: 'Жиры',
-  produce: 'Овощи и фрукты',
-  snacks: 'Перекусы в колледж и дома',
-};
-
-export const SHOPPING_CATEGORY_ORDER: ShoppingCategory[] = [
-  'proteins',
-  'carbs',
-  'fats',
-  'produce',
-  'snacks',
-];
-
-export const DEFAULT_SHOPPING_ITEMS: ShoppingItem[] = [
-  // Белки
-  {
-    id: 'sh-p1',
-    category: 'proteins',
-    name: 'Куриное филе бедра и/или грудки',
-    note: '1–1,5 кг на неделю (бедро сочнее)',
-    checked: false,
-  },
-  {
-    id: 'sh-p2',
-    category: 'proteins',
-    name: 'Греческий йогурт (Teos / Epica / Савушкин)',
-    note: '4–5 баночек, 7–10 г белка на 100 г',
-    checked: false,
-  },
-  {
-    id: 'sh-p3',
-    category: 'proteins',
-    name: 'Сыр твёрдый (Российский / Тильзитер / Гауда)',
-    note: '300–400 г на неделю',
-    checked: false,
-  },
-  {
-    id: 'sh-p4',
-    category: 'proteins',
-    name: 'Мягкий творог или творог 5%',
-    note: 'На чередование с йогуртом',
-    checked: false,
-  },
-
-  // Сложные углеводы
-  { id: 'sh-c1', category: 'carbs', name: 'Макароны из твёрдых сортов', checked: false },
-  { id: 'sh-c2', category: 'carbs', name: 'Рис и гречка', checked: false },
-  {
-    id: 'sh-c3',
-    category: 'carbs',
-    name: 'Овсяные хлопья (варки 3–10 мин)',
-    checked: false,
-  },
-  { id: 'sh-c4', category: 'carbs', name: 'Картофель', checked: false },
-  {
-    id: 'sh-c5',
-    category: 'carbs',
-    name: 'Хлеб (тостовый/зерновой) и тонкий лаваш',
-    note: 'Для быстрых сырных конвертиков',
-    checked: false,
-  },
-
-  // Жиры
-  {
-    id: 'sh-f1',
-    category: 'fats',
-    name: 'Сливочное и растительное масло',
-    checked: false,
-  },
-  { id: 'sh-f2', category: 'fats', name: 'Сметана 15–20%', checked: false },
-  {
-    id: 'sh-f3',
-    category: 'fats',
-    name: 'Арахис / грецкие орехи / арахисовая паста',
-    note: 'Лёгкий добор калорий',
-    checked: false,
-  },
-
-  // Овощи и фрукты
-  { id: 'sh-v1', category: 'produce', name: 'Бананы', note: '1–1,5 кг', checked: false },
-  { id: 'sh-v2', category: 'produce', name: 'Яблоки и мандарины', checked: false },
-  {
-    id: 'sh-v3',
-    category: 'produce',
-    name: 'Огурцы, помидоры, капуста',
-    checked: false,
-  },
-  {
-    id: 'sh-v4',
-    category: 'produce',
-    name: 'Замороженная овощная смесь',
-    note: 'На сковороду к курице за 5 мин',
-    checked: false,
-  },
-
-  // Перекусы
-  {
-    id: 'sh-s1',
-    category: 'snacks',
-    name: 'Питьевые йогурты / ряженка (280–300 мл)',
-    note: 'Компактно в рюкзак на пары',
-    checked: false,
-  },
-  { id: 'sh-s2', category: 'snacks', name: 'Молоко (1–2 л)', checked: false },
-  {
-    id: 'sh-s3',
-    category: 'snacks',
-    name: 'Творожные сырки / овсяное печенье / пряники',
-    checked: false,
-  },
-  { id: 'sh-s4', category: 'snacks', name: 'Мёд, варенье, какао-порошок', checked: false },
-];
-
-/** Считает примерные ккал, Б, Ж, У за день (отмеченные приёмы + столовая + свободный ввод) */
+/** Считает примерные ккал, Б, Ж, У за день (отмеченные приёмы плана + записанная еда) */
 export function calculateDailyNutritionTotals(
   selectedMealPlanId: MealPlanId,
   mealsDone: Record<string, boolean>,
-  cafeteriaEntries: { kcal: number; protein: number }[],
   freeFoodEntries: { kcal: number; protein: number; fat: number; carbs: number }[] = [],
 ): {
   kcal: number;
@@ -409,7 +288,6 @@ export function calculateDailyNutritionTotals(
   totalMeals: number;
 } {
   const plan = MEAL_PLANS[selectedMealPlanId] ?? MEAL_PLANS.classic;
-  const hasCafeteriaItems = cafeteriaEntries.length > 0;
 
   let kcal = 0;
   let protein = 0;
@@ -420,29 +298,16 @@ export function calculateDailyNutritionTotals(
   for (const meal of plan.meals) {
     if (mealsDone[meal.id]) {
       mealsCount += 1;
-      const isCafeteriaMeal = meal.label.toLowerCase().includes('столов');
-      if (!(isCafeteriaMeal && hasCafeteriaItems)) {
-        kcal += meal.approxKcal;
-        protein += meal.approxProtein;
-        // Оценочные Ж и У для планового приёма (~26% ккал от жиров, остаток — углеводы)
-        const estFat = Math.round((meal.approxKcal * 0.25) / 9);
-        const estCarbs = Math.max(
-          0,
-          Math.round((meal.approxKcal - meal.approxProtein * 4 - estFat * 9) / 4),
-        );
-        fat += estFat;
-        carbs += estCarbs;
-      }
+      kcal += meal.approxKcal;
+      protein += meal.approxProtein;
+      const estFat = Math.round((meal.approxKcal * 0.25) / 9);
+      const estCarbs = Math.max(
+        0,
+        Math.round((meal.approxKcal - meal.approxProtein * 4 - estFat * 9) / 4),
+      );
+      fat += estFat;
+      carbs += estCarbs;
     }
-  }
-
-  for (const entry of cafeteriaEntries) {
-    kcal += entry.kcal;
-    protein += entry.protein;
-    const estFat = Math.round((entry.kcal * 0.27) / 9);
-    const estCarbs = Math.max(0, Math.round((entry.kcal - entry.protein * 4 - estFat * 9) / 4));
-    fat += estFat;
-    carbs += estCarbs;
   }
 
   for (const entry of freeFoodEntries) {

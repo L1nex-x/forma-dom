@@ -33,8 +33,67 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build production bundle
+      - name: Build Capacitor OTA bundle (base='/') & generate ota/manifest.json
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          pnpm build:android
+
+          rm -rf ota-staging
+          mkdir -p ota-staging
+          (cd dist && zip -r "../ota-staging/forma-bundle.zip" .)
+
+          echo "=== Verifying OTA zip root structure ==="
+          unzip -l ota-staging/forma-bundle.zip
+          unzip -l ota-staging/forma-bundle.zip | grep -Eq '[[:space:]]index\.html$' || {
+            echo "ERROR: index.html is missing from zip root!"
+            exit 1
+          }
+          if unzip -l ota-staging/forma-bundle.zip | grep -Eq '[[:space:]]dist/'; then
+            echo "ERROR: zip contains unexpected dist/ wrapper directory!"
+            exit 1
+          fi
+
+          SHA256=$(sha256sum ota-staging/forma-bundle.zip | awk '{print $1}')
+          echo "OTA bundle SHA-256: $SHA256"
+
+          VERSION="$VERSION" SHA256="$SHA256" node -e '
+            const fs = require("fs");
+            const v = process.env.VERSION;
+            const sha = process.env.SHA256.trim().toLowerCase();
+            if (!/^[a-f0-9]{64}$/.test(sha)) {
+              throw new Error("Invalid SHA-256 checksum: " + sha);
+            }
+            const manifest = {
+              version: v,
+              url: "https://l1nex-x.github.io/forma-dom/ota/forma-bundle.zip",
+              sha256: sha,
+              notes: "Свежее обновление «Формы» v" + v + ": улучшения интерфейса, стабильности и новых функций.",
+              apkUrl: "https://github.com/L1nex-x/forma-dom/releases/download/v" + v + "/Forma-v" + v + ".apk",
+              releaseUrl: "https://github.com/L1nex-x/forma-dom/releases/tag/v" + v,
+              publishedAt: new Date().toISOString(),
+            };
+            fs.writeFileSync("ota-staging/manifest.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+
+          echo "=== Verifying ota/manifest.json ==="
+          node -e '
+            const m = JSON.parse(require("fs").readFileSync("ota-staging/manifest.json", "utf8"));
+            if (!m.version || !m.url.startsWith("https://") || !/^[a-f0-9]{64}$/.test(m.sha256)) {
+              throw new Error("Invalid OTA manifest");
+            }
+            console.log("Manifest OK:", m.version, m.sha256);
+          '
+
+      - name: Build Web PWA bundle (base='/forma-dom/')
         run: pnpm build
+
+      - name: Attach OTA channel files to dist/ota/
+        run: |
+          mkdir -p dist/ota
+          cp ota-staging/forma-bundle.zip dist/ota/forma-bundle.zip
+          cp ota-staging/manifest.json dist/ota/manifest.json
+          ls -lh dist/ota/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

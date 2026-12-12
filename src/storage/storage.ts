@@ -1,4 +1,4 @@
-import { DEFAULT_DISLIKED_FOODS, DEFAULT_SHOPPING_ITEMS } from '../data/nutrition';
+import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
 import type {
   AccentId,
   AppearancePreferences,
@@ -17,12 +17,15 @@ import type {
   ThemeId,
   TipPreferences,
   UserProfile,
+  VisionScannerSettings,
   WorkoutId,
 } from '../types/app';
+import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
 const STORAGE_KEY = 'forma_pwa_state_v1';
+const VISION_STORAGE_KEY = 'forma_vision_settings_v1';
 
 const VALID_THEMES: ThemeId[] = [
   'graphite',
@@ -59,6 +62,7 @@ export function createDefaultAppearance(): AppearancePreferences {
   return {
     theme: 'graphite',
     accent: 'ochre',
+    customAccentHex: null,
     colorMode: 'vivid',
     motionIntensity: 'max',
     calmMotion: false,
@@ -69,7 +73,6 @@ export function createDefaultAppearance(): AppearancePreferences {
 
 export function createDefaultTips(): TipPreferences {
   return {
-    showCafeteriaWarning: true,
     showSleepHint: true,
     showProgressionHints: true,
     showEyeSafetyHint: true,
@@ -117,7 +120,6 @@ export function createEmptyDailyLog(date: Date = new Date()): DailyLog {
     selectedMealPlanId: getDefaultMealPlanForDate(date),
     mealsDone: {},
     planBActive: false,
-    cafeteriaFallback: false,
     cafeteriaEntries: [],
     freeFoodEntries: [],
     note: '',
@@ -146,7 +148,7 @@ export function createInitialState(): AppState {
     },
     activeSession: null,
     workoutHistory: [],
-    shoppingItems: DEFAULT_SHOPPING_ITEMS.map((item) => ({ ...item })),
+    shoppingItems: [],
     weightEntries: [
       {
         id: 'start-weight',
@@ -159,6 +161,53 @@ export function createInitialState(): AppState {
   };
 }
 
+export function createDefaultVisionSettings(): VisionScannerSettings {
+  return {
+    provider: 'gemini',
+    apiKey: '',
+    model: 'gemini-2.5-flash',
+    proxyUrl: '',
+    openaiBaseUrl: 'https://openrouter.ai/api/v1',
+  };
+}
+
+/** Отдельное локальное хранилище ключей ИИ-сканера (не экспортируется в JSON-бэкапы) */
+export function loadVisionSettings(): VisionScannerSettings {
+  const defaults = createDefaultVisionSettings();
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const raw = window.localStorage.getItem(VISION_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<VisionScannerSettings>;
+    return {
+      provider: parsed.provider === 'openai-compatible' ? 'openai-compatible' : 'gemini',
+      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
+      model:
+        typeof parsed.model === 'string' && parsed.model.trim()
+          ? parsed.model.trim()
+          : parsed.provider === 'openai-compatible'
+            ? 'google/gemini-2.5-flash'
+            : defaults.model,
+      proxyUrl: typeof parsed.proxyUrl === 'string' ? parsed.proxyUrl.trim() : '',
+      openaiBaseUrl:
+        typeof parsed.openaiBaseUrl === 'string' && parsed.openaiBaseUrl.trim()
+          ? parsed.openaiBaseUrl.trim()
+          : defaults.openaiBaseUrl,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveVisionSettings(settings: VisionScannerSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(VISION_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 function normalizeAppearance(raw: unknown): AppearancePreferences {
   const defaults = createDefaultAppearance();
   if (!raw || typeof raw !== 'object') return defaults;
@@ -167,7 +216,6 @@ function normalizeAppearance(raw: unknown): AppearancePreferences {
     accent?: string;
   };
 
-  // Мягкая миграция старых тем/акцентов из v2.0/v2.1
   const rawTheme = obj.theme === 'warm' ? 'sakura' : obj.theme;
   const rawAccent = obj.accent === 'sage' ? 'mint' : obj.accent === 'plum' ? 'rose' : obj.accent;
 
@@ -187,6 +235,7 @@ function normalizeAppearance(raw: unknown): AppearancePreferences {
       rawAccent && VALID_ACCENTS.includes(rawAccent as AccentId)
         ? (rawAccent as AccentId)
         : defaults.accent,
+    customAccentHex: normalizeHex(obj.customAccentHex),
     colorMode:
       obj.colorMode && VALID_COLOR_MODES.includes(obj.colorMode)
         ? obj.colorMode
@@ -204,10 +253,6 @@ function normalizeTips(raw: unknown): TipPreferences {
   if (!raw || typeof raw !== 'object') return defaults;
   const obj = raw as Partial<TipPreferences>;
   return {
-    showCafeteriaWarning:
-      typeof obj.showCafeteriaWarning === 'boolean'
-        ? obj.showCafeteriaWarning
-        : defaults.showCafeteriaWarning,
     showSleepHint:
       typeof obj.showSleepHint === 'boolean' ? obj.showSleepHint : defaults.showSleepHint,
     showProgressionHints:
@@ -240,29 +285,37 @@ function normalizeSickMode(raw: unknown): SickModeState {
   };
 }
 
-function normalizeCafeteriaEntries(raw: unknown): CafeteriaLogEntry[] {
+function convertLegacyCafeteriaToFreeFood(raw: unknown): FreeFoodEntry[] {
   if (!Array.isArray(raw)) return [];
-  const entries: CafeteriaLogEntry[] = [];
+  const entries: FreeFoodEntry[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const obj = item as Partial<CafeteriaLogEntry>;
     if (typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    const grams =
+      typeof obj.grams === 'number' && Number.isFinite(obj.grams)
+        ? Math.max(10, Math.round(obj.grams))
+        : 150;
+    const kcal =
+      typeof obj.kcal === 'number' && Number.isFinite(obj.kcal)
+        ? Math.max(0, Math.round(obj.kcal))
+        : 0;
+    const protein =
+      typeof obj.protein === 'number' && Number.isFinite(obj.protein)
+        ? Math.max(0, Math.round(obj.protein))
+        : 0;
+    const estFat = Math.round((kcal * 0.27) / 9);
+    const estCarbs = Math.max(0, Math.round((kcal - protein * 4 - estFat * 9) / 4));
     entries.push({
-      id: typeof obj.id === 'string' ? obj.id : `caf-${entries.length + 1}`,
-      itemId: typeof obj.itemId === 'string' ? obj.itemId : undefined,
+      id: typeof obj.id === 'string' ? `legacy-${obj.id}` : `legacy-caf-${entries.length + 1}`,
       name: obj.name.trim(),
-      grams:
-        typeof obj.grams === 'number' && Number.isFinite(obj.grams)
-          ? Math.max(10, Math.round(obj.grams))
-          : 150,
-      kcal:
-        typeof obj.kcal === 'number' && Number.isFinite(obj.kcal)
-          ? Math.max(0, Math.round(obj.kcal))
-          : 0,
-      protein:
-        typeof obj.protein === 'number' && Number.isFinite(obj.protein)
-          ? Math.max(0, Math.round(obj.protein))
-          : 0,
+      grams,
+      unitSummary: `${grams} г`,
+      kcal,
+      protein,
+      fat: estFat,
+      carbs: estCarbs,
+      source: 'legacy-cafeteria',
     });
   }
   return entries;
@@ -301,6 +354,17 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
         typeof obj.carbs === 'number' && Number.isFinite(obj.carbs)
           ? Math.max(0, Math.round(obj.carbs))
           : 0,
+      source:
+        obj.source === 'photo' || obj.source === 'legacy-cafeteria' || obj.source === 'text'
+          ? obj.source
+          : 'text',
+      components: Array.isArray(obj.components)
+        ? obj.components.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+        : undefined,
+      confidence:
+        obj.confidence === 'high' || obj.confidence === 'medium' || obj.confidence === 'low'
+          ? obj.confidence
+          : undefined,
     });
   }
   return entries;
@@ -418,8 +482,9 @@ function normalizeCustomExercises(raw: unknown): Exercise[] {
 }
 
 /**
- * Безопасная миграция сохранённого состояния (v1 / v2 → schemaVersion 3)
- * и старых JSON-бэкапов без потери истории тренировок, весов и дневников.
+ * Безопасная миграция сохранённого состояния (v1–v7 → schemaVersion 8)
+ * и старых JSON-бэкапов без потери истории тренировок, весов и питания.
+ * Записи старой вкладки «Столовая» бережно переносятся в `freeFoodEntries`.
  */
 export function migrateState(parsed: Partial<AppState>): AppState {
   const fallback = createInitialState();
@@ -432,6 +497,15 @@ export function migrateState(parsed: Partial<AppState>): AppState {
         rawLog.selectedMealPlanId && VALID_MEAL_PLANS.includes(rawLog.selectedMealPlanId)
           ? rawLog.selectedMealPlanId
           : 'classic';
+
+      const normalizedFree = normalizeFreeFoodEntries(rawLog.freeFoodEntries);
+      const migratedCafeteria = convertLegacyCafeteriaToFreeFood(rawLog.cafeteriaEntries);
+      const existingIds = new Set(normalizedFree.map((e) => e.id));
+      const mergedFood: FreeFoodEntry[] = [
+        ...normalizedFree,
+        ...migratedCafeteria.filter((e) => !existingIds.has(e.id)),
+      ];
+
       dailyLogs[dateKey] = {
         creatineDone: Boolean(rawLog.creatineDone),
         waterMl:
@@ -442,9 +516,8 @@ export function migrateState(parsed: Partial<AppState>): AppState {
         selectedMealPlanId: planId,
         mealsDone: rawLog.mealsDone && typeof rawLog.mealsDone === 'object' ? rawLog.mealsDone : {},
         planBActive: Boolean(rawLog.planBActive),
-        cafeteriaFallback: Boolean(rawLog.cafeteriaFallback),
-        cafeteriaEntries: normalizeCafeteriaEntries(rawLog.cafeteriaEntries),
-        freeFoodEntries: normalizeFreeFoodEntries(rawLog.freeFoodEntries),
+        cafeteriaEntries: [],
+        freeFoodEntries: mergedFood,
         note: typeof rawLog.note === 'string' ? rawLog.note : '',
         sickDay: Boolean(rawLog.sickDay),
       };
@@ -485,10 +558,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     dailyLogs: Object.keys(dailyLogs).length > 0 ? dailyLogs : fallback.dailyLogs,
     activeSession: parsed.activeSession ?? null,
     workoutHistory: Array.isArray(parsed.workoutHistory) ? parsed.workoutHistory : [],
-    shoppingItems:
-      Array.isArray(parsed.shoppingItems) && parsed.shoppingItems.length > 0
-        ? parsed.shoppingItems
-        : fallback.shoppingItems,
+    shoppingItems: [],
     weightEntries,
     bodyMeasurements: normalizeBodyMeasurements(parsed.bodyMeasurements),
   };

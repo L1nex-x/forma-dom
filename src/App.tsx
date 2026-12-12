@@ -8,13 +8,14 @@ import { BrandMark } from './design-system/BrandMark';
 import { ParticleLayer } from './design-system/ParticleLayer';
 import { WakeLockIndicator } from './design-system/WakeLockIndicator';
 import { ProgressPage } from './features/calendar/ProgressPage';
+import { FoodPhotoScannerModal } from './features/nutrition/FoodPhotoScannerModal';
 import { NutritionPage, type NutritionTab } from './features/nutrition/NutritionPage';
 import { SettingsModal } from './features/settings/SettingsModal';
 import { UpdateSheet } from './features/settings/UpdateSheet';
 import { TodayPage } from './features/today/TodayPage';
 import { ActiveTimerBar } from './features/workouts/ActiveTimerBar';
 import { WorkoutPage } from './features/workouts/WorkoutPage';
-import { registerAndroidBackHandler } from './storage/native';
+import { isNativeApp, registerAndroidBackHandler } from './storage/native';
 import { APP_VERSION, type AppUpdateInfo, checkForAppUpdate } from './storage/updater';
 import type { TabId, WorkoutId } from './types/app';
 
@@ -26,13 +27,17 @@ interface BeforeInstallPromptEvent extends Event {
 function AppShell() {
   const { state } = useApp();
   const [activeTab, setActiveTab] = useState<TabId>('today');
-  const [nutritionTab, setNutritionTab] = useState<NutritionTab>('meals');
+  const [nutritionTab, setNutritionTab] = useState<NutritionTab>('log');
   const [nutritionFocusSignal, setNutritionFocusSignal] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocusProfile, setSettingsFocusProfile] = useState(false);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
 
-  // Встроенная проверка обновлений (OTA + GitHub Releases)
+  // Глобальная шторка ИИ-сканера еды по фото (доступна с «Сегодня» и «Питания»)
+  const [photoScannerOpen, setPhotoScannerOpen] = useState(false);
+  const [photoScannerFile, setPhotoScannerFile] = useState<File | null>(null);
+
+  // Встроенная проверка обновлений (GitHub Pages OTA + GitHub Releases)
   const [runningVersion, setRunningVersion] = useState(APP_VERSION);
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null);
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false);
@@ -54,6 +59,12 @@ function AppShell() {
 
   // Тихая фоновая проверка обновлений (не чаще раза в 3 часа, 0 влияния на старт)
   useEffect(() => {
+    const isLocalPreview =
+      !isNativeApp() &&
+      typeof window !== 'undefined' &&
+      (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
+    if (isLocalPreview) return;
+
     const timer = window.setTimeout(() => {
       void checkForAppUpdate(false).then((res) => {
         setRunningVersion(res.currentVersion);
@@ -73,6 +84,11 @@ function AppShell() {
         openDialog.close();
         return true;
       }
+      if (photoScannerOpen) {
+        setPhotoScannerOpen(false);
+        setPhotoScannerFile(null);
+        return true;
+      }
       if (updateSheetOpen) {
         setUpdateSheetOpen(false);
         return true;
@@ -87,7 +103,7 @@ function AppShell() {
       }
       return false;
     });
-  }, [activeTab, settingsOpen, updateSheetOpen]);
+  }, [activeTab, photoScannerOpen, settingsOpen, updateSheetOpen]);
 
   const handleInstallPwa = useCallback(async () => {
     if (!installEvent) return;
@@ -113,11 +129,21 @@ function AppShell() {
 
   const handleOpenFreeFood = useCallback(() => {
     startTransition(() => {
-      setNutritionTab('free');
+      setNutritionTab('log');
       setNutritionFocusSignal((n) => n + 1);
       setActiveTab('nutrition');
     });
     window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
+  const handleOpenPhotoScanner = useCallback((file?: File) => {
+    setPhotoScannerFile(file ?? null);
+    setPhotoScannerOpen(true);
+  }, []);
+
+  const handleClosePhotoScanner = useCallback(() => {
+    setPhotoScannerOpen(false);
+    setPhotoScannerFile(null);
   }, []);
 
   const handleCloseSettings = useCallback(() => {
@@ -140,7 +166,7 @@ function AppShell() {
   return (
     <TimerProvider soundEnabled={state.soundEnabled} vibrationEnabled={state.vibrationEnabled}>
       <div className="min-h-dvh bg-canvas text-ink">
-        {/* Чистая верхняя шапка */}
+        {/* Чистая минималистичная шапка без лишних подписей */}
         <header className="safe-top-header sticky top-0 z-30 bg-canvas">
           <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-2 px-4">
             <button
@@ -149,15 +175,9 @@ function AppShell() {
               className="flex min-w-0 items-center gap-2.5 text-left transition-transform duration-100 active:scale-[0.97]"
             >
               <BrandMark className="h-8 w-8 shrink-0 rounded-[10px]" />
-              <div className="min-w-0">
-                <span className="font-display block truncate text-[16px] leading-none font-extrabold text-ink">
-                  Форма
-                </span>
-                <span className="mt-0.5 block font-mono text-[10px] leading-none text-ink-subtle tabular-nums">
-                  {state.profile.startWeightKg.toFixed(1).replace('.', ',')} →{' '}
-                  {state.profile.targetWeightMin}–{state.profile.targetWeightMax} кг
-                </span>
-              </div>
+              <span className="font-display truncate text-[17px] leading-none font-extrabold tracking-[-0.02em] text-ink">
+                Форма
+              </span>
             </button>
 
             <div className="flex shrink-0 items-center gap-1.5">
@@ -165,7 +185,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => setUpdateSheetOpen(true)}
-                  className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-extrabold text-accent-bright active:scale-[0.95]"
+                  className="btn-subtle inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-extrabold text-accent-bright"
                 >
                   <Sparkles className="h-3.5 w-3.5" />v{availableUpdate.version}
                 </button>
@@ -177,7 +197,7 @@ function AppShell() {
                   setSettingsFocusProfile(false);
                   setSettingsOpen(true);
                 }}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-muted transition-transform duration-100 hover:text-ink active:scale-[0.94]"
+                className="btn-subtle relative flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
                 aria-label="Настройки и оформление"
               >
                 <Settings className="h-[18px] w-[18px]" />
@@ -200,6 +220,7 @@ function AppShell() {
                 onGoToWorkout={handleGoToWorkout}
                 onGoToTab={handleSelectTab}
                 onOpenFreeFood={handleOpenFreeFood}
+                onOpenPhotoScanner={handleOpenPhotoScanner}
               />
             )}
             {activeTab === 'workout' && (
@@ -213,6 +234,7 @@ function AppShell() {
                 subTab={nutritionTab}
                 onSelectSubTab={setNutritionTab}
                 focusSignal={nutritionFocusSignal}
+                onOpenPhotoScanner={handleOpenPhotoScanner}
               />
             )}
             {activeTab === 'progress' && (
@@ -234,7 +256,14 @@ function AppShell() {
           hasActiveWorkout={state.activeSession !== null}
         />
 
-        {/* Шторка настроек, тем и показателей */}
+        {/* Шторка ИИ-распознавания еды по фото */}
+        <FoodPhotoScannerModal
+          open={photoScannerOpen}
+          initialFile={photoScannerFile}
+          onClose={handleClosePhotoScanner}
+        />
+
+        {/* Шторка настроек, тем, RGB-акцента и показателей */}
         <SettingsModal
           open={settingsOpen}
           initialExpandProfile={settingsFocusProfile}

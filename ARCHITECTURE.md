@@ -1,7 +1,7 @@
-# Архитектура приложения «Форма» v3.5
+# Архитектура приложения «Форма» v4.0
 
-«Форма» — персональное офлайн-приложение для домашних тренировок, свободного и планового учёта питания, рецептов без блендера, столовой и дневника прогресса. Работает в двух форматах из одной кодовой базы:
-- **Android-приложение (`.apk`)** через Capacitor 9 (`pnpm build:android` → `dist/` с `base: '/'`) с поддержкой встроенных **OTA-обновлений интерфейса** (`@capgo/capacitor-updater`, self-hosted через GitHub Releases);
+«Форма» — персональное мобильное приложение для домашних тренировок, учёта питания (текстом и по фото через Vision AI), рецептов без блендера и дневника прогресса. Работает в двух форматах из одной кодовой базы:
+- **Android-приложение (`.apk`)** через Capacitor 9 (`pnpm build:android` → `dist/` с `base: '/'`) с прямыми **OTA-обновлениями интерфейса** (`@capgo/capacitor-updater@9`, проверка `SHA-256`, без 302-редиректов через GitHub Pages);
 - **Веб-PWA** на GitHub Pages (`pnpm build` → `dist/` с `base: '/forma-dom/'` и Service Worker).
 
 ---
@@ -10,77 +10,60 @@
 
 ```text
 src/
-├── design-system/      # 8 тем × 12 акцентов, ParticleLayer (120 Гц Canvas), ActivityRings, RollingNumber, BrandMark, BottomNav, ModalDialog (enter+exit)
+├── design-system/      # 8 тем × 12 акцентов + RGB ColorWheelPicker, ActivityRings (анимация всех 3 колец), ParticleLayer (120 Гц Canvas), RollingNumber, BrandMark, BottomNav, ModalDialog (enter+exit)
 ├── data/               # Чистые типизированные данные отдельно от UI
-│   ├── exercises.ts    # Библиотека домашних упражнений (39 шт. по 7 мышечным группам)
+│   ├── exercises.ts    # Библиотека домашних упражнений (85 шт. по 7 мышечным группам + фильтры инвентаря)
+│   ├── exercisesExtra.ts # Расширенная база домашних упражнений (свой вес, мини-штанга, гантель, диван/стул, рюкзак)
 │   ├── workouts.ts     # Недельное расписание, программы дней, разминки, 4 ступени прогрессии
 │   ├── recipes.ts      # 24 рецепта без блендера + теги продуктов для офлайн-подбора
-│   ├── cafeteria.ts    # Каталог блюд студенческой столовой с КБЖУ на 100 г
-│   ├── foodDatabase.ts # Офлайн-база ~125 повседневных продуктов/блюд/напитков с синонимами и порциями (шт/кусок/стакан/ложка/банка)
-│   └── nutrition.ts    # Ориентиры КБЖУ, 4 рациона, расчёт реальных БЖУ дня, список покупок
-├── storage/            # Локальное хранилище, версионирование схемы, нативный мост и автообновления
-│   ├── storage.ts      # schemaVersion: 7 (freeFoodEntries), миграции v1–v6 → v7 без потерь, дебаунс сохранения, JSON-бэкап
+│   ├── foodDatabase.ts # Офлайн-база ~125 повседневных продуктов/блюд/напитков с синонимами и порциями
+│   └── nutrition.ts    # Ориентиры КБЖУ, 4 конструктора рациона, расчёт реальных БЖУ дня
+├── storage/            # Локальное хранилище, версионирование схемы, нативный мост и OTA-обновлятор
+│   ├── storage.ts      # schemaVersion: 8, миграции v1–v7 → v8 без потерь (старые записи столовой переносятся в freeFoodEntries), отдельное локальное хранение ключей Vision AI (forma_vision_settings_v1)
 │   ├── native.ts       # Capacitor StatusBar, Haptics, KeepAwake, кнопка «Назад» Android
-│   └── updater.ts      # Чекер релизов GitHub API (кэш 3 ч) + self-hosted OTA через @capgo/capacitor-updater
+│   └── updater.ts      # Проверка https://l1nex-x.github.io/forma-dom/ota/manifest.json + SHA-256 checksum для @capgo/capacitor-updater@9 (резерв — GitHub Releases)
 ├── context/
-│   ├── AppContext.tsx  # Основное состояние приложения (без тиков таймера)
+│   ├── AppContext.tsx  # Основное состояние приложения и visionSettings (без тиков таймера)
 │   └── TimerContext.tsx# Изолированный контекст таймера отдыха/планки/готовки (для стабильных 120 Гц)
 ├── features/           # Экраны и компоненты по доменам
-│   ├── today/          # Главный Hero-экран, плавная шторка паузы (SickModeSheet), плитки воды/креатина/сна, полоса питания с +Еда
-│   ├── workouts/       # Тренировка, табличная матрица подходов, SVG-схемы, шторка замены и итогов
-│   ├── nutrition/      # Hero КБЖУ, свободный ввод еды (FreeFoodSection), рационы, столовая, подбор, рецепты, покупки
+│   ├── today/          # Атмосферный Hero с 3 анимированными кольцами и кнопкой камеры, широкая карточка воды, симметричная пара Креатин+Сон, полоса питания
+│   ├── workouts/       # Тренировка, табличная матрица подходов, 85 упражнений с поиском и фильтром инвентаря (ExercisePickerModal), SVG-схемы, итоги
+│   ├── nutrition/      # Чистые 3 вкладки (Еда дня · Рационы · Рецепты), ИИ-сканер еды по фото (FoodPhotoScannerModal), офлайн-парсер (FreeFoodSection), подбор рецептов, шторка нелюбимых продуктов
 │   ├── calendar/       # Живой календарь статусов, сводка дня (DayDetailModal), паспорт формы, WeightChart (EWMA-тренд + скраббинг)
-│   └── settings/       # 8 тем, 12 акцентов, режим цветов, 3 уровня анимаций, показатели, проверка обновлений (UpdateSheet), JSON-бэкап
+│   └── settings/       # 8 тем, 12 акцентов, RGB-цветовой круг (ColorWheelPicker), настройки ИИ-сканера по фото, 3 уровня анимаций, показатели, поэтапная шторка OTA (UpdateSheet), JSON-бэкап
 ├── hooks/              # useWakeLock (Capacitor KeepAwake + Web Wake Lock API)
 ├── types/              # Строгие TypeScript-интерфейсы (src/types/app.ts)
-└── utils/              # Даты/серии, статистика тренировок, foodParser (свободный ввод еды), подбор рецептов, звук/вибрация
+└── utils/              # colorMath (HSV/RGB/WCAG-контраст), foodVision (Canvas-сжатие + Gemini/OpenRouter Vision API), foodParser, recipeMatcher, workoutStats, dates, sound
 ```
 
 ---
 
-## 2. Дизайн-система (`unslop` v3.5) и шрифты
-- **Единый студийный язык от Hero:** все экраны («Сегодня», «Тренировка», «Питание», «Прогресс», шторки и настройки) построены на глубине тональных поверхностей (`canvas → surface → surface-raised`), `1px` hairlines и жёсткой «диете текста».
-- **Локальные шрифты (100% офлайн с полной кириллицей):** `Geologica Variable` (заголовки), `Onest Variable` (текст), `JetBrains Mono Variable` (`tabular-nums` для всех цифр).
-- **8 тем × 12 акцентов + 2 режима палитры:**
-  - Темы: `graphite`, `amoled`, `light`, `paper`, `ocean`, `matcha`, `twilight`, `sakura`.
-  - Акценты: `ochre`, `rose`, `coral`, `mint`, `cobalt`, `teal`, `lavender`, `lime`, `terracotta`, `sky`, `amber`, `steel`.
-  - В разделе «Питание» весь интерфейс (Hero-аура, активные вкладки, рационы, время, кнопки) строго следует активной теме и `var(--accent)` — без фиксированных «залипших» жёлтых акцентов.
-  - В режиме `uniform` («Строгий акцент») все вспомогательные цвета и полосы БЖУ сводятся к единому `var(--accent)`.
+## 2. Дизайн-система (`unslop` v4.0)
+- **Благородная аппаратная тактильность (Teenage Engineering / Braun / Linear / Apple):** объёмные кнопки `.btn-primary` и `.btn-subtle` с тонким верхним световым бликом (`inset 0 1px 0`), микро-градиентом поверхности `4–7%`, внутренним нижним контуром и собранным ходом нажатия (`translateY(1.5px) scale(0.985)`) — строго на 120 Гц без тяжёлых размытых теней и без «дуолинго-ступенек».
+- **8 тем × 12 пресетов + свободный RGB-круг:** пользовательский акцент `customAccentHex` обновляется через `requestAnimationFrame` на 120 Гц и автоматически пересчитывает контраст текста `--accent-on` по WCAG 2.1 (с прогрессивным `@supports (color: contrast-color(red))`).
+- **Локальные шрифты (100% офлайн с кириллицей):** `Geologica Variable`, `Onest Variable`, `JetBrains Mono Variable` (`tabular-nums`).
 
 ---
 
-## 3. Как легко расширять приложение
-
-### Добавить продукт в базу свободного ввода
-1. Открой `src/data/foodDatabase.ts` и добавь строку в `RAW_FOODS` (`id`, название, синонимы, категория, ккал/Б/Ж/У на 100 г, вес по умолчанию и типовые единицы `U_PIECE` / `U_SLICE` / `U_CUP`).
-2. Продукт сразу заработает в парсере `src/utils/foodParser.ts` и в автодополнении вкладки **«Записать»**.
-
-### Добавить новое упражнение или рецепт
-- Упражнение: добавь объект `Exercise` в `EXERCISES_LIBRARY` (`src/data/exercises.ts`) — сразу появится в шторке **«Заменить упражнение»**.
-- Рецепт: добавь объект `Recipe` в `RECIPES` (`src/data/recipes.ts`) — сразу заработает в списке рецептов, подборе и списке покупок.
-
-### Добавить тему или акцент
-1. Добавь ID в `ThemeId` / `AccentId` (`src/types/app.ts`).
-2. Пропиши переменные в `src/index.css` под `html[data-theme="..."]` или `html[data-accent="..."]` (включая ветку контраста для `light` и `paper`).
-3. Добавь карточку и `statusBarHex` в `src/design-system/themes.ts` и обнови `VALID_THEMES` / `VALID_ACCENTS` в `src/storage/storage.ts`.
+## 3. Версионирование данных и безопасность
+- Основное состояние: `localStorage` под ключом `forma_pwa_state_v1`, `schemaVersion: 8`.
+- Все старые сохранения и JSON-бэкапы `v1–v7` мигрируются без потерь: старые записи столовой (`cafeteriaEntries`) автоматически переносятся в `freeFoodEntries` (`source: 'legacy-cafeteria'`), история тренировок, весов и замеров сохраняется полностью.
+- Ключи API ИИ-сканера еды хранятся в отдельном ключе `forma_vision_settings_v1` и **никогда** не включаются в экспорт JSON-бэкапа.
 
 ---
 
-## 4. Версионирование данных и миграции
-- Данные хранятся в `localStorage` под ключом `forma_pwa_state_v1` с `schemaVersion: 7`.
-- Все сохранения и JSON-бэкапы `v1–v6` мигрируются без потерь в `src/storage/storage.ts` (автоматически добавляется `freeFoodEntries: []` на каждый день).
+## 4. Как работает OTA-обновление (без редиректов и ошибок)
+- В `@capgo/capacitor-updater@9` параметр `checksum` (64-символьный `SHA-256` zip-архива) является обязательным перед скачиванием.
+- При каждом пуше в `main` workflow `.github/workflows/deploy.yml`:
+  1. Собирает веб-бандл для Capacitor (`pnpm build:android`, `base: '/'`);
+  2. Упаковывает `dist/` в `ota/forma-bundle.zip` с проверкой `unzip -l`, что `index.html` лежит строго в корне архива;
+  3. Вычисляет `SHA-256` и публикует прямой `ota/manifest.json` + `ota/forma-bundle.zip` на GitHub Pages (`https://l1nex-x.github.io/forma-dom/ota/...`, прямой `HTTP 200` без цепочки редиректов);
+  4. Параллельно `.github/workflows/build-android-apk.yml` подписывает `Forma-vX.Y.Z.apk` постоянным ключом `forma-release.jks` и публикует релиз на GitHub Releases.
 
 ---
 
-## 5. Производительность (120 Гц на Android) и плавные переходы
-- Запрещены `backdrop-blur`, `filter: blur`, `transition-all` и `background-attachment: fixed`.
-- Все шторки (`ModalDialog`), включая **«Заморозить серию»** (`SickModeSheet`), Настройки, Сводку дня и Замену упражнения, имеют асимметричную плавную анимацию входа (`340ms`) и выхода (`220ms`) с сохранением DOM до окончания закрытия.
-- График веса (`WeightChart.tsx`) строит EWMA-тренд, сырые точки и вертикальные отклонения на чистом SVG с `stroke-dashoffset`-прорисовкой и фиксированной шапкой скраббинга (`0` скачков вёрстки).
-- Тики таймера изолированы в `TimerContext.tsx`; сохранение в `localStorage` отложено через `createDeferredSaver`.
-
----
-
-## 6. Постоянная подпись `.apk` и автообновления (OTA)
-- Постоянный ключ `forma-release.jks` хранится вне репозитория (`C:\Users\mihai\.gemini\keys\forma-release.jks`) и подключён через секреты GitHub (`ANDROID_KEYSTORE_*`).
-- Workflow `.github/workflows/build-android-apk.yml` подписывает `Forma-vX.Y.Z.apk` постоянным ключом и собирает OTA-бандл `forma-web-vX.Y.Z.zip` для `@capgo/capacitor-updater`.
-- Для нового релиза обнови версию в `package.json`, `android/app/build.gradle` и `src/storage/updater.ts`, прогони `pnpm check`, `pnpm build`, `pnpm build:android`, `pnpm exec cap sync android`, закоммить и запушь в `main`.
+## 5. Как легко расширять приложение
+- **Упражнение:** добавь объект `Exercise` в `src/data/exercisesExtra.ts` — оно сразу появится в поиске и фильтрах инвентаря.
+- **Продукт в офлайн-базу:** добавь строку в `RAW_FOODS` (`src/data/foodDatabase.ts`).
+- **Рецепт:** добавь объект `Recipe` в `RECIPES` (`src/data/recipes.ts`).
+- **Релиз новой версии:** обнови версию в `package.json`, `android/app/build.gradle` и `src/storage/updater.ts`, проверь `pnpm check && pnpm build:android && pnpm exec cap sync android && pnpm build`, закоммить и запушь в `main`.

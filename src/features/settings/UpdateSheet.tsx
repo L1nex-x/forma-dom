@@ -1,8 +1,8 @@
-import { Download, ExternalLink, RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronDown, Download, ExternalLink, RefreshCw, Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { isNativeApp } from '../../storage/native';
-import { type AppUpdateInfo, installOtaUpdate } from '../../storage/updater';
+import { type AppUpdateInfo, installOtaUpdate, type OtaInstallStage } from '../../storage/updater';
 
 interface UpdateSheetProps {
   update: AppUpdateInfo | null;
@@ -10,26 +10,40 @@ interface UpdateSheetProps {
   onClose: () => void;
 }
 
+const STAGE_LABELS: Record<OtaInstallStage, string> = {
+  downloading: 'Скачивание пакета...',
+  extracting: 'Проверка SHA-256 и распаковка...',
+  applying: 'Применение и перезапуск...',
+};
+
 export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProps) {
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [stage, setStage] = useState<OtaInstallStage>('downloading');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
 
   const lastUpdateRef = useRef<AppUpdateInfo | null>(update);
   if (update) lastUpdateRef.current = update;
   const shownUpdate = update ?? lastUpdateRef.current;
 
-  const canOta = Boolean(isNativeApp() && shownUpdate?.otaZipUrl);
+  const canOta = Boolean(isNativeApp() && shownUpdate?.otaZipUrl && shownUpdate?.otaSha256);
 
   const handleInstallOta = async () => {
     if (!shownUpdate) return;
     setInstalling(true);
-    setProgress(5);
+    setProgress(4);
+    setStage('downloading');
     setErrorMsg(null);
-    const res = await installOtaUpdate(shownUpdate, (pct) => setProgress(pct));
+    setErrorDetails(null);
+    const res = await installOtaUpdate(shownUpdate, (pct, nextStage) => {
+      setProgress(pct);
+      setStage(nextStage);
+    });
     if (!res.ok) {
       setInstalling(false);
       setErrorMsg(res.error ?? 'Ошибка установки обновления.');
+      setErrorDetails(res.technicalDetails ?? null);
     }
   };
 
@@ -57,27 +71,49 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
           </div>
 
           {installing && (
-            <div className="space-y-1.5 rounded-2xl bg-surface-raised p-3.5">
-              <div className="flex items-center justify-between text-xs font-bold text-ink">
-                <span className="inline-flex items-center gap-1.5">
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
-                  Загружаю обновление...
+            <div className="animate-reveal space-y-2 rounded-2xl bg-surface-raised p-3.5">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-ink">
+                <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-accent-bright" />
+                  <span className="truncate">{STAGE_LABELS[stage]}</span>
                 </span>
-                <span className="font-mono tabular-nums">{progress}%</span>
+                <span className="shrink-0 font-mono tabular-nums">{progress}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
                 <div
-                  className="h-full w-full origin-left rounded-full bg-accent transition-transform duration-150"
-                  style={{ transform: `scaleX(${Math.max(0.05, progress / 100)})` }}
+                  className="bar-scale-smooth h-full w-full rounded-full bg-accent"
+                  style={{ transform: `scaleX(${Math.max(0.04, progress / 100)})` }}
                 />
+              </div>
+              <div className="flex justify-between font-mono text-[10px] text-ink-subtle">
+                <span className={stage === 'downloading' ? 'font-bold text-accent-bright' : ''}>
+                  1. Загрузка
+                </span>
+                <span className={stage === 'extracting' ? 'font-bold text-accent-bright' : ''}>
+                  2. Распаковка
+                </span>
+                <span className={stage === 'applying' ? 'font-bold text-accent-bright' : ''}>
+                  3. Запуск
+                </span>
               </div>
             </div>
           )}
 
           {errorMsg && (
-            <p className="rounded-2xl bg-terracotta-soft px-3.5 py-2.5 text-xs font-bold text-terracotta">
-              {errorMsg}
-            </p>
+            <div className="animate-reveal space-y-2 rounded-2xl bg-terracotta-soft px-3.5 py-2.5 text-xs">
+              <p className="font-bold text-terracotta">{errorMsg}</p>
+              {errorDetails && (
+                <details className="disclosure">
+                  <summary className="flex items-center justify-between gap-2 text-[11px] font-semibold text-ink-muted">
+                    <span>Техническая причина</span>
+                    <ChevronDown className="disclosure-chevron h-3.5 w-3.5" />
+                  </summary>
+                  <pre className="mt-1.5 overflow-x-auto rounded-xl bg-surface/80 p-2 font-mono text-[10px] leading-snug whitespace-pre-wrap text-ink-muted">
+                    {errorDetails}
+                  </pre>
+                </details>
+              )}
+            </div>
           )}
 
           <div className="space-y-2">
@@ -86,10 +122,10 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                 type="button"
                 disabled={installing}
                 onClick={() => void handleInstallOta()}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-extrabold text-accent-on transition-transform duration-100 active:scale-[0.98] disabled:opacity-60"
+                className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-extrabold text-accent-on disabled:opacity-60"
               >
                 <RefreshCw className="h-4 w-4" />
-                {installing ? 'Применяю...' : 'Обновить мгновенно (без APK)'}
+                {installing ? 'Обновляю...' : 'Обновить мгновенно (без APK)'}
               </button>
             )}
 
@@ -98,8 +134,10 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                 href={shownUpdate.apkUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={`btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold ${
-                  canOta ? 'bg-surface-raised text-ink' : 'bg-accent text-accent-on'
+                className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold ${
+                  canOta
+                    ? 'btn-subtle bg-surface-raised text-ink'
+                    : 'btn-primary bg-accent text-accent-on'
                 }`}
               >
                 <Download className="h-4 w-4" />
@@ -111,7 +149,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
               href={shownUpdate.releaseUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-surface-raised/60 px-3 text-xs font-semibold text-ink-muted hover:text-ink"
+              className="btn-subtle flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-surface-raised/60 px-3 text-xs font-semibold text-ink-muted hover:text-ink"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               Открыть релиз на GitHub

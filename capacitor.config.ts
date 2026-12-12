@@ -18,6 +18,8 @@ const config: CapacitorConfig = {
       autoUpdate: 'off',
       statsUrl: '',
       resetWhenUpdate: true,
+      http3: false,
+      responseTimeout: 30,
     },
   },
 };

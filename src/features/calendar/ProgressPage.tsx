@@ -102,9 +102,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
       const status = getCalendarDayStatus(dateKey, todayKey, logs, state);
       const dayLog = state.dailyLogs[dateKey];
       const hasExtraInfo = Boolean(
-        dayLog?.note?.trim() ||
-          (dayLog?.cafeteriaEntries?.length ?? 0) > 0 ||
-          (dayLog?.freeFoodEntries?.length ?? 0) > 0,
+        dayLog?.note?.trim() || (dayLog?.freeFoodEntries?.length ?? 0) > 0,
       );
       cells.push({ key: dateKey, day, dateKey, status, hasExtraInfo });
     }
