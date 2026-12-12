@@ -1,4 +1,16 @@
-import { Camera, ImagePlus, Minus, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  Camera,
+  ChefHat,
+  Heart,
+  ImagePlus,
+  Minus,
+  Plus,
+  Repeat2,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { FoodDbItem } from '../../data/foodDatabase';
@@ -29,7 +41,9 @@ interface EditableDraft {
 
 interface FreeFoodSectionProps {
   autoFocus?: boolean;
+  focusKey?: number;
   onOpenPhotoScanner: (file?: File) => void;
+  onOpenRepeat?: () => void;
 }
 
 function toEditableDraft(d: ParsedFoodDraft, idx: number): EditableDraft {
@@ -58,13 +72,20 @@ function formatAmountLabel(draft: EditableDraft): string {
   return `${draft.grams} ${suffix}`;
 }
 
-export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeFoodSectionProps) {
+export function FreeFoodSection({
+  autoFocus = false,
+  focusKey = 0,
+  onOpenPhotoScanner,
+  onOpenRepeat,
+}: FreeFoodSectionProps) {
   const {
+    state,
     todayLog,
     addFreeFoodEntries,
     updateFreeFoodEntryGrams,
     removeFreeFoodEntry,
     clearTodayFreeFood,
+    toggleFavoriteFood,
   } = useApp();
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -75,18 +96,16 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
   const [drafts, setDrafts] = useState<EditableDraft[]>([]);
 
   useEffect(() => {
-    if (autoFocus) {
+    if (autoFocus && focusKey > 0) {
       inputRef.current?.focus();
     }
-  }, [autoFocus]);
+  }, [autoFocus, focusKey]);
 
-  // Живой офлайн-парсинг строки по мере ввода
   useEffect(() => {
     const parsed = parseFreeFoodInput(rawInput);
     setDrafts(parsed.map(toEditableDraft));
   }, [rawInput]);
 
-  // Мгновенное автодополнение для последнего фрагмента ввода
   const autocompleteItems = useMemo(() => {
     const trimmed = rawInput.trim();
     if (!trimmed) return [];
@@ -95,6 +114,11 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
     if (activeFragment.length < 2) return [];
     return searchFoodDatabase(activeFragment, 5);
   }, [rawInput]);
+
+  const favFoodNames = useMemo(
+    () => new Set(state.favoriteFoods.map((f) => f.name.trim().toLowerCase())),
+    [state.favoriteFoods],
+  );
 
   const todayEntries = todayLog.freeFoodEntries;
 
@@ -273,48 +297,51 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
         className="hidden"
       />
 
-      {/* Блок быстрого ввода: ИИ-сканер по фото + чистый текстовый ввод */}
+      {/* Единая компактная строка ввода + иконки камеры и галереи справа */}
       <section className="space-y-3">
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="flex items-center gap-1.5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={rawInput}
+              onChange={(e) => setRawInput(e.target.value)}
+              placeholder="Название блюда и вес в граммах..."
+              className="min-h-12 w-full rounded-2xl bg-surface py-2.5 pr-9 pl-10 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+              aria-label="Записать еду текстом"
+            />
+            {rawInput && (
+              <button
+                type="button"
+                onClick={() => setRawInput('')}
+                className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
+                aria-label="Очистить ввод"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={() => cameraInputRef.current?.click()}
-            className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-3.5 text-xs font-extrabold text-accent-on"
+            className="btn-subtle flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-accent-bright"
+            aria-label="Сфоткать блюдо"
+            title="Камера"
           >
-            <Camera className="h-4 w-4 shrink-0" />
-            Сфоткать блюдо
+            <Camera className="h-4.5 w-4.5" />
           </button>
+
           <button
             type="button"
             onClick={() => galleryInputRef.current?.click()}
-            className="btn-subtle flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface px-3.5 text-xs font-extrabold text-ink"
+            className="btn-subtle flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-ink"
+            aria-label="Выбрать фото из галереи"
+            title="Галерея"
           >
-            <ImagePlus className="h-4 w-4 shrink-0 text-accent-bright" />
-            Из галереи
+            <ImagePlus className="h-4.5 w-4.5" />
           </button>
-        </div>
-
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={rawInput}
-            onChange={(e) => setRawInput(e.target.value)}
-            placeholder="Название блюда и вес в граммах..."
-            className="min-h-12 w-full rounded-2xl bg-surface py-2.5 pr-10 pl-10 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
-            aria-label="Записать еду текстом"
-          />
-          {rawInput && (
-            <button
-              type="button"
-              onClick={() => setRawInput('')}
-              className="absolute top-1/2 right-2.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
-              aria-label="Очистить ввод"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
         </div>
 
         {/* Мгновенное автодополнение по мере набора */}
@@ -355,7 +382,6 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
                     </div>
                   </div>
 
-                  {/* Степперы порции: штуки или граммы */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     {draft.unitLabel && draft.unitCount ? (
                       <>
@@ -388,7 +414,6 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
                     ))}
                   </div>
 
-                  {/* Ручной ввод, если продукта нет в офлайн-базе */}
                   {!draft.item && (
                     <div className="space-y-2 rounded-2xl bg-surface-raised/65 p-3">
                       <p className="text-[11px] font-semibold text-ink-muted">
@@ -420,7 +445,6 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
                     </div>
                   )}
 
-                  {/* Ближайшие аналоги */}
                   {draft.suggestions.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[10.5px] text-ink-subtle">Или:</span>
@@ -454,7 +478,7 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
 
       {/* Записанное за сегодня */}
       <section className="space-y-3 border-t border-line pt-4">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-extrabold text-ink">Записано сегодня</h2>
             {todayEntries.length > 0 && (
@@ -464,83 +488,130 @@ export function FreeFoodSection({ autoFocus = false, onOpenPhotoScanner }: FreeF
               </p>
             )}
           </div>
-          {todayEntries.length > 0 && (
-            <button
-              type="button"
-              onClick={clearTodayFreeFood}
-              className="btn-subtle rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-terracotta"
-            >
-              Очистить
-            </button>
-          )}
+          <div className="flex items-center gap-1.5">
+            {onOpenRepeat && (
+              <button
+                type="button"
+                onClick={onOpenRepeat}
+                className="btn-subtle inline-flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-ink"
+              >
+                <Repeat2 className="h-3 w-3 text-sage" />
+                Повторить
+              </button>
+            )}
+            {todayEntries.length > 0 && (
+              <button
+                type="button"
+                onClick={clearTodayFreeFood}
+                className="btn-subtle rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-terracotta"
+              >
+                Очистить
+              </button>
+            )}
+          </div>
         </div>
 
         {todayEntries.length > 0 ? (
           <ul className="divide-y divide-line border-y border-line">
-            {todayEntries.map((entry) => (
-              <li key={entry.id} className="py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="text-[14px] font-bold text-ink">{entry.name}</p>
-                      {entry.source === 'photo' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
-                          <Camera className="h-2.5 w-2.5" />
-                          Фото
-                        </span>
+            {todayEntries.map((entry) => {
+              const isFav = favFoodNames.has(entry.name.trim().toLowerCase());
+              return (
+                <li key={entry.id} className="py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-[14px] font-bold text-ink">{entry.name}</p>
+                        {entry.source === 'photo' && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
+                            <Camera className="h-2.5 w-2.5" />
+                            Фото
+                          </span>
+                        )}
+                        {entry.source === 'recipe' && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
+                            <ChefHat className="h-2.5 w-2.5" />
+                            Рецепт
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                        {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
+                      </p>
+                      {entry.components && entry.components.length > 0 && (
+                        <p className="mt-1 text-[11px] text-ink-subtle">
+                          {entry.components.join(' · ')}
+                        </p>
                       )}
                     </div>
-                    <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
-                      {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
-                    </p>
-                    {entry.components && entry.components.length > 0 && (
-                      <p className="mt-1 text-[11px] text-ink-subtle">
-                        {entry.components.join(' · ')}
-                      </p>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleFavoriteFood({
+                            name: entry.name,
+                            grams: entry.grams,
+                            isLiquid: entry.isLiquid,
+                            kcal: entry.kcal,
+                            protein: entry.protein,
+                            fat: entry.fat,
+                            carbs: entry.carbs,
+                          })
+                        }
+                        className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                          isFav ? 'text-creatine-bright' : 'text-ink-subtle hover:text-ink'
+                        }`}
+                        aria-label={
+                          isFav
+                            ? `Убрать ${entry.name} из избранного`
+                            : `Сохранить ${entry.name} в избранное`
+                        }
+                      >
+                        <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeFreeFoodEntry(entry.id)}
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
+                        aria-label={`Удалить ${entry.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams - 25)}
+                      className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
+                      aria-label="Уменьшить на 25 г"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className="min-w-[3.6rem] text-center font-mono text-xs font-bold text-ink tabular-nums">
+                      {entry.grams} {entry.isLiquid ? 'мл' : 'г'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams + 25)}
+                      className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
+                      aria-label="Увеличить на 25 г"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                    {entry.unitSummary && (
+                      <span className="ml-1 font-mono text-[11px] text-ink-subtle">
+                        ({entry.unitSummary})
+                      </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeFreeFoodEntry(entry.id)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
-                    aria-label={`Удалить ${entry.name}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="mt-2 flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams - 25)}
-                    className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
-                    aria-label="Уменьшить на 25 г"
-                  >
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className="min-w-[3.6rem] text-center font-mono text-xs font-bold text-ink tabular-nums">
-                    {entry.grams} {entry.isLiquid ? 'мл' : 'г'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams + 25)}
-                    className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
-                    aria-label="Увеличить на 25 г"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                  {entry.unitSummary && (
-                    <span className="ml-1 font-mono text-[11px] text-ink-subtle">
-                      ({entry.unitSummary})
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="text-xs text-ink-muted">
-            Сфотографируй тарелку или впиши блюдо выше — КБЖУ сразу прибавится к итогу дня.
+            Сфоткай тарелку, нажми «Повтор» или впиши блюдо выше — КБЖУ сразу прибавится к дню.
           </p>
         )}
       </section>

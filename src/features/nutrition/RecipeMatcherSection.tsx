@@ -1,19 +1,41 @@
-import { AlertCircle, Check, ChevronDown, Clock, Search, Timer, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  Clock,
+  Heart,
+  Plus,
+  Search,
+  Timer,
+  X,
+} from 'lucide-react';
+import { memo, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
-import { INGREDIENT_CHIPS, RECIPES } from '../../data/recipes';
+import { INGREDIENT_CHIPS, RECIPES, scaleIngredientLine } from '../../data/recipes';
+import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
+import type { Recipe } from '../../types/app';
 import { matchRecipesByIngredients, type RecipeMatchResult } from '../../utils/recipeMatcher';
 
-function MatchRecipeCard({
+const PORTION_OPTIONS = [1, 1.5, 2] as const;
+
+const MatchRecipeCard = memo(function MatchRecipeCard({
   match,
+  isFavorite,
+  onToggleFavorite,
   onStartTimer,
+  onLogRecipe,
 }: {
   match: RecipeMatchResult;
+  isFavorite: boolean;
+  onToggleFavorite: (id: string) => void;
   onStartTimer: (sec: number, label: string) => void;
+  onLogRecipe: (recipe: Recipe, multiplier: number, e: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [multiplier, setMultiplier] = useState<number>(1);
+  const [loggedJustNow, setLoggedJustNow] = useState(false);
   const { recipe, matchPercent, missingTags, dislikedHits } = match;
 
   const badgeClass =
@@ -23,13 +45,18 @@ function MatchRecipeCard({
         ? 'bg-accent-soft text-accent-bright'
         : 'bg-surface-raised text-ink-muted';
 
+  const scaledKcal = Math.round(recipe.kcal * multiplier);
+  const scaledProtein = Math.round(recipe.protein * multiplier);
+  const scaledFat = Math.round(recipe.fat * multiplier);
+  const scaledCarbs = Math.round(recipe.carbs * multiplier);
+
   return (
     <article className="card-contain py-3.5">
       <details
         className="disclosure"
         onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
       >
-        <summary className="flex items-start justify-between gap-2.5">
+        <summary className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <span
@@ -77,19 +104,58 @@ function MatchRecipeCard({
               </p>
             )}
           </div>
-          <ChevronDown className="disclosure-chevron mt-1 h-4 w-4 shrink-0 text-ink-subtle" />
+
+          <div className="flex shrink-0 items-center gap-1 pt-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleFavorite(recipe.id);
+              }}
+              className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                isFavorite
+                  ? 'bg-creatine-soft text-creatine-bright'
+                  : 'text-ink-subtle hover:text-ink'
+              }`}
+              aria-label={isFavorite ? 'Убрать из избранного' : 'В избранное'}
+            >
+              <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+            </button>
+            <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
+          </div>
         </summary>
 
         {open && (
           <div className="mt-3 space-y-3 rounded-[20px] bg-surface p-3.5">
-            <div className="flex flex-wrap gap-2 font-mono text-[11px] text-ink-muted tabular-nums">
-              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">
-                Б {recipe.protein} г
-              </span>
-              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">Ж {recipe.fat} г</span>
-              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">
-                У {recipe.carbs} г
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-extrabold text-accent-bright">
+                  {scaledKcal} ккал
+                </span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5">
+                  Б {scaledProtein}
+                </span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5">Ж {scaledFat}</span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5">У {scaledCarbs}</span>
+              </div>
+
+              <div className="inline-flex rounded-full bg-surface-raised p-0.5">
+                {PORTION_OPTIONS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMultiplier(m)}
+                    className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums ${
+                      multiplier === m
+                        ? 'bg-accent text-accent-on'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    ×{String(m).replace('.', ',')}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>
@@ -98,7 +164,7 @@ function MatchRecipeCard({
                 {recipe.ingredients.map((ing) => (
                   <li key={ing} className="flex gap-2 text-xs text-ink-muted">
                     <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent-bright" />
-                    <span>{ing}</span>
+                    <span>{scaleIngredientLine(ing, multiplier)}</span>
                   </li>
                 ))}
               </ul>
@@ -118,32 +184,61 @@ function MatchRecipeCard({
               </ol>
             </div>
 
-            {recipe.timerSeconds && (
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  onStartTimer(recipe.timerSeconds ?? 300, recipe.timerLabel ?? recipe.title)
-                }
-                className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+                onClick={(e) => {
+                  onLogRecipe(recipe, multiplier, e);
+                  setLoggedJustNow(true);
+                  window.setTimeout(() => setLoggedJustNow(false), 1800);
+                }}
+                className={`btn-primary flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                  loggedJustNow ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
+                }`}
               >
-                <Timer className="h-3.5 w-3.5" />
-                Запустить таймер готовки
+                {loggedJustNow ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+                    Записано
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
+                    Приготовил → в дневник
+                  </>
+                )}
               </button>
-            )}
+
+              {recipe.timerSeconds && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onStartTimer(recipe.timerSeconds ?? 300, recipe.timerLabel ?? recipe.title)
+                  }
+                  className="btn-subtle flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-surface-raised px-3 text-xs font-bold text-ink"
+                >
+                  <Timer className="h-3.5 w-3.5 text-accent-bright" />
+                  Таймер
+                </button>
+              )}
+            </div>
           </div>
         )}
       </details>
     </article>
   );
-}
+});
 
 export function RecipeMatcherSection() {
-  const { state } = useApp();
+  const { state, toggleFavoriteRecipe, addFreeFoodEntries } = useApp();
   const { startTimer } = useTimerActions();
 
   const [selectedTags, setSelectedTags] = useState<string[]>(['курица', 'сыр']);
   const [searchQuery, setSearchQuery] = useState('');
   const [hideDisliked, setHideDisliked] = useState(true);
+  const [showAllChips, setShowAllChips] = useState(false);
+
+  const favSet = useMemo(() => new Set(state.favoriteRecipeIds), [state.favoriteRecipeIds]);
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -162,6 +257,30 @@ export function RecipeMatcherSection() {
       ),
     [selectedTags, searchQuery, state.dislikedFoods, hideDisliked],
   );
+
+  const handleLogRecipe = (
+    recipe: Recipe,
+    multiplier: number,
+    e: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    const multLabel =
+      multiplier === 1 ? '1 порц.' : `×${String(multiplier).replace('.', ',')} порц.`;
+    addFreeFoodEntries([
+      {
+        name: recipe.title,
+        grams: Math.round(300 * multiplier),
+        unitSummary: multLabel,
+        kcal: Math.round(recipe.kcal * multiplier),
+        protein: Math.round(recipe.protein * multiplier),
+        fat: Math.round(recipe.fat * multiplier),
+        carbs: Math.round(recipe.carbs * multiplier),
+        source: 'recipe',
+      },
+    ]);
+    emitParticlesFromEvent(e, 'meal');
+  };
+
+  const visibleChips = showAllChips ? INGREDIENT_CHIPS : INGREDIENT_CHIPS.slice(0, 14);
 
   return (
     <div className="space-y-4">
@@ -189,13 +308,13 @@ export function RecipeMatcherSection() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Поиск по продуктам..."
+            placeholder="Впиши продукты через запятую..."
             className="min-h-11 w-full rounded-2xl bg-surface py-2 pr-3 pl-10 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {INGREDIENT_CHIPS.map((chip) => {
+          {visibleChips.map((chip) => {
             const active = selectedTags.includes(chip);
             const isDisliked = state.dislikedFoods.includes(chip.toLowerCase());
             return (
@@ -215,6 +334,15 @@ export function RecipeMatcherSection() {
               </button>
             );
           })}
+          {INGREDIENT_CHIPS.length > 14 && (
+            <button
+              type="button"
+              onClick={() => setShowAllChips((v) => !v)}
+              className="rounded-full bg-surface-raised px-3 py-1.5 text-xs font-bold text-accent-bright"
+            >
+              {showAllChips ? 'Свернуть' : `Ещё +${INGREDIENT_CHIPS.length - 14}`}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
@@ -231,17 +359,21 @@ export function RecipeMatcherSection() {
 
       <div className="flex items-center justify-between">
         <p className="text-xs font-bold text-ink-muted">
-          Найдено: <span className="font-mono text-ink tabular-nums">{matches.length}</span>
+          Подобрано из {RECIPES.length}:{' '}
+          <span className="font-mono text-ink tabular-nums">{matches.length}</span>
         </p>
       </div>
 
       {matches.length > 0 ? (
         <div className="divide-y divide-line border-y border-line">
-          {matches.map((match) => (
+          {matches.slice(0, 35).map((match) => (
             <MatchRecipeCard
               key={match.recipe.id}
               match={match}
+              isFavorite={favSet.has(match.recipe.id)}
+              onToggleFavorite={toggleFavoriteRecipe}
               onStartTimer={(sec, label) => startTimer('cook', label, sec)}
+              onLogRecipe={handleLogRecipe}
             />
           ))}
         </div>

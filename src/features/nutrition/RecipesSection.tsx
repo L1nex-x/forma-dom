@@ -1,21 +1,77 @@
-import { AlertCircle, ChevronDown, Clock, Search, Timer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  Clock,
+  Heart,
+  Plus,
+  Search,
+  Timer,
+  X,
+} from 'lucide-react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
-import { RECIPE_CATEGORY_LABELS, RECIPE_CATEGORY_ORDER, RECIPES } from '../../data/recipes';
+import {
+  parsePrepMinutes,
+  RECIPE_CATEGORY_LABELS,
+  RECIPE_CATEGORY_ORDER,
+  RECIPES,
+  scaleIngredientLine,
+} from '../../data/recipes';
+import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import type { Recipe, RecipeCategory } from '../../types/app';
 import { getRecipeDislikedHits } from '../../utils/recipeMatcher';
 
-function RecipeAccordionCard({
+type RecipeSmartFilter =
+  | 'all'
+  | 'favorites'
+  | RecipeCategory
+  | 'fast15'
+  | 'highProtein'
+  | 'bulking';
+
+type RecipeSortMode = 'default' | 'time' | 'kcal' | 'protein';
+
+const PORTION_OPTIONS = [1, 1.5, 2] as const;
+
+const SORT_LABELS: Record<RecipeSortMode, string> = {
+  default: 'По порядку',
+  time: 'Быстрее',
+  kcal: 'Ккал ↓',
+  protein: 'Белок ↓',
+};
+
+const RecipeAccordionCard = memo(function RecipeAccordionCard({
   recipe,
+  isFavorite,
   dislikedHits,
+  onToggleFavorite,
   onStartTimer,
+  onLogRecipe,
 }: {
   recipe: Recipe;
+  isFavorite: boolean;
   dislikedHits: string[];
+  onToggleFavorite: (id: string) => void;
   onStartTimer: (sec: number, label: string) => void;
+  onLogRecipe: (recipe: Recipe, multiplier: number, e: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [multiplier, setMultiplier] = useState<number>(1);
+  const [loggedJustNow, setLoggedJustNow] = useState(false);
+
+  const scaledKcal = Math.round(recipe.kcal * multiplier);
+  const scaledProtein = Math.round(recipe.protein * multiplier);
+  const scaledFat = Math.round(recipe.fat * multiplier);
+  const scaledCarbs = Math.round(recipe.carbs * multiplier);
+
+  const handleLogClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    onLogRecipe(recipe, multiplier, e);
+    setLoggedJustNow(true);
+    window.setTimeout(() => setLoggedJustNow(false), 1800);
+  };
 
   return (
     <article className="card-contain py-3.5">
@@ -23,9 +79,9 @@ function RecipeAccordionCard({
         className="disclosure"
         onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
       >
-        <summary className="flex items-start justify-between gap-2.5">
+        <summary className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
               <span className="font-bold text-ink-muted">
                 {RECIPE_CATEGORY_LABELS[recipe.category]}
               </span>
@@ -46,31 +102,74 @@ function RecipeAccordionCard({
               </p>
             )}
           </div>
-          <ChevronDown className="disclosure-chevron mt-1 h-4 w-4 shrink-0 text-ink-subtle" />
+
+          <div className="flex shrink-0 items-center gap-1 pt-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleFavorite(recipe.id);
+              }}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-100 active:scale-[0.88] ${
+                isFavorite
+                  ? 'bg-creatine-soft text-creatine-bright'
+                  : 'text-ink-subtle hover:text-ink'
+              }`}
+              aria-label={isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+              aria-pressed={isFavorite}
+            >
+              <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+            </button>
+            <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
+          </div>
         </summary>
 
         {open && (
-          <div className="mt-3 space-y-3 rounded-[20px] bg-surface p-3.5">
-            <div className="flex flex-wrap gap-2 font-mono text-[11px] text-ink-muted tabular-nums">
-              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">
-                Б {recipe.protein} г
-              </span>
-              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">Ж {recipe.fat} г</span>
-              <span className="rounded-full bg-surface-raised px-2.5 py-0.5">
-                У {recipe.carbs} г
-              </span>
-              <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-ink-subtle">
-                {recipe.yieldNote}
-              </span>
+          <div className="mt-3 space-y-3.5 rounded-[22px] bg-surface p-3.5">
+            {/* Порции ×1 / ×1,5 / ×2 + живой пересчёт КБЖУ */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-extrabold text-accent-bright">
+                  {scaledKcal} ккал
+                </span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5">
+                  Б {scaledProtein}
+                </span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5">Ж {scaledFat}</span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5">У {scaledCarbs}</span>
+              </div>
+
+              <div className="inline-flex rounded-full bg-surface-raised p-0.5">
+                {PORTION_OPTIONS.map((m) => {
+                  const active = multiplier === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMultiplier(m)}
+                      className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.94] ${
+                        active ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      ×{String(m).replace('.', ',')}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
+            <p className="text-[11px] text-ink-subtle">{recipe.yieldNote}</p>
+
             <div>
-              <p className="text-xs font-extrabold text-ink">Ингредиенты</p>
+              <p className="text-xs font-extrabold text-ink">
+                Ингредиенты{multiplier !== 1 ? ` (×${String(multiplier).replace('.', ',')})` : ''}
+              </p>
               <ul className="mt-1.5 space-y-1">
                 {recipe.ingredients.map((ing) => (
                   <li key={ing} className="flex gap-2 text-xs text-ink-muted">
                     <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent-bright" />
-                    <span>{ing}</span>
+                    <span>{scaleIngredientLine(ing, multiplier)}</span>
                   </li>
                 ))}
               </ul>
@@ -90,38 +189,90 @@ function RecipeAccordionCard({
               </ol>
             </div>
 
-            {recipe.timerSeconds && (
-              <div className="pt-0.5">
+            <div className="flex gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={handleLogClick}
+                className={`btn-primary flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                  loggedJustNow ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
+                }`}
+              >
+                {loggedJustNow ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+                    Записано в день
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
+                    Приготовил → в дневник
+                  </>
+                )}
+              </button>
+
+              {recipe.timerSeconds && (
                 <button
                   type="button"
                   onClick={() =>
                     onStartTimer(recipe.timerSeconds ?? 300, recipe.timerLabel ?? recipe.title)
                   }
-                  className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+                  className="btn-subtle flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-surface-raised px-3.5 text-xs font-bold text-ink"
+                  aria-label="Запустить таймер готовки"
                 >
-                  <Timer className="h-3.5 w-3.5" />
-                  Запустить таймер готовки
+                  <Timer className="h-3.5 w-3.5 text-accent-bright" />
+                  Таймер
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </details>
     </article>
   );
-}
+});
 
 export function RecipesSection() {
-  const { state } = useApp();
+  const { state, toggleFavoriteRecipe, addFreeFoodEntries } = useApp();
   const { startTimer } = useTimerActions();
 
-  const [category, setCategory] = useState<RecipeCategory | 'all'>('all');
+  const [filter, setFilter] = useState<RecipeSmartFilter>('all');
+  const [sortMode, setSortMode] = useState<RecipeSortMode>('default');
   const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(24);
+
+  const favSet = useMemo(() => new Set(state.favoriteRecipeIds), [state.favoriteRecipeIds]);
+
+  const handleSelectFilter = (next: RecipeSmartFilter) => {
+    setFilter(next);
+    setVisibleCount(24);
+  };
+
+  const handleSelectSort = (next: RecipeSortMode) => {
+    setSortMode(next);
+    setVisibleCount(24);
+  };
+
+  const handleSearchChange = (next: string) => {
+    setSearch(next);
+    setVisibleCount(24);
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return RECIPES.filter((r) => {
-      if (category !== 'all' && r.category !== category) return false;
+    const list = RECIPES.filter((r) => {
+      if (filter === 'favorites' && !favSet.has(r.id)) return false;
+      if (filter === 'fast15' && parsePrepMinutes(r.prepTime) > 15) return false;
+      if (filter === 'highProtein' && r.protein < 30) return false;
+      if (filter === 'bulking' && r.kcal < 550) return false;
+      if (
+        (filter === 'breakfast' ||
+          filter === 'snack' ||
+          filter === 'main' ||
+          filter === 'evening') &&
+        r.category !== filter
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         r.title.toLowerCase().includes(q) ||
@@ -129,61 +280,170 @@ export function RecipesSection() {
         r.ingredients.some((i) => i.toLowerCase().includes(q))
       );
     });
-  }, [category, search]);
+
+    if (sortMode === 'time') {
+      return [...list].sort((a, b) => parsePrepMinutes(a.prepTime) - parsePrepMinutes(b.prepTime));
+    }
+    if (sortMode === 'kcal') {
+      return [...list].sort((a, b) => b.kcal - a.kcal);
+    }
+    if (sortMode === 'protein') {
+      return [...list].sort((a, b) => b.protein - a.protein);
+    }
+    return list;
+  }, [filter, sortMode, search, favSet]);
+
+  const handleStartCookTimer = useCallback(
+    (sec: number, label: string) => {
+      startTimer('cook', label, sec);
+    },
+    [startTimer],
+  );
+
+  const handleLogRecipe = useCallback(
+    (recipe: Recipe, multiplier: number, e: React.MouseEvent<HTMLButtonElement>) => {
+      const multLabel =
+        multiplier === 1 ? '1 порц.' : `×${String(multiplier).replace('.', ',')} порц.`;
+      addFreeFoodEntries([
+        {
+          name: recipe.title,
+          grams: Math.round(300 * multiplier),
+          unitSummary: multLabel,
+          kcal: Math.round(recipe.kcal * multiplier),
+          protein: Math.round(recipe.protein * multiplier),
+          fat: Math.round(recipe.fat * multiplier),
+          carbs: Math.round(recipe.carbs * multiplier),
+          source: 'recipe',
+        },
+      ]);
+      emitParticlesFromEvent(e, 'meal');
+    },
+    [addFreeFoodEntries],
+  );
+
+  const filterChips: { id: RecipeSmartFilter; label: string }[] = [
+    { id: 'all', label: `Все · ${RECIPES.length}` },
+    { id: 'favorites', label: `Избранное${favSet.size > 0 ? ` · ${favSet.size}` : ''}` },
+    ...RECIPE_CATEGORY_ORDER.map((cat) => ({
+      id: cat as RecipeSmartFilter,
+      label: RECIPE_CATEGORY_LABELS[cat],
+    })),
+    { id: 'fast15', label: 'До 15 мин' },
+    { id: 'highProtein', label: 'Белок 30+ г' },
+    { id: 'bulking', label: 'Набор 550+' },
+  ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <div className="space-y-2.5">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск рецепта..."
-            className="min-h-11 w-full rounded-2xl bg-surface py-2 pr-3 pl-10 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+            onChange={(e) => handleSearchChange(e.target.value)}
+            placeholder={`Поиск среди ${RECIPES.length} рецептов...`}
+            className="min-h-11 w-full rounded-2xl bg-surface py-2 pr-9 pl-10 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
           />
-        </div>
-
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-          <button
-            type="button"
-            onClick={() => setCategory('all')}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
-              category === 'all'
-                ? 'btn-primary bg-accent text-accent-on'
-                : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
-            }`}
-          >
-            Все · {RECIPES.length}
-          </button>
-          {RECIPE_CATEGORY_ORDER.map((cat) => (
+          {search && (
             <button
-              key={cat}
               type="button"
-              onClick={() => setCategory(cat)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                category === cat
-                  ? 'btn-primary bg-accent text-accent-on'
-                  : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
-              }`}
+              onClick={() => handleSearchChange('')}
+              className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
+              aria-label="Очистить поиск"
             >
-              {RECIPE_CATEGORY_LABELS[cat]}
+              <X className="h-3.5 w-3.5" />
             </button>
-          ))}
+          )}
+        </div>
+
+        {/* Умные фильтры (горизонтальный скролл со snap-proximity) */}
+        <div className="no-scrollbar flex snap-x snap-proximity gap-1.5 overflow-x-auto pb-0.5">
+          {filterChips.map((chip) => {
+            const active = filter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => handleSelectFilter(chip.id)}
+                className={`shrink-0 snap-start rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                  active
+                    ? 'btn-primary bg-accent text-accent-on'
+                    : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Компактная строка количества + сортировка */}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-bold text-ink-muted">
+            Показано: <span className="font-mono text-ink tabular-nums">{filtered.length}</span>
+          </p>
+          <div className="flex items-center gap-1">
+            <ArrowUpDown className="h-3 w-3 text-ink-subtle" />
+            {(['default', 'time', 'kcal', 'protein'] as RecipeSortMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => handleSelectSort(mode)}
+                className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                  sortMode === mode
+                    ? 'bg-accent-soft text-accent-bright'
+                    : 'text-ink-subtle hover:text-ink'
+                }`}
+              >
+                {SORT_LABELS[mode]}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="divide-y divide-line border-y border-line">
-        {filtered.map((recipe) => (
-          <RecipeAccordionCard
-            key={recipe.id}
-            recipe={recipe}
-            dislikedHits={getRecipeDislikedHits(recipe, state.dislikedFoods)}
-            onStartTimer={(sec, label) => startTimer('cook', label, sec)}
-          />
-        ))}
-      </div>
+      {filtered.length > 0 ? (
+        <div className="space-y-3">
+          <div className="divide-y divide-line border-y border-line">
+            {filtered.slice(0, visibleCount).map((recipe) => (
+              <RecipeAccordionCard
+                key={recipe.id}
+                recipe={recipe}
+                isFavorite={favSet.has(recipe.id)}
+                dislikedHits={getRecipeDislikedHits(recipe, state.dislikedFoods)}
+                onToggleFavorite={toggleFavoriteRecipe}
+                onStartTimer={handleStartCookTimer}
+                onLogRecipe={handleLogRecipe}
+              />
+            ))}
+          </div>
+          {filtered.length > visibleCount && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 30)}
+                className="btn-subtle min-h-11 flex-1 rounded-2xl bg-surface px-4 text-xs font-extrabold text-ink"
+              >
+                Показать ещё · осталось {filtered.length - visibleCount}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleCount(filtered.length)}
+                className="btn-subtle min-h-11 rounded-2xl bg-surface px-3.5 text-xs font-bold text-ink-muted hover:text-ink"
+              >
+                Все
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-surface p-5 text-center text-xs text-ink-muted">
+          {filter === 'favorites'
+            ? 'Пока нет избранных рецептов — нажми сердечко на любом блюде.'
+            : 'По этому фильтру ничего не нашлось.'}
+        </div>
+      )}
     </div>
   );
 }

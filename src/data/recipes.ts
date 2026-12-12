@@ -1,4 +1,5 @@
 import type { Recipe, RecipeCategory } from '../types/app';
+import { EXTRA_RECIPES } from './recipesExtra';
 
 export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
   breakfast: 'Завтраки',
@@ -12,6 +13,7 @@ export const RECIPE_CATEGORY_ORDER: RecipeCategory[] = ['breakfast', 'snack', 'm
 /** Частые домашние ингредиенты для быстрого подбора в один тап */
 export const INGREDIENT_CHIPS: string[] = [
   'курица',
+  'индейка',
   'сыр',
   'макароны',
   'рис',
@@ -24,22 +26,62 @@ export const INGREDIENT_CHIPS: string[] = [
   'йогурт',
   'творог',
   'сметана',
+  'сливки',
+  'грибы',
   'банан',
   'яблоко',
   'огурец',
   'помидор',
   'орехи',
+  'арахисовая паста',
   'мёд',
   'масло',
   'овощная смесь',
+  'томатная паста',
+  'мука',
+  'чеснок',
+  'лук',
   'яйца',
 ];
 
+/** Парсит время готовки из строки ("6 мин", "15–20 мин") в минуты */
+export function parsePrepMinutes(prepTime: string): number {
+  const nums = prepTime.match(/\d+/g);
+  if (!nums || nums.length === 0) return 15;
+  return Number.parseInt(nums[0], 10) || 15;
+}
+
+/** Масштабирует граммы, миллилитры и штуки в строке ингредиента под множитель порции (×1, ×1.5, ×2) */
+export function scaleIngredientLine(line: string, multiplier: number): string {
+  if (multiplier === 1) return line;
+  const formatNum = (val: number): string => {
+    const rounded = val >= 20 ? Math.round(val / 5) * 5 : Math.round(val * 2) / 2;
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace('.', ',');
+  };
+
+  // Масштабируем числа перед единицами (г, мл, ст. л., ч. л., куск, лист, зубчик, банан, яйц, яблок, помидор, огурц, шт)
+  // НЕ трогаем проценты жирности (5%, 15%, 10–20%) и минуты варки!
+  return line.replace(
+    /(\d+(?:[.,]\d+)?)(?:\s*[–-]\s*(\d+(?:[.,]\d+)?))?(?=\s*(?:г(?![а-яё])|мл|ст\.\s*л\.|ч\.\s*л\.|куск|лист|зубчик|банан|яйц|яблок|помидор|огурц|шт|крупн|средн|маленьк|овсян|спел|сладк|свеж))/gi,
+    (_m, a: string, b?: string) => {
+      const numA = Number.parseFloat(a.replace(',', '.'));
+      if (!Number.isFinite(numA)) return _m;
+      const scaledA = formatNum(numA * multiplier);
+      if (b) {
+        const numB = Number.parseFloat(b.replace(',', '.'));
+        if (Number.isFinite(numB)) {
+          return `${scaledA}–${formatNum(numB * multiplier)}`;
+        }
+      }
+      return scaledA;
+    },
+  );
+}
+
 /**
- * 24 реальных студенческих рецепта без блендера под твой бюджет и вкус.
- * Чтобы добавить новый рецепт — просто добавь объект в этот массив.
+ * 80 реальных домашних и студенческих рецептов без блендера (24 базовых + 56 расширенных).
  */
-export const RECIPES: Recipe[] = [
+const BASE_RECIPES: Recipe[] = [
   // ==================== ЗАВТРАКИ (6) ====================
   {
     id: 'milk-oats',
@@ -850,3 +892,5 @@ export const RECIPES: Recipe[] = [
     ],
   },
 ];
+
+export const RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES];

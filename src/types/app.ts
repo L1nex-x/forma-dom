@@ -129,9 +129,43 @@ export interface SetLog {
   completed: boolean;
 }
 
+export type RestTimerPreset = 45 | 60 | 90 | 120;
+
+export interface RestTimerSettings {
+  /** Автоматически запускать таймер отдыха при отметке подхода */
+  autoStart: boolean;
+  /** Быстрый пресет отдыха по умолчанию (45 / 60 / 90 / 120 сек) */
+  defaultSeconds: RestTimerPreset;
+  /** Использовать выбранный пресет вместо времени упражнения */
+  overrideExerciseRest: boolean;
+}
+
+export interface CustomWorkoutTemplate {
+  id: string;
+  title: string;
+  subtitle: string;
+  warmupType: 'upper' | 'lower' | 'full';
+  exerciseIds: string[];
+  createdAt: string;
+}
+
+export interface SavedFoodTemplate {
+  id: string;
+  name: string;
+  grams: number;
+  isLiquid?: boolean;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
 export interface ActiveWorkoutSession {
   dateKey: string;
   workoutId: WorkoutId;
+  /** Если запущен пользовательский шаблон из конструктора */
+  customWorkoutId?: string;
+  customTitle?: string;
   warmupDone: string[];
   /** Итоговый порядок упражнений в текущей сессии (с учётом замен) */
   exerciseIds?: string[];
@@ -144,6 +178,8 @@ export interface CompletedWorkoutLog {
   id: string;
   dateKey: string;
   workoutId: WorkoutId;
+  customWorkoutId?: string;
+  customTitle?: string;
   isPlanB: boolean;
   isRampUp?: boolean;
   durationMinutes?: number;
@@ -221,7 +257,7 @@ export interface Recipe {
   /** Короткие подсказки замены, если какого-то продукта нет дома */
   substitutes?: Record<string, string>;
   ingredients: string[];
-  shoppingEntries: RecipeShoppingEntry[];
+  shoppingEntries?: RecipeShoppingEntry[];
   steps: string[];
 }
 
@@ -255,8 +291,8 @@ export interface FreeFoodEntry {
   protein: number;
   fat: number;
   carbs: number;
-  /** Источник записи: текст, фото-сканер ИИ или перенесённая запись столовой из v1–v7 */
-  source?: 'text' | 'photo' | 'legacy-cafeteria';
+  /** Источник записи: текст, фото-сканер ИИ, рецепт, быстрый повтор или старая столовая */
+  source?: 'text' | 'photo' | 'recipe' | 'favorite' | 'legacy-cafeteria';
   /** Распознанные компоненты блюда (для фото-сканера) */
   components?: string[];
   /** Уровень уверенности модели */
@@ -390,6 +426,14 @@ export interface AppState {
   workoutOverrides: Partial<Record<WorkoutId, Record<string, string>>>;
   /** Пользовательские упражнения, добавленные вручную */
   customExercises: Exercise[];
+  /** Пользовательские шаблоны тренировок (конструктор) */
+  customWorkouts: CustomWorkoutTemplate[];
+  /** Избранные ID рецептов */
+  favoriteRecipeIds: string[];
+  /** Избранные/закреплённые блюда для быстрого повтора в 1 тап */
+  favoriteFoods: SavedFoodTemplate[];
+  /** Настройки умного таймера отдыха */
+  restTimerSettings: RestTimerSettings;
   dailyLogs: Record<string, DailyLog>;
   activeSession: ActiveWorkoutSession | null;
   workoutHistory: CompletedWorkoutLog[];

@@ -44,7 +44,7 @@ const STATUS_META: Record<
   },
   sick: {
     label: 'Пауза · серия сохранена',
-    badgeClass: 'bg-steel-soft text-steel',
+    badgeClass: 'bg-pause-soft text-pause-bright',
     icon: HeartPulse,
   },
   rest: {
@@ -136,7 +136,7 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
                   <div key={w.id} className="rounded-2xl bg-surface-raised/65 p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-extrabold text-ink">
-                        {plan?.title ?? w.workoutId}
+                        {w.customTitle ?? plan?.title ?? w.workoutId}
                       </h3>
                       <div className="flex items-center gap-2 font-mono text-[11px] text-ink-muted tabular-nums">
                         {w.durationMinutes && (

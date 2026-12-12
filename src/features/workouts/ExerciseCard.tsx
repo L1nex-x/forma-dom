@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowLeftRight,
   Award,
+  Check,
   ChevronDown,
   Copy,
   Eye,
@@ -44,6 +45,7 @@ interface ExerciseCardProps {
   ) => void;
   onCopyLast: (exerciseId: string) => void;
   onStartPlankTimer: (seconds: number, label: string) => void;
+  onStartRestTimer?: (seconds: number) => void;
   onJumpNext: () => void;
 }
 
@@ -72,10 +74,12 @@ export const ExerciseCard = memo(function ExerciseCard({
   onToggleSetComplete,
   onCopyLast,
   onStartPlankTimer,
+  onStartRestTimer,
   onJumpNext,
 }: ExerciseCardProps) {
   const [techOpen, setTechOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [expandedDone, setExpandedDone] = useState(false);
 
   const completedCount = sets.filter((s) => s.completed).length;
   const allDone = sets.length > 0 && completedCount === sets.length;
@@ -88,12 +92,42 @@ export const ExerciseCard = memo(function ExerciseCard({
     ? lastEntry.sets.map((s) => `${s.reps}${exercise.isTimed ? 'с' : ''}`).join(' / ')
     : null;
 
+  // Завершённые упражнения во время активной сессии компактно сворачиваются в чистую зелёную строку
+  if (isSessionActive && allDone && !expandedDone) {
+    return (
+      <article
+        id={`exercise-card-${exercise.id}`}
+        className="card-contain flex items-center justify-between gap-3 rounded-2xl bg-sage-soft/55 px-3.5 py-3"
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sage text-sage-on">
+            <Check className="h-4 w-4 stroke-[3]" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-extrabold text-ink">{exercise.name}</p>
+            <p className="font-mono text-[11px] font-bold text-sage tabular-nums">
+              {sets.map((s) => `${s.reps}${exercise.isTimed ? 'с' : ''}`).join(' / ')}
+              {isNewPrLive ? ' · Новый PR!' : ''}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setExpandedDone(true)}
+          className="btn-subtle shrink-0 rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-ink-muted hover:text-ink"
+        >
+          Открыть
+        </button>
+      </article>
+    );
+  }
+
   return (
     <article
       id={`exercise-card-${exercise.id}`}
-      className={`card-contain ${
+      className={`card-contain scroll-mt-16 ${
         isCurrentActive
-          ? '-mx-4 rounded-[26px] bg-surface px-4 py-4'
+          ? '-mx-4 rounded-[26px] border-l-[3px] border-accent bg-surface px-4 py-4'
           : index > 0
             ? 'border-t border-line pt-5'
             : ''
@@ -143,15 +177,37 @@ export const ExerciseCard = memo(function ExerciseCard({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenSwap}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface-raised px-3 text-[11px] font-bold text-ink-muted hover:text-ink active:scale-[0.94]"
-          aria-label={`Заменить упражнение ${exercise.name}`}
-        >
-          <ArrowLeftRight className="h-3.5 w-3.5" />
-          <span className="hidden min-[360px]:inline">Заменить</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isSessionActive && onStartRestTimer && (
+            <button
+              type="button"
+              onClick={() => onStartRestTimer(exercise.restSeconds)}
+              className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-accent-bright"
+              aria-label={`Запустить отдых ${exercise.restSeconds} сек`}
+              title={`Отдых ${exercise.restSeconds}с`}
+            >
+              <Timer className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {isSessionActive && allDone && expandedDone && (
+            <button
+              type="button"
+              onClick={() => setExpandedDone(false)}
+              className="btn-subtle flex h-9 items-center rounded-full bg-sage-soft px-2.5 text-[11px] font-bold text-sage"
+            >
+              Свернуть
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenSwap}
+            className="btn-subtle flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3 text-[11px] font-bold text-ink-muted hover:text-ink"
+            aria-label={`Заменить упражнение ${exercise.name}`}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            <span className="hidden min-[360px]:inline">Заменить</span>
+          </button>
+        </div>
       </div>
 
       <p className="mt-2 text-xs leading-relaxed text-ink-muted">{exercise.shortCue}</p>

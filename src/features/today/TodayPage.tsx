@@ -141,9 +141,9 @@ export function TodayPage({
   );
 
   const heroAuraClass = sickActive
-    ? 'hero-aura-steel'
+    ? 'hero-aura-pause'
     : doneToday
-      ? 'hero-aura-sage'
+      ? 'hero-aura-done'
       : 'hero-aura-accent';
 
   const handleStartTodayWorkout = () => {
@@ -200,7 +200,7 @@ export function TodayPage({
             onClick={() => onGoToTab('progress')}
             className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold ${
               sickActive
-                ? 'bg-steel-soft text-steel'
+                ? 'bg-pause-soft text-pause-bright'
                 : weekStreak > 0
                   ? 'bg-accent-soft text-accent-bright'
                   : 'bg-surface text-ink-muted'
@@ -220,12 +220,12 @@ export function TodayPage({
           <div className="min-w-0 flex-1">
             {sickActive ? (
               <>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-steel">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-pause-bright">
                   <HeartPulse className="h-3.5 w-3.5" />
                   Серия на паузе
                 </span>
-                <h1 className="font-display mt-1.5 text-[32px] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink">
-                  Восстановление
+                <h1 className="font-display mt-1.5 text-[30px] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink">
+                  Режим паузы
                 </h1>
                 <p className="mt-1.5 text-[13px] text-ink-muted">Вода · сон · покой</p>
               </>
@@ -284,7 +284,7 @@ export function TodayPage({
               {
                 id: 'workout',
                 progress: outerRingProgress,
-                color: sickActive ? 'var(--steel)' : doneToday ? 'var(--sage)' : 'var(--accent)',
+                color: sickActive ? 'var(--pause)' : doneToday ? 'var(--sage)' : 'var(--accent)',
               },
               {
                 id: 'water',
@@ -310,7 +310,7 @@ export function TodayPage({
           <span className="inline-flex items-center gap-1.5">
             <span
               className={`h-2 w-2 rounded-full ${
-                sickActive ? 'bg-steel' : doneToday ? 'bg-sage' : 'bg-accent'
+                sickActive ? 'bg-pause' : doneToday ? 'bg-sage' : 'bg-accent'
               }`}
             />
             {activeSession ? `${activeSetsDone}/${activeSetsTotal} подх.` : 'Тренировка'}
@@ -414,7 +414,7 @@ export function TodayPage({
 
             {rampUpRemaining > 0 && (
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <p className="text-[13px] font-bold text-steel">
+                <p className="text-[13px] font-bold text-pause-bright">
                   Вкатывание · ост. {rampUpRemaining}
                 </p>
                 <button
@@ -429,7 +429,7 @@ export function TodayPage({
 
             <div className="flex items-center justify-between gap-3 py-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
-                <HeartPulse className="h-4 w-4 shrink-0 text-steel" />
+                <HeartPulse className="h-4 w-4 shrink-0 text-pause-bright" />
                 <p className="text-[13px] font-semibold text-ink-muted">Пауза / болезнь</p>
               </div>
               <button

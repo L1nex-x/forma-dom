@@ -217,7 +217,7 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
       </div>
 
       {/* Скроллируемое тело — остаётся в DOM до конца exit-анимации */}
-      <div ref={bodyRef} className="safe-bottom-sheet overflow-y-auto px-5 pt-1">
+      <div ref={bodyRef} className="safe-bottom-sheet overflow-y-auto px-5">
         {mounted ? (typeof children === 'function' ? children() : children) : null}
       </div>
     </dialog>

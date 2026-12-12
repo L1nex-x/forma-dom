@@ -21,10 +21,12 @@ export interface CompressedPhoto {
   sizeKb: number;
 }
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 export const GEMINI_MODEL_PRESETS = [
-  'gemini-2.5-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
+  'gemini-2.5-flash',
 ];
 
 export const OPENAI_MODEL_PRESETS = [
@@ -32,6 +34,18 @@ export const OPENAI_MODEL_PRESETS = [
   'openai/gpt-4o-mini',
   'qwen/qwen2.5-vl-72b-instruct:free',
 ];
+
+/** Аккуратно нормализует имя модели: убирает случайный префикс models/ и пробелы */
+export function normalizeVisionModelName(
+  rawModel: string,
+  fallback = DEFAULT_GEMINI_MODEL,
+): string {
+  const cleaned = rawModel
+    .trim()
+    .replace(/^models\//i, '')
+    .trim();
+  return cleaned || fallback;
+}
 
 const SYSTEM_PROMPT = `Ты — точный нутрициолог-эксперт по оценке блюд по фотографии.
 Определи блюдо на фото, оцени примерный общий вес порции в граммах и КБЖУ всей порции на тарелке/в кадре.
@@ -220,7 +234,7 @@ export async function analyzeFoodPhoto(
 
     // 2. Google Gemini API (официальный REST generateContent + JSON Schema)
     if (settings.provider === 'gemini') {
-      const model = settings.model.trim() || 'gemini-2.5-flash';
+      const model = normalizeVisionModelName(settings.model, DEFAULT_GEMINI_MODEL);
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
       const resp = await fetch(endpoint, {

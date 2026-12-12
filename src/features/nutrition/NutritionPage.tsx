@@ -7,6 +7,7 @@ import {
   ChevronDown,
   PenLine,
   Pill,
+  Repeat2,
   Sparkles,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -18,12 +19,14 @@ import {
   SUBSTITUTIONS,
 } from '../../data/nutrition';
 import { RECIPES } from '../../data/recipes';
+import { ActivityRings } from '../../design-system/ActivityRings';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
 import { DislikesEditor } from './DislikesEditor';
 import { FreeFoodSection } from './FreeFoodSection';
+import { QuickRepeatFoodModal } from './QuickRepeatFoodModal';
 import { RecipeMatcherSection } from './RecipeMatcherSection';
 import { RecipesSection } from './RecipesSection';
 
@@ -38,16 +41,16 @@ interface NutritionPageProps {
 }
 
 const NUTRITION_TABS: SegmentOption<NutritionTab>[] = [
-  { id: 'log', label: 'Еда дня', icon: PenLine },
+  { id: 'log', label: 'Дневник', icon: PenLine },
   { id: 'plans', label: 'Рационы', icon: BookOpen },
   { id: 'recipes', label: 'Рецепты', icon: ChefHat },
 ];
 
 /**
- * Экран «Питание» v4.0:
- * — чистые 3 вкладки без лишнего шума (Еда дня · Рационы · Рецепты);
- * — ИИ-сканер блюд по фото + офлайн-учёт КБЖУ в 1 тап;
- * — полностью следует активной теме и кастомному RGB-акценту.
+ * Экран «Питание» v4.1 (перекомпоновка в духе MacroFactor / Yazio / Apple Health):
+ * — компактный баланс ккал с кольцом прогресса, остатком и тремя полосами Б/Ж/У;
+ * — быстрая 4-кнопочная полоса действий (Фото · Текст · Повторить · Рецепты);
+ * — 80 домашних рецептов с умными фильтрами, порциями и 1-тап записью.
  */
 export function NutritionPage({
   subTab,
@@ -59,6 +62,8 @@ export function NutritionPage({
 
   const [recipesMode, setRecipesMode] = useState<RecipesMode>('all');
   const [dislikesOpen, setDislikesOpen] = useState(false);
+  const [repeatOpen, setRepeatOpen] = useState(false);
+  const [localFocusTick, setLocalFocusTick] = useState(0);
 
   const profile = state.profile;
   const activePlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.classic;
@@ -68,50 +73,77 @@ export function NutritionPage({
     todayLog.freeFoodEntries,
   );
   const kcalMid = Math.round((profile.kcalMin + profile.kcalMax) / 2);
+  const kcalRemaining = Math.max(0, profile.kcalMin - totals.kcal);
   const kcalRatio = Math.min(1, totals.kcal / Math.max(1, kcalMid));
   const proteinRatio = Math.min(1, totals.protein / Math.max(1, profile.proteinMax));
   const fatRatio = Math.min(1, totals.fat / Math.max(1, profile.fatMax));
   const carbsRatio = Math.min(1, totals.carbs / Math.max(1, profile.carbsMax));
 
+  const handleQuickTextFocus = () => {
+    onSelectSubTab('log');
+    setLocalFocusTick((n) => n + 1);
+  };
+
   return (
     <div className="pb-6">
-      {/* ==================== 1. FULL-BLEED HERO ПИТАНИЯ ==================== */}
-      <section className="-mx-4 -mt-2 px-4 pt-2 pb-5 hero-aura-accent">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-ink-muted">Энергия за день</p>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+      {/* ==================== 1. КОМПАКТНЫЙ БАЛАНС КБЖУ (MacroFactor / Apple Health) ==================== */}
+      <section className="-mx-4 -mt-2 px-4 pt-2 pb-4 hero-aura-accent">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="text-[12.5px] font-semibold text-ink-muted">Баланс дня</p>
+              <span
+                className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-extrabold tabular-nums ${
+                  kcalRemaining === 0
+                    ? 'bg-sage-soft text-sage'
+                    : 'bg-accent-soft text-accent-bright'
+                }`}
+              >
+                {kcalRemaining === 0 ? 'В цели ✓' : `ост. ${kcalRemaining}`}
+              </span>
+            </div>
+
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
               <RollingNumber
                 value={totals.kcal}
-                className="font-mono text-[40px] leading-none font-extrabold tracking-[-0.03em] text-ink"
+                className="font-mono text-[38px] leading-none font-extrabold tracking-[-0.03em] text-ink"
               />
               <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
-                / {profile.kcalMin}–{profile.kcalMax}
+                / {profile.kcalMin}–{profile.kcalMax} ккал
               </span>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="rounded-full bg-accent-soft px-2.5 py-1.5 font-mono text-xs font-extrabold text-accent-bright tabular-nums">
-              {Math.round(kcalRatio * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() => onOpenPhotoScanner()}
-              className="btn-primary inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-extrabold text-accent-on"
-              aria-label="Сфоткать блюдо"
-            >
-              <Camera className="h-3.5 w-3.5" />
-              Фото
-            </button>
-          </div>
+          <ActivityRings
+            size={68}
+            strokeWidth={7}
+            gap={3}
+            ariaLabel={`Калории за день: ${Math.round(kcalRatio * 100)}%`}
+            rings={[
+              {
+                id: 'kcal',
+                progress: kcalRatio,
+                color: kcalRemaining === 0 ? 'var(--sage)' : 'var(--accent)',
+              },
+            ]}
+            center={
+              <span className="font-mono text-[12px] font-extrabold text-ink tabular-nums">
+                {Math.round(kcalRatio * 100)}%
+              </span>
+            }
+          />
         </div>
 
-        {/* Полосы Б / Ж / У */}
-        <div className="mt-4 grid grid-cols-3 gap-2.5">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold text-ink">Белок</p>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-raised">
+        {/* 3 компактных столбика Б / Ж / У */}
+        <div className="mt-3.5 grid grid-cols-3 gap-2">
+          <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[10.5px] font-bold text-ink-muted">Белок</span>
+              <span className="font-mono text-[11px] font-extrabold text-accent-bright tabular-nums">
+                {totals.protein}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
               <div
                 className={`bar-scale-smooth h-full w-full rounded-full ${
                   proteinRatio >= 0.9 ? 'bg-sage' : 'bg-accent'
@@ -119,40 +151,89 @@ export function NutritionPage({
                 style={{ transform: `scaleX(${proteinRatio})` }}
               />
             </div>
-            <p className="mt-1 font-mono text-[10.5px] font-bold text-accent-bright tabular-nums">
-              {totals.protein}/{profile.proteinMax} г
+            <p className="mt-1 font-mono text-[9.5px] text-ink-subtle tabular-nums">
+              цель {profile.proteinMax} г
             </p>
           </div>
 
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold text-ink">Жиры</p>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-raised">
+          <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[10.5px] font-bold text-ink-muted">Жиры</span>
+              <span className="font-mono text-[11px] font-extrabold text-ink tabular-nums">
+                {totals.fat}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
               <div
                 className="bar-scale-smooth h-full w-full rounded-full bg-sleep"
                 style={{ transform: `scaleX(${fatRatio})` }}
               />
             </div>
-            <p className="mt-1 font-mono text-[10.5px] font-semibold text-ink-muted tabular-nums">
-              {totals.fat}/{profile.fatMax} г
+            <p className="mt-1 font-mono text-[9.5px] text-ink-subtle tabular-nums">
+              цель {profile.fatMax} г
             </p>
           </div>
 
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold text-ink">Углеводы</p>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-raised">
+          <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[10.5px] font-bold text-ink-muted">Углеводы</span>
+              <span className="font-mono text-[11px] font-extrabold text-ink tabular-nums">
+                {totals.carbs}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
               <div
                 className="bar-scale-smooth h-full w-full rounded-full bg-water"
                 style={{ transform: `scaleX(${carbsRatio})` }}
               />
             </div>
-            <p className="mt-1 font-mono text-[10.5px] font-semibold text-ink-muted tabular-nums">
-              {totals.carbs}/{profile.carbsMax} г
+            <p className="mt-1 font-mono text-[9.5px] text-ink-subtle tabular-nums">
+              цель {profile.carbsMax} г
             </p>
           </div>
         </div>
 
-        {/* Скользящий 3-вкладочный переключатель */}
-        <div className="mt-5">
+        {/* Полоса из 4 быстрых действий (Фото · Текст · Повторить · Рецепты) */}
+        <div className="mt-3.5 grid grid-cols-4 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenPhotoScanner()}
+            className="btn-primary flex flex-col items-center justify-center gap-1 rounded-2xl bg-accent py-2.5 text-accent-on"
+          >
+            <Camera className="h-4 w-4" />
+            <span className="text-[10.5px] font-extrabold">Фото</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleQuickTextFocus}
+            className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
+          >
+            <PenLine className="h-4 w-4 text-accent-bright" />
+            <span className="text-[10.5px] font-bold">Текст</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRepeatOpen(true)}
+            className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
+          >
+            <Repeat2 className="h-4 w-4 text-sage" />
+            <span className="text-[10.5px] font-bold">Повтор</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectSubTab('recipes')}
+            className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
+          >
+            <ChefHat className="h-4 w-4 text-creatine-bright" />
+            <span className="text-[10.5px] font-bold">Рецепты</span>
+          </button>
+        </div>
+
+        {/* 3-вкладочный переключатель разделов */}
+        <div className="mt-3.5">
           <SegmentedControl
             options={NUTRITION_TABS}
             value={subTab}
@@ -165,13 +246,18 @@ export function NutritionPage({
       {/* ==================== 2. КОНТЕНТ ПОДРАЗДЕЛА ==================== */}
       <div key={subTab} className="animate-reveal mt-3">
         {subTab === 'log' && (
-          <FreeFoodSection autoFocus={focusSignal > 0} onOpenPhotoScanner={onOpenPhotoScanner} />
+          <FreeFoodSection
+            autoFocus={focusSignal + localFocusTick > 0}
+            focusKey={focusSignal + localFocusTick}
+            onOpenPhotoScanner={onOpenPhotoScanner}
+            onOpenRepeat={() => setRepeatOpen(true)}
+          />
         )}
 
         {subTab === 'plans' && (
           <div className="space-y-5">
             {/* Конструкторы рациона */}
-            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+            <div className="no-scrollbar flex snap-x snap-proximity gap-2 overflow-x-auto pb-0.5">
               {MEAL_PLAN_ORDER.map((id) => {
                 const plan = MEAL_PLANS[id];
                 const active = todayLog.selectedMealPlanId === id;
@@ -180,7 +266,7 @@ export function NutritionPage({
                     key={id}
                     type="button"
                     onClick={() => setMealPlan(id)}
-                    className={`shrink-0 rounded-2xl px-4 py-2.5 text-left ${
+                    className={`shrink-0 snap-start rounded-2xl px-4 py-2.5 text-left ${
                       active
                         ? 'btn-primary bg-accent text-accent-on'
                         : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
@@ -308,7 +394,7 @@ export function NutritionPage({
 
         {subTab === 'recipes' && (
           <div className="space-y-4">
-            {/* Режим рецептов: Все / По продуктам дома + компактная шторка нелюбимых */}
+            {/* Переключатель каталога 80 рецептов и офлайн-подбора + шторка нелюбимых */}
             <div className="flex items-center justify-between gap-2">
               <div className="inline-flex rounded-full bg-surface p-1">
                 <button
@@ -351,6 +437,9 @@ export function NutritionPage({
           </div>
         )}
       </div>
+
+      {/* Шторка 1-тап повтора вчерашних и частых блюд */}
+      <QuickRepeatFoodModal open={repeatOpen} onClose={() => setRepeatOpen(false)} />
 
       {/* Шторка списка нелюбимых продуктов */}
       <ModalDialog

@@ -1,13 +1,11 @@
 import {
+  BarChart3,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Dumbbell,
-  Flame,
   Info,
   Plus,
   Scale,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -23,34 +21,45 @@ import {
   formatShortDate,
   toDateKey,
 } from '../../utils/dates';
+import {
+  computeTopExercisePrs,
+  computeWeeklyMuscleVolume,
+  computeWeeklyRecap,
+} from '../../utils/weeklyAnalytics';
 import { getCalendarDayStatus } from '../../utils/workoutStats';
 import { BodyMeasurementsCard } from './BodyMeasurementsCard';
 import { DayDetailModal } from './DayDetailModal';
+import { MuscleVolumeCard } from './MuscleVolumeCard';
 import { ProfilePassportCard } from './ProfilePassportCard';
+import { WeeklyRecapCard } from './WeeklyRecapCard';
 import { WeightChart } from './WeightChart';
 
 interface ProgressPageProps {
   onOpenProfileSettings: () => void;
 }
 
-type ProgressTab = 'calendar' | 'body';
+type ProgressTab = 'overview' | 'body' | 'calendar';
 
 const WEEKDAYS_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
 const PROGRESS_TABS: SegmentOption<ProgressTab>[] = [
+  { id: 'overview', label: 'Обзор', icon: BarChart3 },
+  { id: 'body', label: 'Динамика', icon: Scale },
   { id: 'calendar', label: 'Календарь', icon: CalendarDays },
-  { id: 'body', label: 'Вес и замеры', icon: Scale },
 ];
 
 /**
- * Экран «Прогресс и Календарь» v3.0 (Flighty + WHOOP + Apple Health + Gentler Streak):
- * full-bleed паспорт формы, мгновенно читаемый календарь-сетка и интерактивный сплайн веса.
+ * Экран «Прогресс» v4.1 (перекомпоновка WHOOP + Hevy + MacroFactor + Gentler Streak):
+ * компактный паспорт формы + 3 сфокусированных раздела:
+ * 1) Обзор (Weekly Recap за 7 дней + Карта объёма по 7 мышцам + Личные рекорды PR);
+ * 2) Динамика (График веса EWMA + Замеры тела в см);
+ * 3) Календарь (Месячная сетка статусов + сводка дня + история тренировок).
  */
 export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const { state, todayKey, addWeightEntry, removeWeightEntry } = useApp();
 
   const now = new Date();
-  const [subTab, setSubTab] = useState<ProgressTab>('calendar');
+  const [subTab, setSubTab] = useState<ProgressTab>('overview');
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth());
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
@@ -61,6 +70,18 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const weekStreak = useMemo(
     () => calculateWeekStreak(state.workoutHistory, state.sickMode),
     [state.workoutHistory, state.sickMode],
+  );
+
+  const weeklyRecap = useMemo(() => computeWeeklyRecap(state), [state]);
+
+  const muscleVolume = useMemo(
+    () => computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7),
+    [state.workoutHistory, state.customExercises],
+  );
+
+  const topPrs = useMemo(
+    () => computeTopExercisePrs(state.workoutHistory, state.customExercises, 6),
+    [state.workoutHistory, state.customExercises],
   );
 
   const workoutsByDate = useMemo(() => {
@@ -165,54 +186,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
 
   return (
     <div className="pb-6">
-      {/* 1. Full-bleed Паспорт формы «Точка А → Цель» */}
+      {/* 1. Паспорт формы «Точка А → Цель» */}
       <ProfilePassportCard
         profile={state.profile}
         currentWeightKg={currentWeightKg}
         onEditProfile={onOpenProfileSettings}
       />
 
-      {/* Компактная строка ритма: Серия недель + Всего тренировок */}
-      <section className="grid grid-cols-2 gap-3">
-        <div className="flex items-center gap-3 rounded-[22px] bg-surface p-3.5">
-          <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
-              state.sickMode.active
-                ? 'bg-steel-soft text-steel'
-                : 'bg-accent-soft text-accent-bright'
-            }`}
-          >
-            {state.sickMode.active ? (
-              <ShieldCheck className="h-5 w-5" />
-            ) : (
-              <Flame className="h-5 w-5" />
-            )}
-          </span>
-          <div className="min-w-0">
-            <p className="font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
-              {weekStreak}
-            </p>
-            <p className="mt-1 text-[11px] font-semibold text-ink-muted">
-              {state.sickMode.active ? 'серия на паузе' : 'нед. подряд'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-[22px] bg-surface p-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sage-soft text-sage">
-            <Dumbbell className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
-              {state.workoutHistory.length}
-            </p>
-            <p className="mt-1 text-[11px] font-semibold text-ink-muted">тренировок</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Скользящий переключатель подразделов */}
-      <div className="mt-4">
+      {/* 2. Чёткий 3-вкладочный переключатель фокуса аналитики */}
+      <div className="mt-1">
         <SegmentedControl
           options={PROGRESS_TABS}
           value={subTab}
@@ -221,150 +203,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         />
       </div>
 
-      {/* ==================== ВКЛАДКА 1: КАЛЕНДАРЬ ==================== */}
-      {subTab === 'calendar' && (
-        <div key="calendar" className="animate-reveal mt-5 space-y-6">
-          <section className="card-contain">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-xl font-extrabold text-ink">
-                {formatMonthYear(viewYear, viewMonth)}
-              </h2>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handlePrevMonth}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink active:scale-[0.92]"
-                  aria-label="Предыдущий месяц"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink active:scale-[0.92]"
-                  aria-label="Следующий месяц"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-7 gap-1 text-center">
-              {WEEKDAYS_SHORT.map((d) => (
-                <span key={d} className="text-[11px] font-bold text-ink-subtle">
-                  {d}
-                </span>
-              ))}
-            </div>
-
-            <div className="mt-2 grid grid-cols-7 gap-1.5">
-              {calendarCells.map((cell) => {
-                if (!cell.day || !cell.dateKey) {
-                  return <span key={cell.key} className="h-11" />;
-                }
-
-                const isToday = cell.dateKey === todayKey;
-                let cellStyle = 'bg-surface/65 text-ink-muted hover:text-ink';
-                let dotColor = '';
-
-                if (cell.status === 'full') {
-                  cellStyle = 'bg-sage text-sage-on font-extrabold';
-                } else if (cell.status === 'quick') {
-                  cellStyle =
-                    'bg-accent-soft text-accent-bright font-extrabold ring-1 ring-accent/55';
-                } else if (cell.status === 'sick') {
-                  cellStyle = 'bg-steel-soft text-steel font-extrabold';
-                } else if (cell.status === 'rest') {
-                  cellStyle = 'bg-surface/40 text-ink-subtle';
-                  dotColor = 'bg-ink-subtle/45';
-                }
-
-                return (
-                  <button
-                    key={cell.key}
-                    type="button"
-                    onClick={() => setSelectedDateKey(cell.dateKey)}
-                    className={`relative flex h-11 flex-col items-center justify-center rounded-full font-mono text-xs tabular-nums transition-transform duration-100 active:scale-[0.9] ${cellStyle} ${
-                      isToday ? 'ring-2 ring-ink' : ''
-                    }`}
-                    aria-label={`${cell.day} — открыть сводку дня`}
-                  >
-                    <span>{cell.day}</span>
-                    {dotColor && <span className={`mt-0.5 h-1 w-1 rounded-full ${dotColor}`} />}
-                    {cell.hasExtraInfo && (
-                      <span
-                        className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full bg-accent-bright"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3 text-[11px] font-semibold text-ink-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-sage" /> Полная
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-accent" /> План Б / Вкат.
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-steel" /> Пауза
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-ink-subtle/50" /> Отдых
-              </span>
-            </div>
-          </section>
-
-          {/* Недавние тренировки */}
-          <section className="card-contain border-t border-line pt-5">
-            <h2 className="font-display text-lg font-extrabold text-ink">Недавние тренировки</h2>
-            {state.workoutHistory.length === 0 ? (
-              <p className="mt-2 text-xs text-ink-muted">Пока пусто</p>
-            ) : (
-              <ul className="mt-2.5 divide-y divide-line">
-                {state.workoutHistory.slice(0, 8).map((log) => {
-                  const plan = WORKOUT_PLANS[log.workoutId];
-                  return (
-                    <li key={log.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDateKey(log.dateKey)}
-                        className="flex w-full items-center justify-between gap-2 py-3 text-left transition-transform duration-100 active:scale-[0.985]"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[14px] font-bold text-ink">
-                              {plan?.title ?? log.workoutId}
-                            </span>
-                            {log.isPlanB && (
-                              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
-                                План Б
-                              </span>
-                            )}
-                            {log.isRampUp && (
-                              <span className="rounded-full bg-steel-soft px-2 py-0.5 text-[10px] font-bold text-steel">
-                                Вкатывание
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
-                            {formatShortDate(log.dateKey)}
-                            {log.durationMinutes ? ` · ${log.durationMinutes} мин` : ''}
-                          </p>
-                        </div>
-                        <span className="shrink-0 font-mono text-xs font-extrabold text-sage tabular-nums">
-                          {log.totalSetsDone} подх.
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+      {/* ==================== ВКЛАДКА 1: ОБЗОР (WEEKLY RECAP + МЫШЦЫ + PR) ==================== */}
+      {subTab === 'overview' && (
+        <div key="overview" className="animate-reveal mt-5 space-y-6">
+          <WeeklyRecapCard
+            stats={weeklyRecap}
+            weekStreak={weekStreak}
+            sickActive={state.sickMode.active}
+          />
+          <MuscleVolumeCard rows={muscleVolume} prs={topPrs} />
         </div>
       )}
 
@@ -424,7 +271,6 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
               />
             </form>
 
-            {/* Список замеров через hairlines */}
             <ul className="divide-y divide-line border-t border-line pt-1">
               {[...sortedWeights]
                 .reverse()
@@ -458,10 +304,160 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
             </ul>
           </section>
 
-          {/* Опциональные замеры тела в см */}
           <div className="border-t border-line pt-4">
             <BodyMeasurementsCard />
           </div>
+        </div>
+      )}
+
+      {/* ==================== ВКЛАДКА 3: КАЛЕНДАРЬ И ИСТОРИЯ ==================== */}
+      {subTab === 'calendar' && (
+        <div key="calendar" className="animate-reveal mt-5 space-y-6">
+          <section className="card-contain">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-extrabold text-ink">
+                {formatMonthYear(viewYear, viewMonth)}
+              </h2>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink"
+                  aria-label="Предыдущий месяц"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink"
+                  aria-label="Следующий месяц"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-7 gap-1 text-center">
+              {WEEKDAYS_SHORT.map((d) => (
+                <span key={d} className="text-[11px] font-bold text-ink-subtle">
+                  {d}
+                </span>
+              ))}
+            </div>
+
+            <div className="mt-2 grid grid-cols-7 gap-1.5">
+              {calendarCells.map((cell) => {
+                if (!cell.day || !cell.dateKey) {
+                  return <span key={cell.key} className="h-11" />;
+                }
+
+                const isToday = cell.dateKey === todayKey;
+                let cellStyle = 'bg-surface/65 text-ink-muted hover:text-ink';
+                let dotColor = '';
+
+                if (cell.status === 'full') {
+                  cellStyle = 'bg-sage text-sage-on font-extrabold';
+                } else if (cell.status === 'quick') {
+                  cellStyle =
+                    'bg-accent-soft text-accent-bright font-extrabold ring-1 ring-accent/55';
+                } else if (cell.status === 'sick') {
+                  cellStyle = 'bg-pause-soft text-pause-bright font-extrabold';
+                } else if (cell.status === 'rest') {
+                  cellStyle = 'bg-surface/40 text-ink-subtle';
+                  dotColor = 'bg-ink-subtle/45';
+                }
+
+                return (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    onClick={() => setSelectedDateKey(cell.dateKey)}
+                    className={`relative flex h-11 flex-col items-center justify-center rounded-full font-mono text-xs tabular-nums transition-transform duration-100 active:scale-[0.9] ${cellStyle} ${
+                      isToday ? 'ring-2 ring-ink' : ''
+                    }`}
+                    aria-label={`${cell.day} — открыть сводку дня`}
+                  >
+                    <span>{cell.day}</span>
+                    {dotColor && <span className={`mt-0.5 h-1 w-1 rounded-full ${dotColor}`} />}
+                    {cell.hasExtraInfo && (
+                      <span
+                        className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full bg-accent-bright"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3 text-[11px] font-semibold text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-sage" /> Полная
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-accent" /> План Б / Вкат.
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-pause" /> Пауза
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-ink-subtle/50" /> Отдых
+              </span>
+            </div>
+          </section>
+
+          <section className="card-contain border-t border-line pt-5">
+            <h2 className="font-display text-lg font-extrabold text-ink">Недавние тренировки</h2>
+            {state.workoutHistory.length === 0 ? (
+              <p className="mt-2 text-xs text-ink-muted">Пока пусто</p>
+            ) : (
+              <ul className="mt-2.5 divide-y divide-line">
+                {state.workoutHistory.slice(0, 10).map((log) => {
+                  const plan = WORKOUT_PLANS[log.workoutId];
+                  return (
+                    <li key={log.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDateKey(log.dateKey)}
+                        className="flex w-full items-center justify-between gap-2 py-3 text-left transition-transform duration-100 active:scale-[0.985]"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[14px] font-bold text-ink">
+                              {log.customTitle ?? plan?.title ?? log.workoutId}
+                            </span>
+                            {log.customWorkoutId && (
+                              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
+                                Своя
+                              </span>
+                            )}
+                            {log.isPlanB && (
+                              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
+                                План Б
+                              </span>
+                            )}
+                            {log.isRampUp && (
+                              <span className="rounded-full bg-pause-soft px-2 py-0.5 text-[10px] font-bold text-pause-bright">
+                                Вкатывание
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
+                            {formatShortDate(log.dateKey)}
+                            {log.durationMinutes ? ` · ${log.durationMinutes} мин` : ''}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-xs font-extrabold text-sage tabular-nums">
+                          {log.totalSetsDone} подх.
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
       )}
 

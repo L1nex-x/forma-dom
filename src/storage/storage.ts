@@ -6,6 +6,7 @@ import type {
   BodyMeasurementEntry,
   CafeteriaLogEntry,
   ColorMode,
+  CustomWorkoutTemplate,
   DailyLog,
   DensityMode,
   Exercise,
@@ -13,6 +14,9 @@ import type {
   FreeFoodEntry,
   MealPlanId,
   MotionIntensity,
+  RestTimerPreset,
+  RestTimerSettings,
+  SavedFoodTemplate,
   SickModeState,
   ThemeId,
   TipPreferences,
@@ -22,8 +26,9 @@ import type {
 } from '../types/app';
 import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
+import { DEFAULT_GEMINI_MODEL, normalizeVisionModelName } from '../utils/foodVision';
 
-export const CURRENT_SCHEMA_VERSION = 8;
+export const CURRENT_SCHEMA_VERSION = 9;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 const VISION_STORAGE_KEY = 'forma_vision_settings_v1';
 
@@ -127,6 +132,14 @@ export function createEmptyDailyLog(date: Date = new Date()): DailyLog {
   };
 }
 
+export function createDefaultRestTimerSettings(): RestTimerSettings {
+  return {
+    autoStart: true,
+    defaultSeconds: 90,
+    overrideExerciseRest: false,
+  };
+}
+
 export function createInitialState(): AppState {
   const todayKey = toDateKey();
   return {
@@ -143,6 +156,10 @@ export function createInitialState(): AppState {
     dislikedFoods: [...DEFAULT_DISLIKED_FOODS],
     workoutOverrides: {},
     customExercises: [],
+    customWorkouts: [],
+    favoriteRecipeIds: [],
+    favoriteFoods: [],
+    restTimerSettings: createDefaultRestTimerSettings(),
     dailyLogs: {
       [todayKey]: createEmptyDailyLog(),
     },
@@ -165,7 +182,7 @@ export function createDefaultVisionSettings(): VisionScannerSettings {
   return {
     provider: 'gemini',
     apiKey: '',
-    model: 'gemini-2.5-flash',
+    model: DEFAULT_GEMINI_MODEL,
     proxyUrl: '',
     openaiBaseUrl: 'https://openrouter.ai/api/v1',
   };
@@ -179,21 +196,38 @@ export function loadVisionSettings(): VisionScannerSettings {
     const raw = window.localStorage.getItem(VISION_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<VisionScannerSettings>;
-    return {
-      provider: parsed.provider === 'openai-compatible' ? 'openai-compatible' : 'gemini',
+    const provider = parsed.provider === 'openai-compatible' ? 'openai-compatible' : 'gemini';
+    const rawModel = typeof parsed.model === 'string' ? parsed.model : '';
+    let model =
+      provider === 'openai-compatible'
+        ? rawModel.trim() || 'google/gemini-2.5-flash'
+        : normalizeVisionModelName(rawModel, DEFAULT_GEMINI_MODEL);
+
+    // Автомиграция устаревшей дефолтной модели Gemini 2.5 Flash → 3.5 Flash Lite
+    let migrated = false;
+    if (provider === 'gemini' && model.toLowerCase() === 'gemini-2.5-flash') {
+      model = DEFAULT_GEMINI_MODEL;
+      migrated = true;
+    }
+    if (provider === 'gemini' && /^models\//i.test(rawModel.trim())) {
+      migrated = true;
+    }
+
+    const result: VisionScannerSettings = {
+      provider,
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
-      model:
-        typeof parsed.model === 'string' && parsed.model.trim()
-          ? parsed.model.trim()
-          : parsed.provider === 'openai-compatible'
-            ? 'google/gemini-2.5-flash'
-            : defaults.model,
+      model,
       proxyUrl: typeof parsed.proxyUrl === 'string' ? parsed.proxyUrl.trim() : '',
       openaiBaseUrl:
         typeof parsed.openaiBaseUrl === 'string' && parsed.openaiBaseUrl.trim()
           ? parsed.openaiBaseUrl.trim()
           : defaults.openaiBaseUrl,
     };
+
+    if (migrated) {
+      saveVisionSettings(result);
+    }
+    return result;
   } catch {
     return defaults;
   }
@@ -202,7 +236,14 @@ export function loadVisionSettings(): VisionScannerSettings {
 export function saveVisionSettings(settings: VisionScannerSettings): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(VISION_STORAGE_KEY, JSON.stringify(settings));
+    const normalized: VisionScannerSettings = {
+      ...settings,
+      model:
+        settings.provider === 'gemini'
+          ? normalizeVisionModelName(settings.model, DEFAULT_GEMINI_MODEL)
+          : settings.model.trim() || 'google/gemini-2.5-flash',
+    };
+    window.localStorage.setItem(VISION_STORAGE_KEY, JSON.stringify(normalized));
   } catch {
     // ignore quota errors
   }
@@ -355,7 +396,11 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
           ? Math.max(0, Math.round(obj.carbs))
           : 0,
       source:
-        obj.source === 'photo' || obj.source === 'legacy-cafeteria' || obj.source === 'text'
+        obj.source === 'photo' ||
+        obj.source === 'recipe' ||
+        obj.source === 'favorite' ||
+        obj.source === 'legacy-cafeteria' ||
+        obj.source === 'text'
           ? obj.source
           : 'text',
       components: Array.isArray(obj.components)
@@ -481,8 +526,97 @@ function normalizeCustomExercises(raw: unknown): Exercise[] {
   );
 }
 
+function normalizeCustomWorkouts(raw: unknown): CustomWorkoutTemplate[] {
+  if (!Array.isArray(raw)) return [];
+  const result: CustomWorkoutTemplate[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<CustomWorkoutTemplate>;
+    if (typeof obj.id !== 'string' || typeof obj.title !== 'string' || !obj.title.trim()) continue;
+    const exerciseIds = Array.isArray(obj.exerciseIds)
+      ? obj.exerciseIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : [];
+    if (exerciseIds.length === 0) continue;
+    const warmupType =
+      obj.warmupType === 'upper' || obj.warmupType === 'lower' || obj.warmupType === 'full'
+        ? obj.warmupType
+        : 'full';
+    result.push({
+      id: obj.id,
+      title: obj.title.trim().slice(0, 48),
+      subtitle: typeof obj.subtitle === 'string' ? obj.subtitle.trim().slice(0, 72) : 'Своя сборка',
+      warmupType,
+      exerciseIds,
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
+    });
+  }
+  return result;
+}
+
+function normalizeFavoriteRecipeIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(raw.filter((id): id is string => typeof id === 'string' && id.length > 0)),
+  );
+}
+
+function normalizeFavoriteFoods(raw: unknown): SavedFoodTemplate[] {
+  if (!Array.isArray(raw)) return [];
+  const result: SavedFoodTemplate[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<SavedFoodTemplate>;
+    if (typeof obj.name !== 'string' || !obj.name.trim()) continue;
+    result.push({
+      id: typeof obj.id === 'string' ? obj.id : `fav-food-${result.length + 1}`,
+      name: obj.name.trim(),
+      grams:
+        typeof obj.grams === 'number' && Number.isFinite(obj.grams)
+          ? Math.max(10, Math.round(obj.grams))
+          : 150,
+      isLiquid: Boolean(obj.isLiquid),
+      kcal:
+        typeof obj.kcal === 'number' && Number.isFinite(obj.kcal)
+          ? Math.max(0, Math.round(obj.kcal))
+          : 0,
+      protein:
+        typeof obj.protein === 'number' && Number.isFinite(obj.protein)
+          ? Math.max(0, Math.round(obj.protein))
+          : 0,
+      fat:
+        typeof obj.fat === 'number' && Number.isFinite(obj.fat)
+          ? Math.max(0, Math.round(obj.fat))
+          : 0,
+      carbs:
+        typeof obj.carbs === 'number' && Number.isFinite(obj.carbs)
+          ? Math.max(0, Math.round(obj.carbs))
+          : 0,
+    });
+  }
+  return result;
+}
+
+const VALID_REST_PRESETS: RestTimerPreset[] = [45, 60, 90, 120];
+
+function normalizeRestTimerSettings(raw: unknown): RestTimerSettings {
+  const defaults = createDefaultRestTimerSettings();
+  if (!raw || typeof raw !== 'object') return defaults;
+  const obj = raw as Partial<RestTimerSettings>;
+  const sec = VALID_REST_PRESETS.includes(obj.defaultSeconds as RestTimerPreset)
+    ? (obj.defaultSeconds as RestTimerPreset)
+    : defaults.defaultSeconds;
+  return {
+    autoStart: typeof obj.autoStart === 'boolean' ? obj.autoStart : defaults.autoStart,
+    defaultSeconds: sec,
+    overrideExerciseRest:
+      typeof obj.overrideExerciseRest === 'boolean'
+        ? obj.overrideExerciseRest
+        : defaults.overrideExerciseRest,
+  };
+}
+
 /**
- * Безопасная миграция сохранённого состояния (v1–v7 → schemaVersion 8)
+ * Безопасная миграция сохранённого состояния (v1–v8 → schemaVersion 9)
  * и старых JSON-бэкапов без потери истории тренировок, весов и питания.
  * Записи старой вкладки «Столовая» бережно переносятся в `freeFoodEntries`.
  */
@@ -555,6 +689,10 @@ export function migrateState(parsed: Partial<AppState>): AppState {
         : [...DEFAULT_DISLIKED_FOODS],
     workoutOverrides: normalizeWorkoutOverrides(parsed.workoutOverrides),
     customExercises: normalizeCustomExercises(parsed.customExercises),
+    customWorkouts: normalizeCustomWorkouts(parsed.customWorkouts),
+    favoriteRecipeIds: normalizeFavoriteRecipeIds(parsed.favoriteRecipeIds),
+    favoriteFoods: normalizeFavoriteFoods(parsed.favoriteFoods),
+    restTimerSettings: normalizeRestTimerSettings(parsed.restTimerSettings),
     dailyLogs: Object.keys(dailyLogs).length > 0 ? dailyLogs : fallback.dailyLogs,
     activeSession: parsed.activeSession ?? null,
     workoutHistory: Array.isArray(parsed.workoutHistory) ? parsed.workoutHistory : [],

@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '4.1.0';
 
 /** Прямой канал OTA на GitHub Pages — HTTP 200 без 302-редиректов и без rate-limit GitHub API */
 export const OTA_MANIFEST_URL = 'https://l1nex-x.github.io/forma-dom/ota/manifest.json';

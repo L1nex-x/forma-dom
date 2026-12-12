@@ -1,6 +1,7 @@
 import {
   createContext,
   type ReactNode,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -35,6 +36,7 @@ import type {
   BodyMeasurementEntry,
   ColorMode,
   CompletedWorkoutLog,
+  CustomWorkoutTemplate,
   DailyLog,
   DensityMode,
   Exercise,
@@ -42,6 +44,8 @@ import type {
   FreeFoodEntry,
   MealPlanId,
   MotionIntensity,
+  RestTimerSettings,
+  SavedFoodTemplate,
   SetLog,
   ThemeId,
   TipPreferences,
@@ -76,27 +80,41 @@ interface AppContextValue {
   // Режим болезни и мягкое вкатывание
   toggleSickMode: (enableRampUpOnExit?: boolean) => void;
   setRampUpRemaining: (count: number) => void;
-  // Питание (рационы, текст, фото-сканер, нелюбимое)
+  // Питание (рационы, текст, фото-сканер, нелюбимое, избранное)
   setMealPlan: (planId: MealPlanId) => void;
   toggleMealDone: (mealId: string) => void;
   addFreeFoodEntries: (entries: Omit<FreeFoodEntry, 'id'>[]) => void;
   updateFreeFoodEntryGrams: (entryId: string, grams: number) => void;
   removeFreeFoodEntry: (entryId: string) => void;
   clearTodayFreeFood: () => void;
+  toggleFavoriteRecipe: (recipeId: string) => void;
+  toggleFavoriteFood: (item: Omit<SavedFoodTemplate, 'id'>) => void;
   addDislikedFood: (food: string) => void;
   removeDislikedFood: (food: string) => void;
   resetDislikedFoods: () => void;
   updateVisionSettings: (patch: Partial<VisionScannerSettings>) => void;
-  // Тренировка, замены и пользовательские упражнения
+  // Тренировка, конструктор шаблонов, замены и таймер отдыха
   startWorkout: (workoutId: WorkoutId, forceRampUp?: boolean) => void;
+  startCustomWorkout: (templateId: string) => void;
+  saveCustomWorkout: (
+    draft: Omit<CustomWorkoutTemplate, 'id' | 'createdAt'> & { id?: string },
+  ) => CustomWorkoutTemplate;
+  deleteCustomWorkout: (templateId: string) => void;
   swapExerciseInWorkout: (
     workoutId: WorkoutId,
     slotIndex: number,
     newExerciseId: string,
     saveForFuture: boolean,
   ) => void;
+  swapExerciseInCustomWorkout: (
+    templateId: string,
+    slotIndex: number,
+    newExerciseId: string,
+    saveForFuture: boolean,
+  ) => void;
   resetWorkoutOverrides: (workoutId: WorkoutId) => void;
   addCustomExercise: (draft: Omit<Exercise, 'id' | 'isCustom'>) => Exercise;
+  updateRestTimerSettings: (patch: Partial<RestTimerSettings>) => void;
   toggleWarmupItem: (itemId: string) => void;
   updateSet: (exerciseId: string, setIndex: number, patch: Partial<SetLog>) => void;
   toggleSetComplete: (exerciseId: string, setIndex: number) => boolean;
@@ -169,20 +187,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const todayKey = toDateKey();
 
   // Синхронизация темы, пресета/RGB-акцента, живых цветов, анимаций, плотности, шрифта и статус-бара Android
+  // Обновляем только реально изменившиеся свойства, чтобы не провоцировать лишние Recalculate Style
+  const prevSyncedThemeRef = useRef<ThemeId | null>(null);
+  const prevSyncedAccentKeyRef = useRef<string | null>(null);
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = state.appearance.theme;
-    root.dataset.accent = state.appearance.accent;
-    root.dataset.colorMode = state.appearance.colorMode;
-    root.dataset.motion = state.appearance.motionIntensity;
-    setParticleMotionIntensity(state.appearance.motionIntensity);
-    root.dataset.density = state.appearance.density;
-    root.dataset.fontSize = state.appearance.fontSize;
+    const ap = state.appearance;
+    if (root.dataset.theme !== ap.theme) root.dataset.theme = ap.theme;
+    if (root.dataset.accent !== ap.accent) root.dataset.accent = ap.accent;
+    if (root.dataset.colorMode !== ap.colorMode) root.dataset.colorMode = ap.colorMode;
+    if (root.dataset.motion !== ap.motionIntensity) {
+      root.dataset.motion = ap.motionIntensity;
+      setParticleMotionIntensity(ap.motionIntensity);
+    }
+    if (root.dataset.density !== ap.density) root.dataset.density = ap.density;
+    if (root.dataset.fontSize !== ap.fontSize) root.dataset.fontSize = ap.fontSize;
 
-    const isLight = !getThemeMeta(state.appearance.theme).isDark;
-    applyCustomAccentCss(state.appearance.customAccentHex ?? null, isLight);
+    const isLight = !getThemeMeta(ap.theme).isDark;
+    const accentKey = `${ap.customAccentHex ?? ''}|${isLight ? '1' : '0'}`;
+    if (prevSyncedAccentKeyRef.current !== accentKey) {
+      prevSyncedAccentKeyRef.current = accentKey;
+      applyCustomAccentCss(ap.customAccentHex ?? null, isLight);
+    }
     invalidateParticlePalette();
-    void syncSystemThemeBar(state.appearance.theme);
+    if (prevSyncedThemeRef.current !== ap.theme) {
+      prevSyncedThemeRef.current = ap.theme;
+      void syncSystemThemeBar(ap.theme);
+    }
   }, [state.appearance]);
 
   // Неблокирующее сохранение состояния
@@ -419,6 +450,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     updateTodayLog((log) => ({ ...log, freeFoodEntries: [] }));
   }, [updateTodayLog]);
 
+  const toggleFavoriteRecipe = useCallback((recipeId: string) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      const exists = prev.favoriteRecipeIds.includes(recipeId);
+      return {
+        ...prev,
+        favoriteRecipeIds: exists
+          ? prev.favoriteRecipeIds.filter((id) => id !== recipeId)
+          : [recipeId, ...prev.favoriteRecipeIds],
+      };
+    });
+  }, []);
+
+  const toggleFavoriteFood = useCallback((item: Omit<SavedFoodTemplate, 'id'>) => {
+    const norm = item.name.trim().toLowerCase();
+    if (!norm) return;
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      const exists = prev.favoriteFoods.some((f) => f.name.trim().toLowerCase() === norm);
+      if (exists) {
+        return {
+          ...prev,
+          favoriteFoods: prev.favoriteFoods.filter((f) => f.name.trim().toLowerCase() !== norm),
+        };
+      }
+      const next: SavedFoodTemplate = {
+        ...item,
+        id: `fav-food-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        name: item.name.trim(),
+      };
+      return {
+        ...prev,
+        favoriteFoods: [next, ...prev.favoriteFoods].slice(0, 24),
+      };
+    });
+  }, []);
+
   const addDislikedFood = useCallback((food: string) => {
     const normalized = food.trim().toLowerCase();
     if (!normalized) return;
@@ -460,7 +530,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const startWorkout = useCallback(
     (workoutId: WorkoutId, forceRampUp?: boolean) => {
       setState((prev) => {
-        if (prev.activeSession && prev.activeSession.workoutId === workoutId) {
+        if (
+          prev.activeSession &&
+          prev.activeSession.workoutId === workoutId &&
+          !prev.activeSession.customWorkoutId
+        ) {
           return prev;
         }
         const isRampUp =
@@ -488,6 +562,129 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [todayKey],
   );
+
+  const startCustomWorkout = useCallback(
+    (templateId: string) => {
+      setState((prev) => {
+        const tpl = prev.customWorkouts.find((w) => w.id === templateId);
+        if (!tpl) return prev;
+        if (prev.activeSession?.customWorkoutId === templateId) return prev;
+
+        const isRampUp = prev.sickMode.rampUpRemaining > 0;
+        const exercises: Exercise[] = [];
+        for (const exId of tpl.exerciseIds) {
+          const ex = getExerciseById(exId, prev.customExercises);
+          if (ex) exercises.push(ex);
+        }
+        if (exercises.length === 0) return prev;
+
+        const session: ActiveWorkoutSession = {
+          dateKey: todayKey,
+          workoutId: 'bonus',
+          customWorkoutId: tpl.id,
+          customTitle: tpl.title,
+          warmupDone: [],
+          exerciseIds: exercises.map((e) => e.id),
+          sets: makeInitialSetsForExercises(exercises, prev.workoutHistory, isRampUp),
+          startedAt: new Date().toISOString(),
+          isRampUp,
+        };
+        return { ...prev, activeSession: session };
+      });
+    },
+    [todayKey],
+  );
+
+  const saveCustomWorkout = useCallback(
+    (
+      draft: Omit<CustomWorkoutTemplate, 'id' | 'createdAt'> & { id?: string },
+    ): CustomWorkoutTemplate => {
+      const saved: CustomWorkoutTemplate = {
+        id: draft.id ?? `cw-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        title: draft.title.trim().slice(0, 48) || 'Своя тренировка',
+        subtitle: draft.subtitle.trim().slice(0, 72) || 'Собранный шаблон',
+        warmupType: draft.warmupType,
+        exerciseIds: draft.exerciseIds,
+        createdAt: new Date().toISOString(),
+      };
+      setState((prev) => {
+        const exists = prev.customWorkouts.some((w) => w.id === saved.id);
+        return {
+          ...prev,
+          customWorkouts: exists
+            ? prev.customWorkouts.map((w) =>
+                w.id === saved.id ? { ...saved, createdAt: w.createdAt } : w,
+              )
+            : [saved, ...prev.customWorkouts],
+        };
+      });
+      return saved;
+    },
+    [],
+  );
+
+  const deleteCustomWorkout = useCallback((templateId: string) => {
+    setState((prev) => ({
+      ...prev,
+      customWorkouts: prev.customWorkouts.filter((w) => w.id !== templateId),
+      activeSession: prev.activeSession?.customWorkoutId === templateId ? null : prev.activeSession,
+    }));
+  }, []);
+
+  const swapExerciseInCustomWorkout = useCallback(
+    (templateId: string, slotIndex: number, newExerciseId: string, saveForFuture: boolean) => {
+      setState((prev) => {
+        const newEx = getExerciseById(newExerciseId, prev.customExercises);
+        if (!newEx) return prev;
+
+        const nextCustomWorkouts = saveForFuture
+          ? prev.customWorkouts.map((tpl) => {
+              if (tpl.id !== templateId) return tpl;
+              const nextIds = [...tpl.exerciseIds];
+              nextIds[slotIndex] = newExerciseId;
+              return { ...tpl, exerciseIds: nextIds };
+            })
+          : prev.customWorkouts;
+
+        let nextSession = prev.activeSession;
+        if (nextSession && nextSession.customWorkoutId === templateId && nextSession.exerciseIds) {
+          const updatedIds = [...nextSession.exerciseIds];
+          updatedIds[slotIndex] = newExerciseId;
+          const nextSets = { ...nextSession.sets };
+          if (!nextSets[newExerciseId]) {
+            const generated = makeInitialSetsForExercises(
+              [newEx],
+              prev.workoutHistory,
+              Boolean(nextSession.isRampUp),
+            );
+            nextSets[newExerciseId] = generated[newExerciseId];
+          }
+          nextSession = {
+            ...nextSession,
+            exerciseIds: updatedIds,
+            sets: nextSets,
+          };
+        }
+
+        return {
+          ...prev,
+          customWorkouts: nextCustomWorkouts,
+          activeSession: nextSession,
+        };
+      });
+    },
+    [],
+  );
+
+  const updateRestTimerSettings = useCallback((patch: Partial<RestTimerSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      restTimerSettings: {
+        ...prev.restTimerSettings,
+        ...patch,
+      },
+    }));
+  }, []);
 
   const swapExerciseInWorkout = useCallback(
     (workoutId: WorkoutId, slotIndex: number, newExerciseId: string, saveForFuture: boolean) => {
@@ -707,20 +904,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
     if (totalSetsDone === 0) return null;
 
-    const plan = WORKOUT_PLANS[session.workoutId];
+    const basePlan = WORKOUT_PLANS[session.workoutId];
+    const effectivePlan = session.customTitle
+      ? { ...basePlan, title: session.customTitle }
+      : basePlan;
     const exercises = resolveWorkoutExercises(
       session.workoutId,
       snap.workoutOverrides,
       snap.customExercises,
       session.exerciseIds,
     );
-    const summary = buildWorkoutSummary(session, plan, exercises, snap.workoutHistory);
+    const summary = buildWorkoutSummary(session, effectivePlan, exercises, snap.workoutHistory);
 
     const log: CompletedWorkoutLog = {
-      id: `${session.dateKey}-${session.workoutId}-${Date.now()}`,
+      id: `${session.dateKey}-${session.customWorkoutId ?? session.workoutId}-${Date.now()}`,
       dateKey: session.dateKey,
       workoutId: session.workoutId,
-      isPlanB: session.workoutId === 'planB',
+      customWorkoutId: session.customWorkoutId,
+      customTitle: session.customTitle,
+      isPlanB: session.workoutId === 'planB' && !session.customWorkoutId,
       isRampUp: Boolean(session.isRampUp),
       durationMinutes: summary.durationMinutes,
       completedAt: new Date().toISOString(),
@@ -828,25 +1030,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setTheme = useCallback((theme: ThemeId) => {
-    setState((prev) => ({
-      ...prev,
-      appearance: { ...prev.appearance, theme },
-    }));
+    startTransition(() => {
+      setState((prev) => {
+        if (prev.appearance.theme === theme) return prev;
+        return {
+          ...prev,
+          appearance: { ...prev.appearance, theme },
+        };
+      });
+    });
   }, []);
 
   const setAccent = useCallback((accent: AccentId) => {
-    setState((prev) => ({
-      ...prev,
-      appearance: { ...prev.appearance, accent, customAccentHex: null },
-    }));
+    startTransition(() => {
+      setState((prev) => {
+        if (prev.appearance.accent === accent && prev.appearance.customAccentHex === null) {
+          return prev;
+        }
+        return {
+          ...prev,
+          appearance: { ...prev.appearance, accent, customAccentHex: null },
+        };
+      });
+    });
   }, []);
 
   const setCustomAccentHex = useCallback((hex: string | null) => {
     const valid = normalizeHex(hex);
-    setState((prev) => ({
-      ...prev,
-      appearance: { ...prev.appearance, customAccentHex: valid },
-    }));
+    startTransition(() => {
+      setState((prev) => {
+        if (prev.appearance.customAccentHex === valid) return prev;
+        return {
+          ...prev,
+          appearance: { ...prev.appearance, customAccentHex: valid },
+        };
+      });
+    });
   }, []);
 
   const setColorMode = useCallback((colorMode: ColorMode) => {
@@ -948,14 +1167,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateFreeFoodEntryGrams,
       removeFreeFoodEntry,
       clearTodayFreeFood,
+      toggleFavoriteRecipe,
+      toggleFavoriteFood,
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
       updateVisionSettings,
       startWorkout,
+      startCustomWorkout,
+      saveCustomWorkout,
+      deleteCustomWorkout,
       swapExerciseInWorkout,
+      swapExerciseInCustomWorkout,
       resetWorkoutOverrides,
       addCustomExercise,
+      updateRestTimerSettings,
       toggleWarmupItem,
       updateSet,
       toggleSetComplete,
@@ -1003,14 +1229,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateFreeFoodEntryGrams,
       removeFreeFoodEntry,
       clearTodayFreeFood,
+      toggleFavoriteRecipe,
+      toggleFavoriteFood,
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
       updateVisionSettings,
       startWorkout,
+      startCustomWorkout,
+      saveCustomWorkout,
+      deleteCustomWorkout,
       swapExerciseInWorkout,
+      swapExerciseInCustomWorkout,
       resetWorkoutOverrides,
       addCustomExercise,
+      updateRestTimerSettings,
       toggleWarmupItem,
       updateSet,
       toggleSetComplete,

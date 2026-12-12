@@ -38,6 +38,11 @@
   --steel-soft: #142331;
   --steel-on: #0c1620;
 
+  /* Спокойные адаптивные тона режима «Пауза / Болезнь» — всегда следуют активной теме и RGB-акценту */
+  --pause: color-mix(in srgb, var(--accent) 56%, var(--text-muted) 44%);
+  --pause-bright: color-mix(in srgb, var(--accent-bright) 64%, var(--text-ink) 36%);
+  --pause-soft: color-mix(in srgb, var(--accent) 16%, var(--bg-surface) 84%);
+
   /* Живые семантические цвета по разделам (режим vivid по умолчанию) */
   --creatine: #f06292;
   --creatine-bright: #ff85ad;
@@ -487,6 +492,10 @@ html[data-font-size="large"] {
   --color-steel-soft: var(--steel-soft);
   --color-steel-on: var(--steel-on);
 
+  --color-pause: var(--pause);
+  --color-pause-bright: var(--pause-bright);
+  --color-pause-soft: var(--pause-soft);
+
   --color-creatine: var(--creatine);
   --color-creatine-bright: var(--creatine-bright);
   --color-creatine-soft: var(--creatine-soft);
@@ -739,6 +748,24 @@ html[data-theme="paper"] .btn-subtle:active:not(:disabled) {
     115% 88% at 88% -8%,
     color-mix(in srgb, var(--sage) 22%, transparent) 0%,
     transparent 68%
+  );
+}
+
+.hero-aura-done {
+  background-image: radial-gradient(
+    120% 92% at 88% -8%,
+    color-mix(in srgb, var(--sage) 16%, var(--accent) 10%) 0%,
+    color-mix(in srgb, var(--accent) 9%, transparent) 38%,
+    transparent 70%
+  );
+}
+
+.hero-aura-pause {
+  background-image: radial-gradient(
+    120% 92% at 88% -8%,
+    color-mix(in srgb, var(--pause) 22%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 7%, transparent) 44%,
+    transparent 72%
   );
 }
 

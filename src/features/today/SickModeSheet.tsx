@@ -60,8 +60,8 @@ export function SickModeSheet({
         </div>
       ) : (
         <div className="space-y-3.5">
-          <div className="flex items-start gap-3 rounded-2xl bg-steel-soft p-3.5">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-steel" />
+          <div className="flex items-start gap-3 rounded-2xl bg-pause-soft p-3.5">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-pause-bright" />
             <div className="space-y-1 text-xs leading-relaxed text-ink">
               <p className="font-bold">Серия недель не сгорит</p>
               <p className="text-ink-muted">
@@ -77,7 +77,7 @@ export function SickModeSheet({
               onConfirmFreeze();
               onClose();
             }}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-steel px-4 text-sm font-extrabold text-steel-on"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
           >
             <HeartPulse className="h-4 w-4" />
             Включить паузу
