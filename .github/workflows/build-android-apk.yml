@@ -157,10 +157,6 @@ jobs:
           echo "=== 4. Verify APK signature (apksigner verify --verbose --print-certs) ==="
           VERIFY_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")
           printf '%s\n' "$VERIFY_OUT"
-          printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v1 scheme (JAR signing): true" || {
-            echo "ERROR: APK Signature Scheme v1 verification failed!"
-            exit 1
-          }
           printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" || {
             echo "ERROR: APK Signature Scheme v2 verification failed!"
             exit 1
@@ -171,6 +167,11 @@ jobs:
           }
           printf '%s\n' "$VERIFY_OUT" | grep -qi "$EXPECTED_CERT_SHA256" || {
             echo "ERROR: Signing certificate SHA-256 does not match permanent keystore ($EXPECTED_CERT_SHA256)!"
+            exit 1
+          }
+          VERIFY_V1_OUT=$("$APKSIGNER" verify --min-sdk-version 21 --verbose "$APK_PATH")
+          printf '%s\n' "$VERIFY_V1_OUT" | grep -q "Verified using v1 scheme (JAR signing): true" || {
+            echo "ERROR: APK Signature Scheme v1 (JAR) verification failed!"
             exit 1
           }
           echo "apksigner v1+v2+v3 & permanent cert SHA-256 OK"
