@@ -1,4 +1,5 @@
 import {
+  BatteryCharging,
   BedDouble,
   Check,
   CheckCircle2,
@@ -13,11 +14,11 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
 import { getExerciseById } from '../../data/exercises';
-import { WARMUPS, WEEKLY_SCHEDULE, WORKOUT_PLANS } from '../../data/workouts';
+import { WEEKLY_SCHEDULE, WORKOUT_PLANS } from '../../data/workouts';
 import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import type {
@@ -28,12 +29,13 @@ import type {
   WorkoutId,
   WorkoutSummaryData,
 } from '../../types/app';
+import { computeAdaptationStatus, computeExerciseProgression } from '../../utils/progressionEngine';
+import { buildSmartWarmupForExercises } from '../../utils/smartWarmup';
+import { computeWeeklyMuscleVolume } from '../../utils/weeklyAnalytics';
 import {
-  getEffectiveSetCount,
   getExerciseBestTotal,
   getExerciseHistory,
   resolveWorkoutExercises,
-  shouldSuggestProgression,
 } from '../../utils/workoutStats';
 import { CustomWorkoutModal } from './CustomWorkoutModal';
 import { ExerciseCard } from './ExerciseCard';
@@ -63,6 +65,7 @@ function shortExerciseLabel(name: string): string {
 export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPageProps) {
   const {
     state,
+    todayKey,
     startWorkout,
     startCustomWorkout,
     swapExerciseInWorkout,
@@ -71,6 +74,11 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     toggleWarmupItem,
     updateSet,
     toggleSetComplete,
+    setExerciseEffort,
+    setDeloadActive,
+    dismissDeloadSuggestion,
+    acceptExerciseLevelUp,
+    revertExerciseLevelUp,
     copyLastWorkoutForExercise,
     finishWorkout,
     cancelActiveWorkout,
@@ -85,9 +93,27 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const [progressionOpen, setProgressionOpen] = useState(false);
   const [summaryData, setSummaryData] = useState<WorkoutSummaryData | null>(null);
   const [warmupOpen, setWarmupOpen] = useState(false);
+  const [warmupHidden, setWarmupHidden] = useState(false);
   const [swapSlotIndex, setSwapSlotIndex] = useState<number | null>(null);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<CustomWorkoutTemplate | null>(null);
+  // Ленивые флаги шторок: не монтируем закрытые модалки, пока пользователь не открыл их впервые
+  const [progressionMounted, setProgressionMounted] = useState(false);
+  const [swapMounted, setSwapMounted] = useState(false);
+  const [builderMounted, setBuilderMounted] = useState(false);
+  // Поэтапный рендер нижних упражнений (0 Long Tasks при 4× CPU throttling)
+  const [mountStage, setMountStage] = useState(0);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setMountStage(1), 40);
+    const t2 = window.setTimeout(() => setMountStage(2), 95);
+    const t3 = window.setTimeout(() => setMountStage(3), 150);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, []);
 
   const activeSession = state.activeSession;
   const activeCustomTemplate = selectedCustomId
@@ -101,9 +127,15 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     ? activeSession?.customWorkoutId === activeCustomTemplate?.id
     : activeSession?.workoutId === selectedWorkoutId && !activeSession?.customWorkoutId;
 
+  const adaptation = useMemo(() => computeAdaptationStatus(state, todayKey), [state, todayKey]);
+
+  const isDeloadView = isCurrentPlanActive
+    ? Boolean(activeSession?.isDeload)
+    : Boolean(state.deloadActive) && (isCustomView || selectedWorkoutId !== 'planB');
+
   const isRampUpView = isCurrentPlanActive
     ? Boolean(activeSession?.isRampUp)
-    : state.sickMode.rampUpRemaining > 0 && (isCustomView || selectedWorkoutId !== 'planB');
+    : !isDeloadView && adaptation.autoSoftReturn && (isCustomView || selectedWorkoutId !== 'planB');
 
   const exercises = useMemo(() => {
     if (activeCustomTemplate) {
@@ -136,11 +168,53 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const planOverrides = !isCustomView ? state.workoutOverrides[selectedWorkoutId] : undefined;
   const hasAnyOverride = Boolean(planOverrides && Object.keys(planOverrides).length > 0);
 
-  const warmupType = activeCustomTemplate ? activeCustomTemplate.warmupType : basePlan.warmupType;
-  const warmup = WARMUPS[warmupType];
+  const smartWarmup = useMemo(() => buildSmartWarmupForExercises(exercises), [exercises]);
   const warmupDoneCount = isCurrentPlanActive
-    ? warmup.items.filter((i) => activeSession?.warmupDone.includes(i.id)).length
+    ? smartWarmup.movements.filter((i) => activeSession?.warmupDone.includes(i.id)).length
     : 0;
+
+  const weeklyMuscleMap = useMemo(() => {
+    if (mountStage === 0) return new Map();
+    const rows = computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7);
+    return new Map(rows.map((r) => [r.group, r]));
+  }, [mountStage, state.workoutHistory, state.customExercises]);
+
+  const progressionMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof computeExerciseProgression>>();
+    if (mountStage === 0) return map;
+    for (const ex of exercises) {
+      const vol = weeklyMuscleMap.get(ex.muscleGroup);
+      map.set(
+        ex.id,
+        computeExerciseProgression(ex, state, {
+          isRampUp: isRampUpView,
+          isDeload: isDeloadView,
+          weeklyMuscleSets: vol?.sets ?? 0,
+          weeklyTargetMax: vol?.targetMax ?? 14,
+          adaptation,
+        }),
+      );
+    }
+    return map;
+  }, [mountStage, exercises, state, isRampUpView, isDeloadView, weeklyMuscleMap, adaptation]);
+
+  const exerciseStatsMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        historyEntries: ReturnType<typeof getExerciseHistory>;
+        bestTotal: number;
+      }
+    >();
+    if (mountStage === 0) return map;
+    for (const ex of exercises) {
+      map.set(ex.id, {
+        historyEntries: getExerciseHistory(state.workoutHistory, ex.id, 5),
+        bestTotal: getExerciseBestTotal(state.workoutHistory, ex.id),
+      });
+    }
+    return map;
+  }, [mountStage, exercises, state.workoutHistory]);
 
   const totalSetsCompleted = useMemo(() => {
     if (!isCurrentPlanActive || !activeSession) return 0;
@@ -155,9 +229,10 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
       if (isCurrentPlanActive && activeSession?.sets[ex.id]) {
         return sum + activeSession.sets[ex.id].length;
       }
-      return sum + getEffectiveSetCount(ex.sets, isRampUpView);
+      const advice = progressionMap.get(ex.id);
+      return sum + (advice?.targetSets ?? ex.sets);
     }, 0);
-  }, [exercises, isCurrentPlanActive, activeSession, isRampUpView]);
+  }, [exercises, isCurrentPlanActive, activeSession, progressionMap]);
 
   const activeExerciseIndex = useMemo(() => {
     if (!isCurrentPlanActive || !activeSession) return -1;
@@ -388,6 +463,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
             type="button"
             onClick={() => {
               setEditingTemplate(null);
+              setBuilderMounted(true);
               setBuilderOpen(true);
             }}
             className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full bg-accent-soft px-3 text-[11.5px] font-extrabold text-accent-bright"
@@ -429,6 +505,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 type="button"
                 onClick={() => {
                   setEditingTemplate(null);
+                  setBuilderMounted(true);
                   setBuilderOpen(true);
                 }}
                 className="btn-subtle flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-extrabold text-ink"
@@ -450,7 +527,10 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                   <span className="text-ink-subtle">·</span>
                   <button
                     type="button"
-                    onClick={() => setProgressionOpen(true)}
+                    onClick={() => {
+                      setProgressionMounted(true);
+                      setProgressionOpen(true);
+                    }}
                     className="inline-flex items-center gap-1 font-bold text-ink active:scale-[0.95]"
                   >
                     <TrendingUp className="h-3 w-3 text-accent-bright" />
@@ -463,6 +543,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                         type="button"
                         onClick={() => {
                           setEditingTemplate(activeCustomTemplate);
+                          setBuilderMounted(true);
                           setBuilderOpen(true);
                         }}
                         className="inline-flex items-center gap-1 font-bold text-accent-bright"
@@ -472,10 +553,22 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                       </button>
                     </>
                   )}
-                  {isRampUpView && (
+                  {isDeloadView && (
                     <>
                       <span className="text-ink-subtle">·</span>
-                      <span className="font-bold text-pause-bright">Вкатывание</span>
+                      <span className="font-bold text-water-bright">Разгрузка −30%</span>
+                    </>
+                  )}
+                  {!isDeloadView && isRampUpView && (
+                    <>
+                      <span className="text-ink-subtle">·</span>
+                      <span className="font-bold text-pause-bright">Мягкий вход</span>
+                    </>
+                  )}
+                  {!isDeloadView && !isRampUpView && adaptation.lowSleepRecovery && (
+                    <>
+                      <span className="text-ink-subtle">·</span>
+                      <span className="font-bold text-accent-bright">Сон &lt; 6ч</span>
                     </>
                   )}
                 </div>
@@ -510,7 +603,9 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
               {exercises.map((ex, idx) => {
                 const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
                 const planned =
-                  list.length > 0 ? list.length : getEffectiveSetCount(ex.sets, isRampUpView);
+                  list.length > 0
+                    ? list.length
+                    : (progressionMap.get(ex.id)?.targetSets ?? ex.sets);
                 const done = list.filter((s) => s.completed).length;
                 const ratio = planned > 0 ? Math.min(1, done / planned) : 0;
                 const isActiveSlot = isCurrentPlanActive && idx === activeExerciseIndex;
@@ -565,7 +660,11 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                     className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    {isRampUpView ? 'Начать вкатывание' : 'Начать тренировку'}
+                    {isDeloadView
+                      ? 'Начать разгрузку'
+                      : isRampUpView
+                        ? 'Начать мягкий вход'
+                        : 'Начать тренировку'}
                   </button>
                   {hasAnyOverride && (
                     <button
@@ -581,6 +680,50 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 </div>
               )}
             </div>
+
+            {/* Компактная плашка авто-разгрузки (появляется только при усталости / 5+ нед. подряд или когда активна) */}
+            {(adaptation.deloadSuggested || state.deloadActive) &&
+              selectedWorkoutId !== 'planB' && (
+                <div
+                  className={`mt-2.5 flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs ${
+                    state.deloadActive ? 'bg-water-soft' : 'bg-accent-soft'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <BatteryCharging
+                      className={`h-4 w-4 shrink-0 ${
+                        state.deloadActive ? 'text-water-bright' : 'text-accent-bright'
+                      }`}
+                    />
+                    <span className="truncate font-bold text-ink">
+                      {state.deloadActive
+                        ? 'Разгрузочная сессия (−30%)'
+                        : 'Пора разгрузиться (−30%)'}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setDeloadActive(!state.deloadActive)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                        state.deloadActive ? 'bg-surface text-ink' : 'bg-accent text-accent-on'
+                      }`}
+                    >
+                      {state.deloadActive ? 'Обычная' : 'Включить'}
+                    </button>
+                    {!state.deloadActive && (
+                      <button
+                        type="button"
+                        onClick={dismissDeloadSuggestion}
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-ink-subtle hover:text-ink"
+                        aria-label="Скрыть разгрузку"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
             {/* Умный бар автостарта таймера отдыха + быстрые пресеты (45с / 60с / 90с / 120с) */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface/85 px-3 py-2">
@@ -650,7 +793,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
             {exercises.map((ex, idx) => {
               const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
               const planned =
-                list.length > 0 ? list.length : getEffectiveSetCount(ex.sets, isRampUpView);
+                list.length > 0 ? list.length : (progressionMap.get(ex.id)?.targetSets ?? ex.sets);
               const done = list.filter((s) => s.completed).length;
               const isFinished = isCurrentPlanActive && planned > 0 && done >= planned;
               const isCurrent = isCurrentPlanActive && idx === activeExerciseIndex;
@@ -681,101 +824,143 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
             })}
           </nav>
 
-          {/* ==================== 3. КОМПАКТНАЯ РАЗМИНКА ==================== */}
-          <section className="border-b border-line py-2.5">
-            <details
-              className="disclosure"
-              open={warmupOpen}
-              onToggle={(e) => setWarmupOpen((e.currentTarget as HTMLDetailsElement).open)}
-            >
-              <summary className="flex min-h-9 items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Flame className="h-4 w-4 shrink-0 text-accent-bright" />
-                  <span className="truncate text-[13px] font-extrabold text-ink">
-                    {warmup.title}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {isCurrentPlanActive && (
-                    <span className="font-mono text-xs font-extrabold text-sage tabular-nums">
-                      {warmupDoneCount}/{warmup.items.length}
+          {/* ==================== 3. УМНАЯ РАЗМИНКА ПОД ГРУППЫ МЫШЦ (2–3 мин) ==================== */}
+          {!warmupHidden && mountStage >= 1 && (
+            <section className="border-b border-line py-2.5">
+              <details
+                className="disclosure"
+                open={warmupOpen}
+                onToggle={(e) => setWarmupOpen((e.currentTarget as HTMLDetailsElement).open)}
+              >
+                <summary className="flex min-h-9 items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Flame className="h-4 w-4 shrink-0 text-accent-bright" />
+                    <span className="truncate text-[13px] font-extrabold text-ink">
+                      Умная разминка · {smartWarmup.totalMinutes} мин
                     </span>
-                  )}
-                  <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
-                </div>
-              </summary>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {isCurrentPlanActive && (
+                      <span className="font-mono text-xs font-extrabold text-sage tabular-nums">
+                        {warmupDoneCount}/{smartWarmup.movements.length}
+                      </span>
+                    )}
+                    <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
+                  </div>
+                </summary>
 
-              {warmupOpen && (
-                <ul className="mt-2 divide-y divide-line">
-                  {warmup.items.map((item) => {
-                    const checked = Boolean(
-                      isCurrentPlanActive && activeSession?.warmupDone.includes(item.id),
-                    );
-                    return (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            if (!isCurrentPlanActive) handleStartCurrent();
-                            toggleWarmupItem(item.id);
-                            if (!checked) emitParticlesFromEvent(e, 'setDone');
-                          }}
-                          className="flex min-h-11 w-full items-center justify-between gap-2.5 py-2 text-left text-[13px]"
-                        >
-                          <span className="flex min-w-0 items-center gap-3">
-                            <span
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                                checked
-                                  ? 'animate-check-pop bg-sage text-sage-on'
-                                  : 'border border-line-strong bg-surface'
-                              }`}
+                {warmupOpen && (
+                  <div className="mt-2 space-y-1.5">
+                    <ul className="divide-y divide-line">
+                      {smartWarmup.movements.map((item) => {
+                        const checked = Boolean(
+                          isCurrentPlanActive && activeSession?.warmupDone.includes(item.id),
+                        );
+                        return (
+                          <li
+                            key={item.id}
+                            className="flex min-h-12 items-center justify-between gap-2 py-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                if (!isCurrentPlanActive) handleStartCurrent();
+                                toggleWarmupItem(item.id);
+                                if (!checked) emitParticlesFromEvent(e, 'setDone');
+                              }}
+                              className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
                             >
-                              {checked && <Check className="h-3 w-3 stroke-[3]" />}
-                            </span>
-                            <span
-                              className={`min-w-0 leading-snug font-medium ${
-                                checked ? 'text-ink-subtle line-through' : 'text-ink'
-                              }`}
+                              <span
+                                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                                  checked
+                                    ? 'animate-check-pop bg-sage text-sage-on'
+                                    : 'border border-line-strong bg-surface'
+                                }`}
+                              >
+                                {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                              </span>
+                              <span className="min-w-0">
+                                <span
+                                  className={`block text-[13px] leading-snug font-bold ${
+                                    checked ? 'text-ink-subtle line-through' : 'text-ink'
+                                  }`}
+                                >
+                                  {item.title}
+                                </span>
+                                <span className="block text-[11px] text-ink-muted">{item.cue}</span>
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleStartPlankTimer(item.durationSec, item.title)}
+                              className="btn-subtle inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-surface-raised px-2.5 font-mono text-[11px] font-extrabold text-accent-bright tabular-nums"
+                              aria-label={`Таймер ${item.durationSec} сек для ${item.title}`}
                             >
-                              {item.label}
-                            </span>
-                          </span>
-                          <span className="shrink-0 font-mono text-[11px] font-semibold text-ink-subtle">
-                            {item.reps}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </details>
-          </section>
+                              <Timer className="h-3 w-3" />
+                              {item.durationSec}с
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setWarmupHidden(true)}
+                        className="text-[11px] font-bold text-ink-subtle hover:text-ink"
+                      >
+                        Скрыть разминку
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </details>
+            </section>
+          )}
 
           {/* ==================== 4. СПИСОК УПРАЖНЕНИЙ (чёткое зонирование: сейчас / готово / дальше) ==================== */}
           <section className="mt-4 space-y-5">
-            {exercises.map((exercise, idx) => {
+            {(mountStage >= 3
+              ? exercises
+              : mountStage >= 2
+                ? exercises.slice(0, 3)
+                : mountStage >= 1
+                  ? exercises.slice(0, 1)
+                  : []
+            ).map((exercise, idx) => {
               const defaultId = activeCustomTemplate
                 ? activeCustomTemplate.exerciseIds[idx]
                 : basePlan.exerciseIds[idx];
               const isReplaced = Boolean(defaultId && defaultId !== exercise.id);
+              const advice =
+                progressionMap.get(exercise.id) ??
+                computeExerciseProgression(exercise, state, {
+                  isRampUp: isRampUpView,
+                  isDeload: isDeloadView,
+                  adaptation,
+                });
 
               const sets: SetLog[] =
                 isCurrentPlanActive && activeSession?.sets[exercise.id]
                   ? activeSession.sets[exercise.id]
-                  : Array.from(
-                      { length: getEffectiveSetCount(exercise.sets, isRampUpView) },
-                      () => ({
-                        reps: exercise.defaultReps,
-                        load: exercise.defaultLoad,
-                        completed: false,
-                      }),
-                    );
+                  : Array.from({ length: advice.targetSets }, () => ({
+                      reps: advice.targetReps,
+                      load: advice.targetLoad || exercise.defaultLoad,
+                      completed: false,
+                    }));
 
-              const historyEntries = getExerciseHistory(state.workoutHistory, exercise.id, 5);
-              const bestTotal = getExerciseBestTotal(state.workoutHistory, exercise.id);
-              const suggestProgression = shouldSuggestProgression(state.workoutHistory, exercise);
+              const stats = exerciseStatsMap.get(exercise.id);
+              const historyEntries = stats?.historyEntries ?? [];
+              const bestTotal = stats?.bestTotal ?? 0;
               const nextEx = exercises[idx + 1];
+              const recentLevelUp = state.levelUpHistory.find(
+                (r) =>
+                  r.dateKey === todayKey &&
+                  r.toExerciseId === exercise.id &&
+                  r.slotIndex === idx &&
+                  r.workoutId === selectedWorkoutId,
+              );
 
               return (
                 <ExerciseCard
@@ -790,13 +975,45 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                   sets={sets}
                   historyEntries={historyEntries}
                   bestTotal={bestTotal}
-                  suggestProgression={suggestProgression}
+                  progression={advice}
+                  effort={
+                    isCurrentPlanActive ? activeSession?.exerciseEffort?.[exercise.id] : undefined
+                  }
+                  canRevertLevelUp={
+                    recentLevelUp
+                      ? {
+                          fromExerciseId: recentLevelUp.fromExerciseId,
+                          fromExerciseName: recentLevelUp.fromName,
+                        }
+                      : null
+                  }
                   showProgressionHints={state.tips.showProgressionHints}
                   showEyeSafetyHint={state.tips.showEyeSafetyHint}
                   onStartWorkout={handleStartCurrent}
-                  onOpenSwap={() => setSwapSlotIndex(idx)}
+                  onOpenSwap={() => {
+                    setSwapMounted(true);
+                    setSwapSlotIndex(idx);
+                  }}
                   onUpdateSet={updateSet}
                   onToggleSetComplete={handleToggleSet}
+                  onSetEffort={setExerciseEffort}
+                  onAcceptLevelUp={(nextExerciseId) =>
+                    acceptExerciseLevelUp(
+                      selectedWorkoutId,
+                      idx,
+                      exercise.id,
+                      nextExerciseId,
+                      activeCustomTemplate?.id,
+                    )
+                  }
+                  onRevertLevelUp={(prevExerciseId) =>
+                    revertExerciseLevelUp(
+                      selectedWorkoutId,
+                      idx,
+                      prevExerciseId,
+                      activeCustomTemplate?.id,
+                    )
+                  }
                   onCopyLast={copyLastWorkoutForExercise}
                   onStartPlankTimer={handleStartPlankTimer}
                   onStartRestTimer={handleQuickRestTimer}
@@ -810,46 +1027,54 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         </>
       )}
 
-      {/* Шторки Bottom Sheet */}
-      <ProgressionModal open={progressionOpen} onClose={() => setProgressionOpen(false)} />
-      <WorkoutSummaryModal summary={summaryData} onClose={() => setSummaryData(null)} />
-      <ExercisePickerModal
-        open={swapSlotIndex !== null}
-        currentExercise={swapCurrentExercise}
-        defaultExerciseId={swapDefaultId}
-        onClose={() => setSwapSlotIndex(null)}
-        onSelect={(newExId, saveForFuture) => {
-          if (swapSlotIndex !== null) {
-            if (activeCustomTemplate) {
-              swapExerciseInCustomWorkout(
-                activeCustomTemplate.id,
-                swapSlotIndex,
-                newExId,
-                saveForFuture,
-              );
-            } else {
-              swapExerciseInWorkout(selectedWorkoutId, swapSlotIndex, newExId, saveForFuture);
+      {/* Шторки Bottom Sheet (монтируются только при первом открытии — 0 нагрузки на переключение вкладки) */}
+      {progressionMounted && (
+        <ProgressionModal open={progressionOpen} onClose={() => setProgressionOpen(false)} />
+      )}
+      {summaryData !== null && (
+        <WorkoutSummaryModal summary={summaryData} onClose={() => setSummaryData(null)} />
+      )}
+      {swapMounted && (
+        <ExercisePickerModal
+          open={swapSlotIndex !== null}
+          currentExercise={swapCurrentExercise}
+          defaultExerciseId={swapDefaultId}
+          onClose={() => setSwapSlotIndex(null)}
+          onSelect={(newExId, saveForFuture) => {
+            if (swapSlotIndex !== null) {
+              if (activeCustomTemplate) {
+                swapExerciseInCustomWorkout(
+                  activeCustomTemplate.id,
+                  swapSlotIndex,
+                  newExId,
+                  saveForFuture,
+                );
+              } else {
+                swapExerciseInWorkout(selectedWorkoutId, swapSlotIndex, newExId, saveForFuture);
+              }
             }
-          }
-        }}
-      />
-      <CustomWorkoutModal
-        open={builderOpen}
-        editingTemplate={editingTemplate}
-        onClose={() => setBuilderOpen(false)}
-        onSaved={(tpl, startNow) => {
-          setSelectedRestWeekday(null);
-          setSelectedCustomId(tpl.id);
-          if (startNow) {
-            startCustomWorkout(tpl.id);
-          }
-        }}
-        onDeleted={(deletedId) => {
-          if (selectedCustomId === deletedId) {
-            setSelectedCustomId(null);
-          }
-        }}
-      />
+          }}
+        />
+      )}
+      {builderMounted && (
+        <CustomWorkoutModal
+          open={builderOpen}
+          editingTemplate={editingTemplate}
+          onClose={() => setBuilderOpen(false)}
+          onSaved={(tpl, startNow) => {
+            setSelectedRestWeekday(null);
+            setSelectedCustomId(tpl.id);
+            if (startNow) {
+              startCustomWorkout(tpl.id);
+            }
+          }}
+          onDeleted={(deletedId) => {
+            if (selectedCustomId === deletedId) {
+              setSelectedCustomId(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

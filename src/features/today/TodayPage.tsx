@@ -17,7 +17,7 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { calculateDailyNutritionTotals, MEAL_PLAN_ORDER, MEAL_PLANS } from '../../data/nutrition';
 import { getSupplementColorMeta, SUPPLEMENT_TIMING_LABELS } from '../../data/supplements';
@@ -74,6 +74,15 @@ export function TodayPage({
   const [sickSheetOpen, setSickSheetOpen] = useState(false);
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [supplementsModalOpen, setSupplementsModalOpen] = useState(false);
+  // 2-кадровый mount нижней полосы питания (ниже первого экрана) для 0 Long Tasks на 4× CPU throttling
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      setBelowFoldReady(true);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
 
   const today = new Date();
   const weekdayIndex = today.getDay();
@@ -939,121 +948,127 @@ export function TodayPage({
       </section>
 
       {/* ==================== 4. ПОЛОСА ПИТАНИЯ ==================== */}
-      <section className="mt-6 border-t border-line pt-5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-extrabold text-ink">
-              Питание · {selectedMealPlan.shortName}
-            </h2>
-            <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-xs text-ink-muted tabular-nums">
-              <span className="whitespace-nowrap">
-                <RollingNumber value={nutritionTotals.kcal} className="font-extrabold text-ink" /> /{' '}
-                {profile.kcalMin}–{profile.kcalMax}
-              </span>
-              <span className="text-ink-subtle">·</span>
-              <span className="whitespace-nowrap">
-                Б <strong className="text-accent-bright">{nutritionTotals.protein}</strong>/
-                {profile.proteinMax} г
-              </span>
-            </p>
-          </div>
+      {belowFoldReady && (
+        <section className="mt-6 border-t border-line pt-5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-extrabold text-ink">
+                Питание · {selectedMealPlan.shortName}
+              </h2>
+              <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-xs text-ink-muted tabular-nums">
+                <span className="whitespace-nowrap">
+                  <RollingNumber value={nutritionTotals.kcal} className="font-extrabold text-ink" />{' '}
+                  / {profile.kcalMin}–{profile.kcalMax}
+                </span>
+                <span className="text-ink-subtle">·</span>
+                <span className="whitespace-nowrap">
+                  Б <strong className="text-accent-bright">{nutritionTotals.protein}</strong>/
+                  {profile.proteinMax} г
+                </span>
+              </p>
+            </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onOpenPhotoScanner()}
-              className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-accent-bright"
-              aria-label="Сфоткать еду"
-            >
-              <Camera className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenFreeFood}
-              className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 text-xs font-extrabold text-accent-on"
-            >
-              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-              Еда
-            </button>
-            <button
-              type="button"
-              onClick={() => onGoToTab('nutrition')}
-              className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
-              aria-label="Открыть Питание"
-            >
-              <ArrowUpRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        <div
-          className="mt-3.5 grid grid-cols-5 gap-1.5"
-          role="img"
-          aria-label={`Приёмы пищи: ${mealsDoneCount} из ${selectedMealPlan.meals.length}`}
-        >
-          {selectedMealPlan.meals.map((meal) => {
-            const isDone = Boolean(todayLog.mealsDone[meal.id]);
-            return (
-              <div key={meal.id} className="space-y-1">
-                <div
-                  className={`h-2.5 rounded-full transition-transform duration-150 ${
-                    isDone ? 'bg-accent' : 'bg-surface-raised'
-                  }`}
-                />
-                <p className="truncate font-mono text-[10px] text-ink-subtle tabular-nums">
-                  {meal.time}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="no-scrollbar mt-3.5 flex gap-1.5 overflow-x-auto pb-0.5">
-          {MEAL_PLAN_ORDER.map((id) => {
-            const p = MEAL_PLANS[id];
-            const active = todayLog.selectedMealPlanId === id;
-            return (
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
-                key={id}
                 type="button"
-                onClick={() => setMealPlan(id)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
-                  active
-                    ? 'btn-primary bg-accent text-accent-on'
-                    : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
-                }`}
+                onClick={() => onOpenPhotoScanner()}
+                className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-accent-bright"
+                aria-label="Сфоткать еду"
               >
-                {p.shortName}
+                <Camera className="h-4 w-4" />
               </button>
-            );
-          })}
-        </div>
-      </section>
+              <button
+                type="button"
+                onClick={onOpenFreeFood}
+                className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 text-xs font-extrabold text-accent-on"
+              >
+                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                Еда
+              </button>
+              <button
+                type="button"
+                onClick={() => onGoToTab('nutrition')}
+                className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
+                aria-label="Открыть Питание"
+              >
+                <ArrowUpRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="mt-3.5 grid grid-cols-5 gap-1.5"
+            role="img"
+            aria-label={`Приёмы пищи: ${mealsDoneCount} из ${selectedMealPlan.meals.length}`}
+          >
+            {selectedMealPlan.meals.map((meal) => {
+              const isDone = Boolean(todayLog.mealsDone[meal.id]);
+              return (
+                <div key={meal.id} className="space-y-1">
+                  <div
+                    className={`h-2.5 rounded-full transition-transform duration-150 ${
+                      isDone ? 'bg-accent' : 'bg-surface-raised'
+                    }`}
+                  />
+                  <p className="truncate font-mono text-[10px] text-ink-subtle tabular-nums">
+                    {meal.time}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="no-scrollbar mt-3.5 flex gap-1.5 overflow-x-auto pb-0.5">
+            {MEAL_PLAN_ORDER.map((id) => {
+              const p = MEAL_PLANS[id];
+              const active = todayLog.selectedMealPlanId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setMealPlan(id)}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
+                    active
+                      ? 'btn-primary bg-accent text-accent-on'
+                      : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {p.shortName}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Плавная шторка паузы / заморозки серии */}
-      <SickModeSheet
-        open={sickSheetOpen}
-        isActive={sickActive}
-        onClose={() => setSickSheetOpen(false)}
-        onConfirmFreeze={() => toggleSickMode(false)}
-        onResumeWithRampUp={() => toggleSickMode(true)}
-        onResumeNormal={() => toggleSickMode(false)}
-      />
+      {belowFoldReady && (
+        <>
+          <SickModeSheet
+            open={sickSheetOpen}
+            isActive={sickActive}
+            onClose={() => setSickSheetOpen(false)}
+            onConfirmFreeze={() => toggleSickMode(false)}
+            onResumeWithRampUp={() => toggleSickMode(true)}
+            onResumeNormal={() => toggleSickMode(false)}
+          />
 
-      {/* Шторка трекера сна (отбой / подъём / длительность) */}
-      <SleepTrackerModal
-        open={sleepModalOpen}
-        currentSleep={sleepLog}
-        onSave={setTodaySleep}
-        onClear={clearTodaySleep}
-        onClose={() => setSleepModalOpen(false)}
-      />
+          {/* Шторка трекера сна (отбой / подъём / длительность) */}
+          <SleepTrackerModal
+            open={sleepModalOpen}
+            currentSleep={sleepLog}
+            onSave={setTodaySleep}
+            onClear={clearTodaySleep}
+            onClose={() => setSleepModalOpen(false)}
+          />
 
-      {/* Шторка каталога и добавления своих добавок */}
-      <SupplementsCatalogModal
-        open={supplementsModalOpen}
-        onClose={() => setSupplementsModalOpen(false)}
-      />
+          {/* Шторка каталога и добавления своих добавок */}
+          <SupplementsCatalogModal
+            open={supplementsModalOpen}
+            onClose={() => setSupplementsModalOpen(false)}
+          />
+        </>
+      )}
     </div>
   );
 }

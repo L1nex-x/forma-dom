@@ -5,12 +5,13 @@ import {
   Check,
   ChefHat,
   ChevronDown,
+  Pencil,
   PenLine,
   Pill,
   Repeat2,
   Sparkles,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   calculateDailyNutritionTotals,
@@ -24,6 +25,8 @@ import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
+import { computeCalorieCoach } from '../../utils/calorieCoach';
+import { CalorieCoachBanner } from './CalorieCoachBanner';
 import { DislikesEditor } from './DislikesEditor';
 import { FreeFoodSection } from './FreeFoodSection';
 import { QuickRepeatFoodModal } from './QuickRepeatFoodModal';
@@ -58,14 +61,65 @@ export function NutritionPage({
   focusSignal = 0,
   onOpenPhotoScanner,
 }: NutritionPageProps) {
-  const { state, todayLog, setMealPlan, toggleMealDone } = useApp();
+  const {
+    state,
+    todayKey,
+    todayLog,
+    setMealPlan,
+    toggleMealDone,
+    updateProfile,
+    applyCalorieCoachAdjustment,
+    dismissCalorieCoach,
+  } = useApp();
 
   const [recipesMode, setRecipesMode] = useState<RecipesMode>('all');
   const [dislikesOpen, setDislikesOpen] = useState(false);
+  const [dislikesMounted, setDislikesMounted] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
+  const [repeatMounted, setRepeatMounted] = useState(false);
+  const [goalEditorOpen, setGoalEditorOpen] = useState(false);
+  const [goalEditorMounted, setGoalEditorMounted] = useState(false);
+  const [goalKcalMin, setGoalKcalMin] = useState('');
+  const [goalKcalMax, setGoalKcalMax] = useState('');
+  const [goalProtMin, setGoalProtMin] = useState('');
+  const [goalProtMax, setGoalProtMax] = useState('');
   const [localFocusTick, setLocalFocusTick] = useState(0);
 
   const profile = state.profile;
+  const calorieCoach = useMemo(() => computeCalorieCoach(state, todayKey), [state, todayKey]);
+
+  const openGoalEditor = () => {
+    setGoalKcalMin(String(profile.kcalMin));
+    setGoalKcalMax(String(profile.kcalMax));
+    setGoalProtMin(String(profile.proteinMin));
+    setGoalProtMax(String(profile.proteinMax));
+    setGoalEditorMounted(true);
+    setGoalEditorOpen(true);
+  };
+
+  const handleSaveGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const kMin = Math.max(
+      1400,
+      Math.min(4500, Number.parseInt(goalKcalMin, 10) || profile.kcalMin),
+    );
+    const kMax = Math.max(
+      kMin + 50,
+      Math.min(4800, Number.parseInt(goalKcalMax, 10) || kMin + 150),
+    );
+    const pMin = Math.max(
+      50,
+      Math.min(240, Number.parseInt(goalProtMin, 10) || profile.proteinMin),
+    );
+    const pMax = Math.max(pMin + 5, Math.min(260, Number.parseInt(goalProtMax, 10) || pMin + 15));
+    updateProfile({
+      kcalMin: kMin,
+      kcalMax: kMax,
+      proteinMin: pMin,
+      proteinMax: pMax,
+    });
+    setGoalEditorOpen(false);
+  };
   const activePlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.classic;
   const totals = calculateDailyNutritionTotals(
     todayLog.selectedMealPlanId,
@@ -108,9 +162,17 @@ export function NutritionPage({
                 value={totals.kcal}
                 className="font-mono text-[38px] leading-none font-extrabold tracking-[-0.03em] text-ink"
               />
-              <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
-                / {profile.kcalMin}–{profile.kcalMax} ккал
-              </span>
+              <button
+                type="button"
+                onClick={openGoalEditor}
+                className="inline-flex items-center gap-1 rounded-full py-0.5 font-mono text-xs font-semibold text-ink-muted hover:text-ink tabular-nums"
+                title="Изменить цель по ккал и белку"
+              >
+                <span>
+                  / {profile.kcalMin}–{profile.kcalMax} ккал
+                </span>
+                <Pencil className="h-3 w-3 text-ink-subtle" />
+              </button>
             </div>
           </div>
 
@@ -218,7 +280,10 @@ export function NutritionPage({
 
           <button
             type="button"
-            onClick={() => setRepeatOpen(true)}
+            onClick={() => {
+              setRepeatMounted(true);
+              setRepeatOpen(true);
+            }}
             className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
           >
             <Repeat2 className="h-4 w-4 text-sage" />
@@ -246,6 +311,17 @@ export function NutritionPage({
         </div>
       </section>
 
+      {/* ==================== АДАПТИВНЫЙ КОУЧ КАЛОРИЙ (только когда нужна поправка) ==================== */}
+      {calorieCoach.actionable && !calorieCoach.dismissedToday && (
+        <div className="mt-3">
+          <CalorieCoachBanner
+            insight={calorieCoach}
+            onApply={applyCalorieCoachAdjustment}
+            onDismiss={dismissCalorieCoach}
+          />
+        </div>
+      )}
+
       {/* ==================== 2. КОНТЕНТ ПОДРАЗДЕЛА ==================== */}
       <div key={subTab} className="animate-reveal mt-3">
         {subTab === 'log' && (
@@ -253,7 +329,10 @@ export function NutritionPage({
             autoFocus={focusSignal + localFocusTick > 0}
             focusKey={focusSignal + localFocusTick}
             onOpenPhotoScanner={onOpenPhotoScanner}
-            onOpenRepeat={() => setRepeatOpen(true)}
+            onOpenRepeat={() => {
+              setRepeatMounted(true);
+              setRepeatOpen(true);
+            }}
           />
         )}
 
@@ -427,7 +506,10 @@ export function NutritionPage({
 
               <button
                 type="button"
-                onClick={() => setDislikesOpen(true)}
+                onClick={() => {
+                  setDislikesMounted(true);
+                  setDislikesOpen(true);
+                }}
                 className="btn-subtle inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-3 py-2 text-[11px] font-bold text-ink-muted hover:text-ink"
                 aria-label="Настроить нелюбимые продукты"
               >
@@ -441,18 +523,83 @@ export function NutritionPage({
         )}
       </div>
 
-      {/* Шторка 1-тап повтора вчерашних и частых блюд */}
-      <QuickRepeatFoodModal open={repeatOpen} onClose={() => setRepeatOpen(false)} />
+      {/* Шторка 1-тап повтора вчерашних и частых блюд (монтируется только при открытии) */}
+      {repeatMounted && (
+        <QuickRepeatFoodModal open={repeatOpen} onClose={() => setRepeatOpen(false)} />
+      )}
 
       {/* Шторка списка нелюбимых продуктов */}
-      <ModalDialog
-        open={dislikesOpen}
-        onClose={() => setDislikesOpen(false)}
-        title="Нелюбимые продукты"
-        subtitle="Подсвечиваются и скрываются в подборе рецептов"
-      >
-        <DislikesEditor compact />
-      </ModalDialog>
+      {dislikesMounted && (
+        <ModalDialog
+          open={dislikesOpen}
+          onClose={() => setDislikesOpen(false)}
+          title="Нелюбимые продукты"
+          subtitle="Подсвечиваются и скрываются в подборе рецептов"
+        >
+          <DislikesEditor compact />
+        </ModalDialog>
+      )}
+
+      {/* Компактная шторка правки цели по калориям и белку */}
+      {goalEditorMounted && (
+        <ModalDialog
+          open={goalEditorOpen}
+          onClose={() => setGoalEditorOpen(false)}
+          title="Цель питания"
+          subtitle="Суточный коридор калорий и белка"
+        >
+          <form onSubmit={handleSaveGoal} className="space-y-4">
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="text-xs font-bold text-ink-muted">
+                Ккал от
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={goalKcalMin}
+                  onChange={(e) => setGoalKcalMin(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                />
+              </label>
+              <label className="text-xs font-bold text-ink-muted">
+                Ккал до
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={goalKcalMax}
+                  onChange={(e) => setGoalKcalMax(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                />
+              </label>
+              <label className="text-xs font-bold text-ink-muted">
+                Белок от (г)
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={goalProtMin}
+                  onChange={(e) => setGoalProtMin(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                />
+              </label>
+              <label className="text-xs font-bold text-ink-muted">
+                Белок до (г)
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={goalProtMax}
+                  onChange={(e) => setGoalProtMax(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              className="btn-primary flex min-h-12 w-full items-center justify-center rounded-2xl bg-accent text-sm font-extrabold text-accent-on"
+            >
+              Сохранить цель
+            </button>
+          </form>
+        </ModalDialog>
+      )}
     </div>
   );
 }

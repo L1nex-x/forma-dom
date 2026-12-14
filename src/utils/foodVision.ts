@@ -519,3 +519,54 @@ export async function generateDishFromIngredients(
 
   return sanitizeGeneratedDish(raw);
 }
+
+/**
+ * Считывает цифровой штрихкод (EAN-13 / EAN-8 / UPC) с фото упаковки через системный Gemini,
+ * когда браузерный BarcodeDetector недоступен или этикетка снята под углом.
+ */
+export async function extractBarcodeFromPhoto(
+  photo: CompressedPhoto,
+): Promise<{ barcode: string | null; productHint?: string }> {
+  const raw = await callSystemGemini(
+    {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: 'Найди на фото штрихкод продукта (EAN-13, EAN-8 или UPC-A, 8–14 цифр без пробелов). Если штрихкода не видно — верни пустую строку в barcode. Также если видно название и бренд на упаковке, укажи коротко в productHint. Верни строго JSON.',
+            },
+            {
+              inline_data: {
+                mime_type: photo.mimeType,
+                data: photo.base64,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            barcode: { type: 'STRING' },
+            productHint: { type: 'STRING' },
+          },
+          required: ['barcode'],
+        },
+      },
+    },
+    18000,
+  );
+
+  const digits = typeof raw.barcode === 'string' ? raw.barcode.replace(/[^\d]/g, '').trim() : '';
+  const barcode = digits.length >= 8 && digits.length <= 14 ? digits : null;
+  const productHint =
+    typeof raw.productHint === 'string' && raw.productHint.trim()
+      ? raw.productHint.trim().slice(0, 80)
+      : undefined;
+
+  return { barcode, productHint };
+}

@@ -6,13 +6,15 @@ import {
   Flashlight,
   FlashlightOff,
   ImagePlus,
+  Keyboard,
   RefreshCw,
   RotateCcw,
+  ScanBarcode,
   Sparkles,
   SwitchCamera,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
@@ -21,8 +23,16 @@ import {
   type CompressedPhoto,
   captureVideoFrameForVision,
   compressImageForVision,
+  extractBarcodeFromPhoto,
   type FoodPhotoAnalysisResult,
 } from '../../utils/foodVision';
+import {
+  buildProductPresets,
+  computeOnlineProductMacros,
+  lookupProductByBarcode,
+  type OnlineFoodProduct,
+  saveProductsToCache,
+} from '../../utils/onlineFoodSearch';
 
 interface FoodPhotoScannerModalProps {
   open: boolean;
@@ -30,6 +40,31 @@ interface FoodPhotoScannerModalProps {
   onClose: () => void;
   onSaved?: () => void;
 }
+
+interface NativeBarcodeResult {
+  rawValue?: string;
+}
+
+interface NativeBarcodeDetector {
+  detect: (source: ImageBitmapSource) => Promise<NativeBarcodeResult[]>;
+}
+
+type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => NativeBarcodeDetector;
+
+type WindowWithBarcode = Window & {
+  BarcodeDetector?: BarcodeDetectorCtor;
+};
+
+type ScannerMode = 'dish' | 'barcode';
+type CameraState = 'starting' | 'live' | 'unavailable';
+type ModalStatus =
+  | 'camera'
+  | 'compressing'
+  | 'analyzing'
+  | 'ready'
+  | 'barcode-ready'
+  | 'barcode-not-found'
+  | 'error';
 
 const PORTION_MULTIPLIERS = [0.5, 0.75, 1, 1.25, 1.5];
 
@@ -39,15 +74,11 @@ const CONFIDENCE_LABELS: Record<'high' | 'medium' | 'low', { text: string; cls: 
   low: { text: 'Ориентировочно', cls: 'bg-terracotta-soft text-terracotta' },
 };
 
-type CameraState = 'starting' | 'live' | 'unavailable';
-
 /**
- * Встроенная камера и ИИ-сканер блюд «Формы» (v4.2):
- * — живой видоискатель прямо внутри приложения (getUserMedia, вспышка, переключение камеры);
- * — мгновенное освобождение MediaStream после снимка или закрытия;
- * — жёсткая блокировка несъедобных предметов (isEdible === false → кнопка добавления скрыта);
- * — связка «Фото + состав блюда» до и после съёмки + пересчёт;
- * — точный ручной ввод граммовки (inputMode="numeric") с мгновенным пересчётом КБЖУ.
+ * Встроенная камера «Формы» v4.3 — два режима на одном MediaStream:
+ * 1) «Блюдо»: съёмка тарелки + уточнение состава + жёсткая блокировка несъедобного;
+ * 2) «Штрихкод»: живое чтение EAN-13/EAN-8/UPC через BarcodeDetector (280 мс, 0 нагрузки на 120 Гц)
+ *    + фолбэк чтения штрихкода по снимку и ручной ввод цифр → карточка точного товара с пресетами упаковки.
  */
 export function FoodPhotoScannerModal({
   open,
@@ -62,7 +93,11 @@ export function FoodPhotoScannerModal({
   const fallbackCameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const compositionInputRef = useRef<HTMLInputElement | null>(null);
+  const manualBarcodeInputRef = useRef<HTMLInputElement | null>(null);
+  const barcodeDetectingRef = useRef(false);
+  const lookupAbortRef = useRef<AbortController | null>(null);
 
+  const [scannerMode, setScannerMode] = useState<ScannerMode>('dish');
   const [cameraState, setCameraState] = useState<CameraState>('starting');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
@@ -72,17 +107,26 @@ export function FoodPhotoScannerModal({
 
   const [compositionOpen, setCompositionOpen] = useState(false);
   const [compositionText, setCompositionText] = useState('');
+  const [manualBarcodeOpen, setManualBarcodeOpen] = useState(false);
+  const [manualBarcodeText, setManualBarcodeText] = useState('');
 
   const [photo, setPhoto] = useState<CompressedPhoto | null>(null);
-  const [status, setStatus] = useState<'camera' | 'compressing' | 'analyzing' | 'ready' | 'error'>(
-    'camera',
-  );
+  const [status, setStatus] = useState<ModalStatus>('camera');
+  const [analyzingLabel, setAnalyzingLabel] = useState('Анализирую блюдо и КБЖУ…');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Состояние режима «Блюдо»
   const [result, setResult] = useState<FoodPhotoAnalysisResult | null>(null);
   const [dishName, setDishName] = useState('');
   const [scale, setScale] = useState(1);
   const [gramsText, setGramsText] = useState('');
   const [gramsOverride, setGramsOverride] = useState<number | null>(null);
+
+  // Состояние режима «Штрихкод»
+  const [scannedBarcode, setScannedBarcode] = useState('');
+  const [barcodeProduct, setBarcodeProduct] = useState<OnlineFoodProduct | null>(null);
+  const [barcodeAmount, setBarcodeAmount] = useState(250);
+  const [barcodeAmountText, setBarcodeAmountText] = useState('250');
 
   const stopCameraStream = useCallback(() => {
     const activeStream = streamRef.current;
@@ -127,7 +171,6 @@ export function FoodPhotoScannerModal({
             audio: false,
           });
         } catch {
-          // Фолбэк на любую доступную камеру, если конкретный facingMode недоступен
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         }
 
@@ -145,7 +188,6 @@ export function FoodPhotoScannerModal({
         const videoEl = videoRef.current;
         if (videoEl) {
           videoEl.srcObject = stream;
-          // Не блокируем интерфейс на медленных Android WebView: запускаем play с таймаутом
           await Promise.race([
             videoEl.play().catch(() => {}),
             new Promise((resolve) => window.setTimeout(resolve, 450)),
@@ -158,11 +200,63 @@ export function FoodPhotoScannerModal({
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
           setCameraError('Доступ к камере запрещён — разреши его или выбери фото из галереи.');
         } else {
-          setCameraError('Камера недоступна — можно выбрать снимок из галереи.');
+          setCameraError('Камера недоступна — можно выбрать снимок или ввести штрихкод вручную.');
         }
       }
     },
     [facingMode, stopCameraStream],
+  );
+
+  const runBarcodeLookup = useCallback(
+    async (rawCode: string) => {
+      const clean = rawCode.replace(/[^\d]/g, '').trim();
+      if (clean.length < 8 || clean.length > 14) {
+        setStatus('error');
+        setErrorMsg('Штрихкод должен содержать 8–14 цифр.');
+        return;
+      }
+
+      stopCameraStream();
+      lookupAbortRef.current?.abort();
+      const controller = new AbortController();
+      lookupAbortRef.current = controller;
+
+      setScannedBarcode(clean);
+      setBarcodeProduct(null);
+      setErrorMsg(null);
+      setAnalyzingLabel(`Ищу штрихкод ${clean}…`);
+      setStatus('analyzing');
+
+      try {
+        const res = await lookupProductByBarcode(clean, controller.signal);
+        if (controller.signal.aborted) return;
+
+        if (!res.product) {
+          setStatus('barcode-not-found');
+          setErrorMsg(
+            res.offline
+              ? 'Нет сети и этого штрихкода ещё нет в локальном кэше.'
+              : 'Товар с таким штрихкодом не найден в базах.',
+          );
+          return;
+        }
+
+        const initialAmt =
+          res.product.packageAmount && res.product.packageAmount <= 450
+            ? res.product.packageAmount
+            : res.product.servingAmount;
+        setBarcodeProduct(res.product);
+        setBarcodeAmount(initialAmt);
+        setBarcodeAmountText(String(initialAmt));
+        setStatus('barcode-ready');
+      } catch {
+        if (!controller.signal.aborted) {
+          setStatus('error');
+          setErrorMsg('Не удалось проверить штрихкод. Попробуй ещё раз.');
+        }
+      }
+    },
+    [stopCameraStream],
   );
 
   const runPhotoAnalysis = useCallback(async (compressed: CompressedPhoto, hint?: string) => {
@@ -172,6 +266,7 @@ export function FoodPhotoScannerModal({
     setGramsOverride(null);
     setGramsText('');
     setPhoto(compressed);
+    setAnalyzingLabel('Анализирую блюдо и КБЖУ…');
     setStatus('analyzing');
     try {
       const analyzed = await analyzeFoodPhoto(compressed, hint);
@@ -187,6 +282,33 @@ export function FoodPhotoScannerModal({
     }
   }, []);
 
+  const runBarcodePhotoFallback = useCallback(
+    async (compressed: CompressedPhoto) => {
+      setErrorMsg(null);
+      setPhoto(compressed);
+      setAnalyzingLabel('Считываю цифры штрихкода…');
+      setStatus('analyzing');
+      try {
+        const extracted = await extractBarcodeFromPhoto(compressed);
+        if (!extracted.barcode) {
+          setStatus('barcode-not-found');
+          setScannedBarcode('');
+          setErrorMsg(
+            extracted.productHint
+              ? `Штрихкод не виден (похоже на «${extracted.productHint}») — поднеси ближе или найди в строке поиска.`
+              : 'Не удалось прочитать штрихкод на фото — поднеси ближе или введи цифры.',
+          );
+          return;
+        }
+        await runBarcodeLookup(extracted.barcode);
+      } catch (err) {
+        setStatus('error');
+        setErrorMsg(err instanceof Error ? err.message : 'Не удалось прочитать штрихкод.');
+      }
+    },
+    [runBarcodeLookup],
+  );
+
   const runFileAnalysis = useCallback(
     async (targetFile: File, hint?: string) => {
       stopCameraStream();
@@ -195,23 +317,29 @@ export function FoodPhotoScannerModal({
       setStatus('compressing');
       try {
         const compressed = await compressImageForVision(targetFile);
-        await runPhotoAnalysis(compressed, hint);
+        if (scannerMode === 'barcode') {
+          await runBarcodePhotoFallback(compressed);
+        } else {
+          await runPhotoAnalysis(compressed, hint);
+        }
       } catch (err) {
         setStatus('error');
         setErrorMsg(err instanceof Error ? err.message : 'Не удалось обработать фото.');
       }
     },
-    [runPhotoAnalysis, stopCameraStream],
+    [runBarcodePhotoFallback, runPhotoAnalysis, scannerMode, stopCameraStream],
   );
 
-  // Открытие / закрытие модалки: запуск камеры или анализ переданного файла
+  // Открытие / закрытие модалки
   useEffect(() => {
     if (!open) {
       stopCameraStream();
+      lookupAbortRef.current?.abort();
       return;
     }
 
     if (initialFile) {
+      setScannerMode('dish');
       void runFileAnalysis(initialFile, compositionText);
     } else if (!photo || status === 'camera') {
       setStatus('camera');
@@ -225,8 +353,76 @@ export function FoodPhotoScannerModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialFile]);
 
+  // Живой поллинг BarcodeDetector в режиме «Штрихкод» (~280 мс, 0 нагрузки на 120 Гц)
+  useEffect(() => {
+    if (!open || status !== 'camera' || scannerMode !== 'barcode' || cameraState !== 'live') {
+      return undefined;
+    }
+
+    const DetectorCtor = (window as WindowWithBarcode).BarcodeDetector;
+    if (typeof DetectorCtor !== 'function') {
+      return undefined;
+    }
+
+    let detector: NativeBarcodeDetector | null = null;
+    try {
+      detector = new DetectorCtor({
+        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'],
+      });
+    } catch {
+      try {
+        detector = new DetectorCtor();
+      } catch {
+        return undefined;
+      }
+    }
+
+    let cancelled = false;
+    const intervalId = window.setInterval(() => {
+      if (cancelled || barcodeDetectingRef.current || !detector) return;
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || video.videoWidth === 0) return;
+
+      barcodeDetectingRef.current = true;
+      void detector
+        .detect(video)
+        .then((codes) => {
+          if (cancelled) return;
+          const match = codes.find((c) => {
+            const digits = (c.rawValue ?? '').replace(/[^\d]/g, '');
+            return digits.length >= 8 && digits.length <= 14;
+          });
+          if (match?.rawValue) {
+            cancelled = true;
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+              navigator.vibrate(25);
+            }
+            setShutterFlash(true);
+            window.setTimeout(() => setShutterFlash(false), 140);
+            void runBarcodeLookup(match.rawValue);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          barcodeDetectingRef.current = false;
+        });
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      barcodeDetectingRef.current = false;
+      window.clearInterval(intervalId);
+    };
+  }, [open, status, scannerMode, cameraState, runBarcodeLookup]);
+
   // Гарантированно освобождаем камеру при размонтировании
-  useEffect(() => () => stopCameraStream(), [stopCameraStream]);
+  useEffect(
+    () => () => {
+      stopCameraStream();
+      lookupAbortRef.current?.abort();
+    },
+    [stopCameraStream],
+  );
 
   const handleToggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -256,7 +452,11 @@ export function FoodPhotoScannerModal({
     try {
       const captured = captureVideoFrameForVision(video);
       stopCameraStream();
-      void runPhotoAnalysis(captured, compositionText);
+      if (scannerMode === 'barcode') {
+        void runBarcodePhotoFallback(captured);
+      } else {
+        void runPhotoAnalysis(captured, compositionText);
+      }
     } catch (err) {
       setStatus('error');
       setErrorMsg(err instanceof Error ? err.message : 'Не удалось сделать снимок.');
@@ -270,9 +470,13 @@ export function FoodPhotoScannerModal({
     void runFileAnalysis(file, compositionText);
   };
 
-  const handleRetake = () => {
+  const handleRetake = (nextMode?: ScannerMode) => {
+    lookupAbortRef.current?.abort();
+    if (nextMode) setScannerMode(nextMode);
     setPhoto(null);
     setResult(null);
+    setBarcodeProduct(null);
+    setScannedBarcode('');
     setErrorMsg(null);
     setScale(1);
     setGramsOverride(null);
@@ -301,6 +505,16 @@ export function FoodPhotoScannerModal({
   const adjustedFat = result?.isEdible ? Math.round(result.fat * effectiveRatio) : 0;
   const adjustedCarbs = result?.isEdible ? Math.round(result.carbs * effectiveRatio) : 0;
 
+  const barcodePresets = useMemo(
+    () => (barcodeProduct ? buildProductPresets(barcodeProduct) : []),
+    [barcodeProduct],
+  );
+
+  const barcodeMacros = useMemo(
+    () => (barcodeProduct ? computeOnlineProductMacros(barcodeProduct, barcodeAmount) : null),
+    [barcodeProduct, barcodeAmount],
+  );
+
   const applyManualGramsValue = (rawStr: string) => {
     const digits = rawStr.replace(/[^\d]/g, '').slice(0, 4);
     setGramsText(digits);
@@ -322,6 +536,21 @@ export function FoodPhotoScannerModal({
     setScale(m);
     if (baseGrams > 0) {
       setGramsText(String(Math.max(5, Math.round(baseGrams * m))));
+    }
+  };
+
+  const setBarcodeAmountSafe = (nextVal: number, textOverride?: string) => {
+    const clamped = Math.max(5, Math.min(3000, Math.round(nextVal)));
+    setBarcodeAmount(clamped);
+    setBarcodeAmountText(textOverride ?? String(clamped));
+  };
+
+  const handleBarcodeAmountTyping = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+    setBarcodeAmountText(digits);
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed >= 5) {
+      setBarcodeAmount(Math.min(3000, parsed));
     }
   };
 
@@ -352,29 +581,73 @@ export function FoodPhotoScannerModal({
     onClose();
   };
 
+  const handleConfirmBarcodeAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!barcodeProduct || !barcodeMacros) return;
+    const suffix = barcodeProduct.unit === 'ml' ? 'мл' : 'г';
+    saveProductsToCache([barcodeProduct]);
+    addFreeFoodEntries([
+      {
+        foodId: barcodeProduct.id,
+        name: barcodeProduct.name,
+        brand: barcodeProduct.brand,
+        barcode: barcodeProduct.barcode ?? scannedBarcode,
+        grams: barcodeMacros.amount,
+        isLiquid: barcodeProduct.unit === 'ml',
+        unitSummary: `${barcodeMacros.amount} ${suffix}`,
+        kcal: barcodeMacros.kcal,
+        protein: barcodeMacros.protein,
+        fat: barcodeMacros.fat,
+        carbs: barcodeMacros.carbs,
+        source: 'barcode',
+      },
+    ]);
+    emitParticlesFromEvent(e, 'meal');
+    stopCameraStream();
+    setPhoto(null);
+    setBarcodeProduct(null);
+    setScannedBarcode('');
+    setManualBarcodeText('');
+    setManualBarcodeOpen(false);
+    setStatus('camera');
+    onSaved?.();
+    onClose();
+  };
+
   const handleCloseClean = () => {
     if (status === 'analyzing' || status === 'compressing') return;
     stopCameraStream();
+    lookupAbortRef.current?.abort();
     setErrorMsg(null);
     setPhoto(null);
     setResult(null);
+    setBarcodeProduct(null);
+    setScannedBarcode('');
     setStatus('camera');
     onClose();
   };
 
+  const modalTitle =
+    status === 'camera'
+      ? scannerMode === 'barcode'
+        ? 'Сканер штрихкода'
+        : 'Камера блюда'
+      : status === 'barcode-ready' || status === 'barcode-not-found'
+        ? 'Товар по штрихкоду'
+        : 'Разбор блюда';
+
+  const modalSubtitle =
+    status === 'camera'
+      ? scannerMode === 'barcode'
+        ? 'Наведи на штрихкод упаковки или введи цифры'
+        : 'Наведи на тарелку и сними'
+      : status === 'barcode-ready'
+        ? `EAN · ${scannedBarcode}`
+        : photo
+          ? `Снимок ${photo.sizeKb} КБ · ${photo.width}×${photo.height}`
+          : 'Оценка КБЖУ';
+
   return (
-    <ModalDialog
-      open={open}
-      onClose={handleCloseClean}
-      title={status === 'camera' ? 'Камера блюда' : 'Разбор блюда'}
-      subtitle={
-        status === 'camera'
-          ? 'Наведи на тарелку и сними'
-          : photo
-            ? `Снимок ${photo.sizeKb} КБ · ${photo.width}×${photo.height}`
-            : 'Оценка КБЖУ'
-      }
-    >
+    <ModalDialog open={open} onClose={handleCloseClean} title={modalTitle} subtitle={modalSubtitle}>
       {() => (
         <div className="space-y-3.5 pb-1">
           {/* Скрытые системные пикеры (галерея и аппаратный fallback камеры) */}
@@ -410,8 +683,8 @@ export function FoodPhotoScannerModal({
                   }`}
                 />
 
-                {/* Рамка кадрирования при живой камере (ниже верхней панели кнопок) */}
-                {cameraState === 'live' && (
+                {/* Рамка кадрирования: тарелка или горизонтальный штрихкод */}
+                {cameraState === 'live' && scannerMode === 'dish' && (
                   <div
                     className="pointer-events-none absolute inset-x-6 top-14 bottom-6"
                     aria-hidden="true"
@@ -423,6 +696,21 @@ export function FoodPhotoScannerModal({
                   </div>
                 )}
 
+                {cameraState === 'live' && scannerMode === 'barcode' && (
+                  <div
+                    className="pointer-events-none absolute inset-x-5 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
+                  >
+                    <div className="relative h-32 w-full overflow-hidden rounded-2xl">
+                      <span className="absolute top-0 left-0 h-6 w-6 rounded-tl-xl border-t-2 border-l-2 border-accent-bright" />
+                      <span className="absolute top-0 right-0 h-6 w-6 rounded-tr-xl border-t-2 border-r-2 border-accent-bright" />
+                      <span className="absolute bottom-0 left-0 h-6 w-6 rounded-bl-xl border-b-2 border-l-2 border-accent-bright" />
+                      <span className="absolute right-0 bottom-0 h-6 w-6 rounded-br-xl border-r-2 border-b-2 border-accent-bright" />
+                      <div className="scan-beam absolute inset-x-3 top-0 h-0.5 bg-accent-bright" />
+                    </div>
+                  </div>
+                )}
+
                 {/* Мягкая вспышка затвора (120 Гц, только opacity) */}
                 <div
                   aria-hidden="true"
@@ -431,12 +719,43 @@ export function FoodPhotoScannerModal({
                   }`}
                 />
 
-                {/* Верхние кнопки на видоискателе (вспышка + поворот камеры) */}
-                {cameraState === 'live' && (
-                  <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white/90">
-                      Наведи на блюдо
-                    </span>
+                {/* Верхняя панель на видоискателе: переключатель «Блюдо | Штрихкод» + фонарик + поворот */}
+                <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
+                  <div
+                    role="tablist"
+                    aria-label="Режим сканера"
+                    className="inline-flex rounded-full bg-black/70 p-0.5"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={scannerMode === 'dish'}
+                      onClick={() => setScannerMode('dish')}
+                      className={`rounded-full px-3 py-1 text-[11px] font-extrabold transition-transform duration-100 active:scale-95 ${
+                        scannerMode === 'dish'
+                          ? 'bg-accent text-accent-on'
+                          : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      Блюдо
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={scannerMode === 'barcode'}
+                      onClick={() => setScannerMode('barcode')}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold transition-transform duration-100 active:scale-95 ${
+                        scannerMode === 'barcode'
+                          ? 'bg-accent text-accent-on'
+                          : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      <ScanBarcode className="h-3 w-3" />
+                      Штрихкод
+                    </button>
+                  </div>
+
+                  {cameraState === 'live' && (
                     <div className="flex items-center gap-1.5">
                       {torchSupported && (
                         <button
@@ -445,7 +764,7 @@ export function FoodPhotoScannerModal({
                           className={`flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-100 active:scale-90 ${
                             torchOn
                               ? 'bg-accent text-accent-on'
-                              : 'bg-black/60 text-white hover:bg-black/75'
+                              : 'bg-black/65 text-white hover:bg-black/80'
                           }`}
                           aria-label={torchOn ? 'Выключить фонарик' : 'Включить фонарик'}
                         >
@@ -459,14 +778,14 @@ export function FoodPhotoScannerModal({
                       <button
                         type="button"
                         onClick={handleSwitchFacing}
-                        className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white transition-transform duration-100 active:scale-90"
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white transition-transform duration-100 active:scale-90"
                         aria-label="Переключить камеру"
                       >
                         <SwitchCamera className="h-4 w-4" />
                       </button>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 {/* Состояние загрузки камеры */}
                 {cameraState === 'starting' && (
@@ -478,9 +797,13 @@ export function FoodPhotoScannerModal({
 
                 {/* Фолбэк, если камера аппаратно недоступна / отказано в доступе */}
                 {cameraState === 'unavailable' && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-raised p-5 text-center">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-raised p-5 pt-14 text-center">
                     <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface text-accent-bright">
-                      <Camera className="h-5 w-5" />
+                      {scannerMode === 'barcode' ? (
+                        <ScanBarcode className="h-5 w-5" />
+                      ) : (
+                        <Camera className="h-5 w-5" />
+                      )}
                     </span>
                     <div className="space-y-1">
                       <p className="text-sm font-extrabold text-ink">Камера не открылась</p>
@@ -510,8 +833,8 @@ export function FoodPhotoScannerModal({
                 )}
               </div>
 
-              {/* Поле уточнения состава прямо на экране камеры */}
-              {(compositionOpen || compositionText.trim().length > 0) && (
+              {/* Поле уточнения состава (в режиме «Блюдо») */}
+              {scannerMode === 'dish' && (compositionOpen || compositionText.trim().length > 0) && (
                 <div className="animate-reveal relative">
                   <input
                     ref={compositionInputRef}
@@ -535,7 +858,42 @@ export function FoodPhotoScannerModal({
                 </div>
               )}
 
-              {/* Нижняя эргономичная панель камеры (в зоне большого пальца) */}
+              {/* Поле ручного ввода цифр штрихкода (в режиме «Штрихкод») */}
+              {scannerMode === 'barcode' &&
+                (manualBarcodeOpen || cameraState === 'unavailable') && (
+                  <div className="animate-reveal flex gap-1.5">
+                    <input
+                      ref={manualBarcodeInputRef}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={manualBarcodeText}
+                      onChange={(e) =>
+                        setManualBarcodeText(e.target.value.replace(/[^\d]/g, '').slice(0, 14))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                        if (e.key === 'Enter' && manualBarcodeText.length >= 8) {
+                          e.preventDefault();
+                          void runBarcodeLookup(manualBarcodeText);
+                        }
+                      }}
+                      placeholder="Цифры штрихкода (8–14 цифр)"
+                      aria-label="Ввести штрихкод вручную"
+                      className="min-h-11 min-w-0 flex-1 rounded-2xl bg-surface-raised px-3.5 font-mono text-xs font-bold text-ink placeholder:font-sans placeholder:font-medium placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      disabled={manualBarcodeText.length < 8}
+                      onClick={() => void runBarcodeLookup(manualBarcodeText)}
+                      className="btn-primary shrink-0 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on disabled:opacity-45"
+                    >
+                      Найти
+                    </button>
+                  </div>
+                )}
+
+              {/* Нижняя эргономичная панель камеры */}
               <div className="flex items-center justify-between gap-3 px-2 pt-0.5">
                 <button
                   type="button"
@@ -550,43 +908,72 @@ export function FoodPhotoScannerModal({
                   type="button"
                   onClick={handleCaptureShutter}
                   disabled={cameraState !== 'live'}
-                  aria-label="Снять фото блюда"
+                  aria-label={
+                    scannerMode === 'barcode' ? 'Снять штрихкод с экрана' : 'Снять фото блюда'
+                  }
                   className="flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-full border-[3px] border-accent bg-surface-raised p-1 transition-transform duration-100 active:scale-[0.91] disabled:opacity-40"
                 >
-                  <span className="h-full w-full rounded-full bg-accent" />
+                  <span className="flex h-full w-full items-center justify-center rounded-full bg-accent text-accent-on">
+                    {scannerMode === 'barcode' && <ScanBarcode className="h-5 w-5" />}
+                  </span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCompositionOpen((v) => !v);
-                    window.setTimeout(() => compositionInputRef.current?.focus(), 60);
-                  }}
-                  className={`btn-subtle relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 ${
-                    compositionText.trim()
-                      ? 'bg-accent-soft text-accent-bright'
-                      : 'bg-surface-raised text-ink'
-                  }`}
-                >
-                  <FileText className="h-4.5 w-4.5" />
-                  <span className="text-[10.5px] font-bold">Состав</span>
-                  {compositionText.trim() && (
-                    <span
-                      className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-accent"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
+                {scannerMode === 'dish' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompositionOpen((v) => !v);
+                      window.setTimeout(() => compositionInputRef.current?.focus(), 60);
+                    }}
+                    className={`btn-subtle relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 ${
+                      compositionText.trim()
+                        ? 'bg-accent-soft text-accent-bright'
+                        : 'bg-surface-raised text-ink'
+                    }`}
+                  >
+                    <FileText className="h-4.5 w-4.5" />
+                    <span className="text-[10.5px] font-bold">Состав</span>
+                    {compositionText.trim() && (
+                      <span
+                        className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-accent"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualBarcodeOpen((v) => !v);
+                      window.setTimeout(() => manualBarcodeInputRef.current?.focus(), 60);
+                    }}
+                    className={`btn-subtle flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 ${
+                      manualBarcodeOpen
+                        ? 'bg-accent-soft text-accent-bright'
+                        : 'bg-surface-raised text-ink'
+                    }`}
+                  >
+                    <Keyboard className="h-4.5 w-4.5" />
+                    <span className="text-[10.5px] font-bold">Цифры</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
 
-          {/* ==================== 2. МИНИАТЮРА ФОТО + ПРОГРЕСС АНАЛИЗА ==================== */}
+          {/* ==================== 2. ПРОГРЕСС АНАЛИЗА / ПОИСКА ШТРИХКОДА ==================== */}
+          {(status === 'analyzing' || status === 'compressing') && !photo && (
+            <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-[22px] bg-surface-raised p-6 text-center">
+              <RefreshCw className="h-5 w-5 animate-spin text-accent-bright" />
+              <p className="text-xs font-extrabold text-ink">{analyzingLabel}</p>
+            </div>
+          )}
+
           {status !== 'camera' && photo && (
             <div className="relative overflow-hidden rounded-[22px] bg-surface-raised">
               <img
                 src={photo.previewDataUrl}
-                alt="Снимок блюда"
+                alt="Снимок"
                 className="max-h-52 w-full object-cover"
               />
               {(status === 'analyzing' || status === 'compressing') && (
@@ -594,14 +981,173 @@ export function FoodPhotoScannerModal({
                   <div className="scan-beam absolute inset-x-4 top-0 h-0.5 bg-accent" />
                   <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-extrabold text-ink">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
-                    {status === 'compressing' ? 'Подготавливаю фото…' : 'Анализирую блюдо и КБЖУ…'}
+                    {status === 'compressing' ? 'Подготавливаю фото…' : analyzingLabel}
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* ==================== 3. ОШИБКА СЕТИ / АНАЛИЗА ==================== */}
+          {/* ==================== 3. ШТРИХКОД НАЙДЕН ==================== */}
+          {status === 'barcode-ready' && barcodeProduct && barcodeMacros && (
+            <div className="animate-reveal space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2.5 py-0.5 text-[10.5px] font-extrabold text-sage">
+                  <ScanBarcode className="h-3 w-3" />
+                  {barcodeProduct.sourceBadge}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRetake('barcode')}
+                  className="text-[11px] font-bold text-ink-muted hover:text-ink"
+                >
+                  Сканировать ещё
+                </button>
+              </div>
+
+              <div>
+                <p className="font-display text-lg leading-snug font-extrabold text-ink">
+                  {barcodeProduct.name}
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
+                  На 100 {barcodeProduct.unit === 'ml' ? 'мл' : 'г'}: {barcodeProduct.kcalPer100}{' '}
+                  ккал · Б {barcodeProduct.proteinPer100} · Ж {barcodeProduct.fatPer100} · У{' '}
+                  {barcodeProduct.carbsPer100}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center font-mono tabular-nums">
+                <div>
+                  <p className="text-lg font-extrabold text-accent-bright">{barcodeMacros.kcal}</p>
+                  <p className="text-[10px] text-ink-subtle">ккал</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{barcodeMacros.protein} г</p>
+                  <p className="text-[10px] text-ink-subtle">белки</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{barcodeMacros.fat} г</p>
+                  <p className="text-[10px] text-ink-subtle">жиры</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{barcodeMacros.carbs} г</p>
+                  <p className="text-[10px] text-ink-subtle">углев.</p>
+                </div>
+              </div>
+
+              {/* Быстрые пресеты порции и упаковки */}
+              <div className="flex flex-wrap gap-1.5">
+                {barcodePresets.map((preset) => {
+                  const active = barcodeAmount === preset.amount;
+                  return (
+                    <button
+                      key={`${preset.label}-${preset.amount}`}
+                      type="button"
+                      onClick={() => setBarcodeAmountSafe(preset.amount)}
+                      className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-transform duration-100 active:scale-[0.95] ${
+                        active
+                          ? 'btn-primary bg-accent text-accent-on'
+                          : 'btn-subtle bg-surface-raised text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Точный ввод количества */}
+              <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-raised/55 p-3">
+                <span className="text-xs font-bold text-ink">
+                  {barcodeProduct.unit === 'ml' ? 'Объём (мл)' : 'Вес (г)'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setBarcodeAmountSafe(barcodeAmount - 50)}
+                    className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  >
+                    -50
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBarcodeAmountSafe(barcodeAmount - 25)}
+                    className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  >
+                    -25
+                  </button>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={barcodeAmountText}
+                    onChange={(e) => handleBarcodeAmountTyping(e.target.value)}
+                    onBlur={() => setBarcodeAmountText(String(barcodeAmount))}
+                    aria-label="Точное количество товара"
+                    className="h-9 w-[4.4rem] rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setBarcodeAmountSafe(barcodeAmount + 25)}
+                    className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  >
+                    +25
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBarcodeAmountSafe(barcodeAmount + 50)}
+                    className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  >
+                    +50
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleConfirmBarcodeAdd}
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+              >
+                <Sparkles className="h-4 w-4" />
+                Записать в день · +{barcodeMacros.kcal} ккал
+              </button>
+            </div>
+          )}
+
+          {/* ==================== 3B. ШТРИХКОД НЕ НАЙДЕН ==================== */}
+          {status === 'barcode-not-found' && (
+            <div className="animate-reveal space-y-3 rounded-2xl bg-surface-raised p-4">
+              <div className="flex items-start gap-2.5 text-xs text-ink-muted">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+                <div>
+                  <p className="font-extrabold text-ink">
+                    {scannedBarcode ? `Штрихкод ${scannedBarcode} не найден` : 'Штрихкод не считан'}
+                  </p>
+                  {errorMsg && <p className="mt-0.5 text-ink-muted">{errorMsg}</p>}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleRetake('barcode')}
+                  className="btn-primary flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-extrabold text-accent-on"
+                >
+                  <ScanBarcode className="h-3.5 w-3.5" />
+                  Сканировать ещё
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRetake('dish')}
+                  className="btn-subtle flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-surface text-xs font-bold text-ink"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  Снять блюдо
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== 4. ОШИБКА СЕТИ / АНАЛИЗА ==================== */}
           {status === 'error' && errorMsg && (
             <div className="animate-reveal space-y-3 rounded-2xl bg-terracotta-soft p-4">
               <div className="flex items-start gap-2.5 text-xs text-terracotta">
@@ -611,13 +1157,13 @@ export function FoodPhotoScannerModal({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={handleRetake}
+                  onClick={() => handleRetake()}
                   className="btn-subtle flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-surface text-xs font-bold text-ink"
                 >
                   <Camera className="h-3.5 w-3.5" />
                   Переснять
                 </button>
-                {photo && (
+                {photo && scannerMode === 'dish' && (
                   <button
                     type="button"
                     onClick={handleRecalculateWithComposition}
@@ -631,7 +1177,7 @@ export function FoodPhotoScannerModal({
             </div>
           )}
 
-          {/* ==================== 4. ЖЁСТКАЯ БЛОКИРОВКА НЕСЪЕДОБНОГО (isEdible === false) ==================== */}
+          {/* ==================== 5. ЖЁСТКАЯ БЛОКИРОВКА НЕСЪЕДОБНОГО (isEdible === false) ==================== */}
           {status === 'ready' && result && !result.isEdible && (
             <div className="animate-reveal space-y-3.5">
               <div className="rounded-[22px] bg-terracotta-soft p-4">
@@ -648,7 +1194,6 @@ export function FoodPhotoScannerModal({
                 </div>
               </div>
 
-              {/* Если блюдо в контейнере или плохо видно — можно дописать состав и перепроверить */}
               <div className="flex gap-1.5">
                 <input
                   type="text"
@@ -668,11 +1213,10 @@ export function FoodPhotoScannerModal({
                 </button>
               </div>
 
-              {/* Кнопка «Добавить в день» намеренно отсутствует! */}
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={handleRetake}
+                  onClick={() => handleRetake('dish')}
                   className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
                 >
                   <Camera className="h-4 w-4" />
@@ -690,10 +1234,9 @@ export function FoodPhotoScannerModal({
             </div>
           )}
 
-          {/* ==================== 5. РЕЗУЛЬТАТ СЪЕДОБНОГО БЛЮДА ==================== */}
+          {/* ==================== 6. РЕЗУЛЬТАТ СЪЕДОБНОГО БЛЮДА ==================== */}
           {status === 'ready' && result && result.isEdible && (
             <div className="animate-reveal space-y-3.5">
-              {/* Статус точности + пересъёмка + редактируемое название */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span
@@ -706,7 +1249,7 @@ export function FoodPhotoScannerModal({
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={handleRetake}
+                      onClick={() => handleRetake('dish')}
                       className="text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       Переснять
@@ -730,7 +1273,6 @@ export function FoodPhotoScannerModal({
                 />
               </div>
 
-              {/* Крупный итог КБЖУ */}
               <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center font-mono tabular-nums">
                 <div>
                   <p className="text-lg font-extrabold text-accent-bright">{adjustedKcal}</p>
@@ -750,7 +1292,6 @@ export function FoodPhotoScannerModal({
                 </div>
               </div>
 
-              {/* Распознанные компоненты */}
               {result.components.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {result.components.map((comp) => (
@@ -766,7 +1307,6 @@ export function FoodPhotoScannerModal({
 
               {result.note && <p className="text-[11px] text-ink-subtle">{result.note}</p>}
 
-              {/* Связка «Фото + состав»: уточнение скрытых соусов, масла и пересчёт */}
               <div className="space-y-2 rounded-2xl bg-surface-raised/55 p-3">
                 <label className="block text-[11px] font-bold text-ink-muted">
                   Уточнить состав (масло, соус, начинка)
@@ -789,7 +1329,6 @@ export function FoodPhotoScannerModal({
                 </button>
               </div>
 
-              {/* Точный ручной ввод граммовки (inputMode="numeric") + шаги ±25/±50 + множители */}
               <div className="space-y-2.5 rounded-2xl bg-surface-raised/55 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-ink">Вес порции (г)</span>

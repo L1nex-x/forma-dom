@@ -1,18 +1,21 @@
 import {
   Camera,
   ChefHat,
+  Globe,
   Heart,
   ImagePlus,
   Minus,
   Plus,
   RefreshCw,
   Repeat2,
+  ScanBarcode,
   Search,
   Sparkles,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { FoodDbItem } from '../../data/foodDatabase';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
@@ -24,6 +27,14 @@ import {
   searchFoodDatabase,
 } from '../../utils/foodParser';
 import { generateDishFromIngredients } from '../../utils/foodVision';
+import {
+  buildProductPresets,
+  computeOnlineProductMacros,
+  type OnlineFoodProduct,
+  saveProductsToCache,
+  searchOnlineFoodCache,
+  searchOnlineFoodProducts,
+} from '../../utils/onlineFoodSearch';
 
 interface EditableDraft {
   key: string;
@@ -66,6 +77,19 @@ function toEditableDraft(d: ParsedFoodDraft, idx: number): EditableDraft {
     carbs: d.carbs,
     suggestions: d.suggestions,
   };
+}
+
+/** Извлекает очищенный поисковый запрос и опционально указанное пользователем количество (г/мл) */
+function extractQueryAndAmount(raw: string): { cleanQuery: string; typedAmount?: number } {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^(.*?)\s+(\d{2,4})\s*(?:г|гр|мл|ml|g)?\s*$/i);
+  if (match && match[1].trim().length >= 2) {
+    const num = Number.parseInt(match[2], 10);
+    if (Number.isFinite(num) && num >= 10 && num <= 3000) {
+      return { cleanQuery: match[1].trim(), typedAmount: num };
+    }
+  }
+  return { cleanQuery: trimmed };
 }
 
 /** Компактная строка записанного за день блюда с прямым ручным вводом граммов (inputMode="numeric") */
@@ -115,6 +139,18 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
                 Рецепт
               </span>
             )}
+            {entry.source === 'online' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-water-soft px-2 py-0.5 text-[10px] font-bold text-water-bright">
+                <Globe className="h-2.5 w-2.5" />
+                Интернет
+              </span>
+            )}
+            {entry.source === 'barcode' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
+                <ScanBarcode className="h-2.5 w-2.5" />
+                Штрихкод
+              </span>
+            )}
           </div>
           <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
             {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
@@ -153,7 +189,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
           type="button"
           onClick={() => onUpdateGrams(entry.id, Math.max(5, entry.grams - 25))}
           className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
-          aria-label="Уменьшить на 25 г"
+          aria-label="Уменьшить на 25"
         >
           <Minus className="h-3 w-3" />
         </button>
@@ -165,7 +201,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
             value={gramsText}
             onChange={(e) => handleGramsInput(e.target.value)}
             onBlur={() => setGramsText(String(entry.grams))}
-            aria-label={`Вес ${entry.name} в ${entry.isLiquid ? 'миллилитрах' : 'граммах'}`}
+            aria-label={`Количество ${entry.name} в ${entry.isLiquid ? 'миллилитрах' : 'граммах'}`}
             className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
           />
           <span>{entry.isLiquid ? 'мл' : 'г'}</span>
@@ -174,7 +210,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
           type="button"
           onClick={() => onUpdateGrams(entry.id, Math.min(3000, entry.grams + 25))}
           className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
-          aria-label="Увеличить на 25 г"
+          aria-label="Увеличить на 25"
         >
           <Plus className="h-3 w-3" />
         </button>
@@ -201,11 +237,21 @@ export function FreeFoodSection({
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
 
   const [rawInput, setRawInput] = useState('');
   const [drafts, setDrafts] = useState<EditableDraft[]>([]);
   const [aiParsingIdx, setAiParsingIdx] = useState<number | null>(null);
   const [aiParseError, setAiParseError] = useState<string | null>(null);
+
+  // Состояние гибридного онлайн-поисковика брендовых продуктов
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineResults, setOnlineResults] = useState<OnlineFoodProduct[]>([]);
+  const [onlineSearchedQuery, setOnlineSearchedQuery] = useState('');
+  const [onlineOffline, setOnlineOffline] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<OnlineFoodProduct | null>(null);
+  const [selectedAmount, setSelectedAmount] = useState<number>(250);
+  const [selectedAmountText, setSelectedAmountText] = useState<string>('250');
 
   useEffect(() => {
     if (autoFocus && focusKey > 0) {
@@ -214,19 +260,43 @@ export function FreeFoodSection({
   }, [autoFocus, focusKey]);
 
   useEffect(() => {
+    return () => {
+      searchAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
     const parsed = parseFreeFoodInput(rawInput);
     setDrafts(parsed.map(toEditableDraft));
     setAiParseError(null);
+    // При новом тексте сбрасываем устаревший выбор/выдачу
+    searchAbortRef.current?.abort();
+    setOnlineLoading(false);
+    if (!rawInput.trim()) {
+      setOnlineResults([]);
+      setOnlineSearchedQuery('');
+      setOnlineOffline(false);
+      setSelectedProduct(null);
+    }
   }, [rawInput]);
 
-  const autocompleteItems = useMemo(() => {
+  const activeFragment = useMemo(() => {
     const trimmed = rawInput.trim();
-    if (!trimmed) return [];
+    if (!trimmed) return '';
     const parts = trimmed.split(/(?:[,;+\n]|\s+и\s+)/i);
-    const activeFragment = (parts[parts.length - 1] ?? '').trim();
+    return (parts[parts.length - 1] ?? '').trim();
+  }, [rawInput]);
+
+  const cachedProducts = useMemo(() => {
+    if (activeFragment.length < 2) return [];
+    const { cleanQuery } = extractQueryAndAmount(activeFragment);
+    return searchOnlineFoodCache(cleanQuery, 4);
+  }, [activeFragment]);
+
+  const autocompleteItems = useMemo(() => {
     if (activeFragment.length < 2) return [];
     return searchFoodDatabase(activeFragment, 5);
-  }, [rawInput]);
+  }, [activeFragment]);
 
   const favFoodNames = useMemo(
     () => new Set(state.favoriteFoods.map((f) => f.name.trim().toLowerCase())),
@@ -258,6 +328,114 @@ export function FreeFoodSection({
       { kcal: 0, protein: 0, fat: 0, carbs: 0 },
     );
   }, [drafts]);
+
+  // Запрос выглядит как конкретный бренд/вкус/сеть, если ≥ 2 слов или не найден в офлайн-базе
+  const isLikelyBrandedQuery = useMemo(() => {
+    const { cleanQuery } = extractQueryAndAmount(rawInput);
+    if (cleanQuery.length < 3) return false;
+    const words = cleanQuery.split(/\s+/).filter((w) => w.length >= 2);
+    const hasUnmatched = drafts.some((d) => !d.item);
+    return words.length >= 2 || hasUnmatched;
+  }, [rawInput, drafts]);
+
+  const openBrandedProduct = useCallback(
+    (product: OnlineFoodProduct) => {
+      const { typedAmount } = extractQueryAndAmount(rawInput);
+      const initial = typedAmount ?? product.servingAmount ?? (product.unit === 'ml' ? 250 : 100);
+      setSelectedProduct(product);
+      setSelectedAmount(initial);
+      setSelectedAmountText(String(initial));
+    },
+    [rawInput],
+  );
+
+  const handleOnlineSearch = useCallback(
+    async (forceGemini = false) => {
+      const { cleanQuery } = extractQueryAndAmount(rawInput);
+      if (cleanQuery.length < 2) return;
+
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
+      setSelectedProduct(null);
+      setOnlineLoading(true);
+      setOnlineOffline(false);
+      setOnlineSearchedQuery(cleanQuery);
+
+      try {
+        const res = await searchOnlineFoodProducts(cleanQuery, {
+          forceGemini,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setOnlineOffline(res.offline);
+        setOnlineResults(res.items);
+      } catch {
+        if (!controller.signal.aborted) {
+          setOnlineResults([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setOnlineLoading(false);
+        }
+      }
+    },
+    [rawInput],
+  );
+
+  const selectedProductPresets = useMemo(
+    () => (selectedProduct ? buildProductPresets(selectedProduct) : []),
+    [selectedProduct],
+  );
+
+  const selectedProductMacros = useMemo(
+    () => (selectedProduct ? computeOnlineProductMacros(selectedProduct, selectedAmount) : null),
+    [selectedProduct, selectedAmount],
+  );
+
+  const setSelectedAmountSafe = (val: number, textOverride?: string) => {
+    const clamped = Math.max(5, Math.min(3000, Math.round(val)));
+    setSelectedAmount(clamped);
+    setSelectedAmountText(textOverride ?? String(clamped));
+  };
+
+  const handleSelectedAmountTyping = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+    setSelectedAmountText(digits);
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed >= 5) {
+      setSelectedAmount(Math.min(3000, parsed));
+    }
+  };
+
+  const handleSaveSelectedProduct = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!selectedProduct || !selectedProductMacros) return;
+    const suffix = selectedProduct.unit === 'ml' ? 'мл' : 'г';
+    saveProductsToCache([selectedProduct]);
+    addFreeFoodEntries([
+      {
+        foodId: selectedProduct.id,
+        name: selectedProduct.name,
+        brand: selectedProduct.brand,
+        barcode: selectedProduct.barcode,
+        grams: selectedProductMacros.amount,
+        isLiquid: selectedProduct.unit === 'ml',
+        unitSummary: `${selectedProductMacros.amount} ${suffix}`,
+        kcal: selectedProductMacros.kcal,
+        protein: selectedProductMacros.protein,
+        fat: selectedProductMacros.fat,
+        carbs: selectedProductMacros.carbs,
+        source: 'online',
+      },
+    ]);
+    emitParticlesFromEvent(e, 'meal');
+    setSelectedProduct(null);
+    setOnlineResults([]);
+    setOnlineSearchedQuery('');
+    setRawInput('');
+    setDrafts([]);
+  };
 
   const handlePhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -454,7 +632,7 @@ export function FreeFoodSection({
         className="hidden"
       />
 
-      {/* Единая компактная строка ввода + встроенная камера и галерея справа */}
+      {/* Единая компактная строка поиска (офлайн + кэш + интернет-бренды) + камера и галерея */}
       <section className="space-y-3">
         <div className="flex items-center gap-1.5">
           <div className="relative min-w-0 flex-1">
@@ -464,9 +642,16 @@ export function FreeFoodSection({
               type="text"
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value)}
-              placeholder="Блюдо и вес, напр. гречка 220 г..."
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === 'Enter' && rawInput.trim().length >= 2) {
+                  e.preventDefault();
+                  void handleOnlineSearch();
+                }
+              }}
+              placeholder="Продукт или бренд, напр. сок любимый…"
               className="min-h-12 w-full rounded-2xl bg-surface py-2.5 pr-9 pl-10 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
-              aria-label="Записать еду текстом"
+              aria-label="Поиск продуктов и запись еды"
             />
             {rawInput && (
               <button
@@ -484,8 +669,8 @@ export function FreeFoodSection({
             type="button"
             onClick={() => onOpenPhotoScanner()}
             className="btn-subtle flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-accent-bright"
-            aria-label="Открыть встроенную камеру"
-            title="Встроенная камера"
+            aria-label="Открыть камеру и сканер штрихкодов"
+            title="Камера и штрихкод"
           >
             <Camera className="h-4.5 w-4.5" />
           </button>
@@ -501,25 +686,278 @@ export function FreeFoodSection({
           </button>
         </div>
 
-        {/* Мгновенное автодополнение по мере набора */}
-        {autocompleteItems.length > 0 && drafts.length <= 1 && (
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-            {autocompleteItems.map((food) => (
-              <button
-                key={food.id}
-                type="button"
-                onClick={() => applyAutocomplete(food)}
-                className="btn-subtle shrink-0 rounded-full bg-surface-raised px-3 py-1.5 text-[11px] font-semibold text-ink hover:text-accent-bright"
-              >
-                {food.name}
-                <span className="ml-1 font-mono text-ink-subtle tabular-nums">{food.kcal}</span>
-              </button>
-            ))}
+        {/* Мгновенные подсказки из кэша брендов + локальной базы */}
+        {(cachedProducts.length > 0 || autocompleteItems.length > 0) &&
+          !selectedProduct &&
+          drafts.length <= 1 && (
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+              {cachedProducts.map((prod) => (
+                <button
+                  key={prod.id}
+                  type="button"
+                  onClick={() => openBrandedProduct(prod)}
+                  className="btn-subtle inline-flex shrink-0 items-center gap-1 rounded-full bg-water-soft px-3 py-1.5 text-[11px] font-bold text-water-bright"
+                >
+                  <Globe className="h-3 w-3 shrink-0" />
+                  <span className="max-w-[175px] truncate">{prod.name}</span>
+                  <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                    {prod.kcalPer100}
+                  </span>
+                </button>
+              ))}
+              {autocompleteItems.map((food) => (
+                <button
+                  key={food.id}
+                  type="button"
+                  onClick={() => applyAutocomplete(food)}
+                  className="btn-subtle shrink-0 rounded-full bg-surface-raised px-3 py-1.5 text-[11px] font-semibold text-ink hover:text-accent-bright"
+                >
+                  {food.name}
+                  <span className="ml-1 font-mono text-ink-subtle tabular-nums">{food.kcal}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+        {/* Кнопка точного интернет-поиска бренда / упаковки */}
+        {rawInput.trim().length >= 3 && !selectedProduct && (
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={onlineLoading}
+              onClick={() => void handleOnlineSearch()}
+              className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-2xl px-3.5 text-xs font-extrabold disabled:opacity-60 ${
+                isLikelyBrandedQuery
+                  ? 'btn-subtle bg-accent-soft text-accent-bright'
+                  : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+              }`}
+            >
+              {onlineLoading ? (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Globe className="h-3.5 w-3.5" />
+              )}
+              {onlineLoading ? 'Ищу упаковку в интернете…' : 'Найти точно в интернете'}
+            </button>
           </div>
         )}
 
-        {/* Живые черновики с точным ручным вводом граммовки и мгновенным пересчётом КБЖУ */}
-        {drafts.length > 0 && (
+        {/* Стабильный скелетон загрузки онлайн-выдачи (0 CLS, без blur) */}
+        {onlineLoading && (
+          <div className="min-h-[144px] space-y-2 rounded-[22px] bg-surface p-3.5" aria-busy="true">
+            <div className="h-14 animate-pulse rounded-2xl bg-surface-raised/80" />
+            <div className="h-14 animate-pulse rounded-2xl bg-surface-raised/60" />
+          </div>
+        )}
+
+        {/* Тихое уведомление при отсутствии сети */}
+        {!onlineLoading && onlineOffline && onlineSearchedQuery && (
+          <div className="flex items-center gap-2 rounded-2xl bg-surface px-3.5 py-2.5 text-xs text-ink-muted">
+            <WifiOff className="h-4 w-4 shrink-0 text-ink-subtle" />
+            <span>Нет сети — показаны локальная база и кэш</span>
+          </div>
+        )}
+
+        {/* Карточки найденных брендовых продуктов */}
+        {!onlineLoading && onlineResults.length > 0 && !selectedProduct && (
+          <div className="animate-reveal rounded-[24px] bg-surface px-3.5 py-2">
+            <div className="flex items-center justify-between py-1.5">
+              <p className="text-[11px] font-bold text-ink-muted">Точные совпадения</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlineResults([]);
+                  setOnlineSearchedQuery('');
+                }}
+                className="text-[11px] font-bold text-ink-subtle hover:text-ink"
+              >
+                Скрыть
+              </button>
+            </div>
+            <div className="divide-y divide-line">
+              {onlineResults.map((prod) => {
+                const suffix = prod.unit === 'ml' ? 'мл' : 'г';
+                return (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    onClick={() => openBrandedProduct(prod)}
+                    className="flex w-full items-center justify-between gap-3 py-3 text-left transition-transform duration-100 active:scale-[0.99]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13.5px] font-extrabold text-ink">{prod.name}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-bold text-ink-muted">
+                          {prod.sourceBadge}
+                        </span>
+                        {prod.packageAmount && (
+                          <span className="font-mono text-[10.5px] text-ink-subtle tabular-nums">
+                            уп. {prod.packageAmount} {suffix}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <p className="text-sm font-extrabold text-accent-bright">
+                        {prod.kcalPer100} ккал
+                      </p>
+                      <p className="text-[10px] text-ink-subtle">
+                        на 100 {suffix} · Б {prod.proteinPer100}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Если искали в интернете и ничего не нашлось */}
+        {!onlineLoading &&
+          !onlineOffline &&
+          onlineSearchedQuery &&
+          onlineResults.length === 0 &&
+          !selectedProduct && (
+            <div className="rounded-2xl bg-surface px-3.5 py-2.5 text-xs text-ink-muted">
+              По запросу «{onlineSearchedQuery}» этикетка не найдена — можно уточнить бренд или
+              записать по фото.
+            </div>
+          )}
+
+        {/* ==================== ПАНЕЛЬ ДОБАВЛЕНИЯ НАЙДЕННОГО БРЕНДОВОГО ПРОДУКТА ==================== */}
+        {selectedProduct && selectedProductMacros && (
+          <div className="animate-reveal space-y-3.5 rounded-[24px] bg-surface p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <span className="inline-flex items-center gap-1 rounded-full bg-water-soft px-2 py-0.5 text-[10px] font-bold text-water-bright">
+                  <Globe className="h-2.5 w-2.5" />
+                  {selectedProduct.sourceBadge}
+                </span>
+                <p className="mt-1.5 font-display text-base leading-snug font-extrabold text-ink">
+                  {selectedProduct.name}
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
+                  На 100 {selectedProduct.unit === 'ml' ? 'мл' : 'г'}: {selectedProduct.kcalPer100}{' '}
+                  ккал · Б {selectedProduct.proteinPer100} · Ж {selectedProduct.fatPer100} · У{' '}
+                  {selectedProduct.carbsPer100}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedProduct(null)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
+                aria-label="Закрыть выбор продукта"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Живые КБЖУ за выбранный объём / вес */}
+            <div className="grid grid-cols-4 divide-x divide-line rounded-2xl bg-surface-raised/70 py-2.5 text-center font-mono tabular-nums">
+              <div>
+                <p className="text-base font-extrabold text-accent-bright">
+                  {selectedProductMacros.kcal}
+                </p>
+                <p className="text-[10px] text-ink-subtle">ккал</p>
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-ink">{selectedProductMacros.protein} г</p>
+                <p className="text-[10px] text-ink-subtle">белки</p>
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-ink">{selectedProductMacros.fat} г</p>
+                <p className="text-[10px] text-ink-subtle">жиры</p>
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-ink">{selectedProductMacros.carbs} г</p>
+                <p className="text-[10px] text-ink-subtle">углев.</p>
+              </div>
+            </div>
+
+            {/* Быстрые пресеты порции и упаковки */}
+            <div className="flex flex-wrap gap-1.5">
+              {selectedProductPresets.map((preset) => {
+                const active = selectedAmount === preset.amount;
+                return (
+                  <button
+                    key={`${preset.label}-${preset.amount}`}
+                    type="button"
+                    onClick={() => setSelectedAmountSafe(preset.amount)}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-transform duration-100 active:scale-[0.95] ${
+                      active
+                        ? 'btn-primary bg-accent text-accent-on'
+                        : 'btn-subtle bg-surface-raised text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Ручной ввод точного объёма / веса */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-ink-muted">
+                {selectedProduct.unit === 'ml' ? 'Объём (мл)' : 'Вес (г)'}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedAmountSafe(selectedAmount - 50)}
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                >
+                  -50
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAmountSafe(selectedAmount - 25)}
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                >
+                  -25
+                </button>
+                <label className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 font-mono text-xs text-ink-subtle ring-1 ring-line">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={selectedAmountText}
+                    onChange={(e) => handleSelectedAmountTyping(e.target.value)}
+                    onBlur={() => setSelectedAmountText(String(selectedAmount))}
+                    aria-label="Точное количество продукта"
+                    className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
+                  />
+                  <span>{selectedProduct.unit === 'ml' ? 'мл' : 'г'}</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAmountSafe(selectedAmount + 25)}
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                >
+                  +25
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAmountSafe(selectedAmount + 50)}
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                >
+                  +50
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveSelectedProduct}
+              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
+            >
+              <Sparkles className="h-4 w-4" />
+              Записать · +{selectedProductMacros.kcal} ккал
+            </button>
+          </div>
+        )}
+
+        {/* Живые черновики локального парсера (скрываем, если открыт брендовый товар или список онлайн-выдачи) */}
+        {drafts.length > 0 && !selectedProduct && onlineResults.length === 0 && !onlineLoading && (
           <div className="animate-reveal space-y-2.5 rounded-[24px] bg-surface p-4">
             <div className="divide-y divide-line">
               {drafts.map((draft, idx) => (
@@ -617,21 +1055,31 @@ export function FreeFoodSection({
                     <div className="space-y-2 rounded-2xl bg-surface-raised/65 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[11px] font-semibold text-ink-muted">
-                          Нет в локальной базе — посчитай КБЖУ или впиши сам
+                          Нет в офлайн-базе
                         </p>
-                        <button
-                          type="button"
-                          disabled={aiParsingIdx === idx}
-                          onClick={() => void handleAnalyzeUnknownDraft(idx)}
-                          className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-extrabold text-accent-bright disabled:opacity-50"
-                        >
-                          {aiParsingIdx === idx ? (
-                            <RefreshCw className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Sparkles className="h-3 w-3" />
-                          )}
-                          Посчитать состав
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleOnlineSearch(true)}
+                            className="btn-subtle inline-flex items-center gap-1 rounded-full bg-water-soft px-2.5 py-1 text-[11px] font-extrabold text-water-bright"
+                          >
+                            <Globe className="h-3 w-3" />
+                            Упаковка
+                          </button>
+                          <button
+                            type="button"
+                            disabled={aiParsingIdx === idx}
+                            onClick={() => void handleAnalyzeUnknownDraft(idx)}
+                            className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-extrabold text-accent-bright disabled:opacity-50"
+                          >
+                            {aiParsingIdx === idx ? (
+                              <RefreshCw className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Sparkles className="h-3 w-3" />
+                            )}
+                            Оценить
+                          </button>
+                        </div>
                       </div>
                       {aiParseError && (
                         <p className="text-[11px] font-bold text-terracotta">{aiParseError}</p>
@@ -755,7 +1203,7 @@ export function FreeFoodSection({
           </ul>
         ) : (
           <p className="text-xs text-ink-muted">
-            Открой камеру, нажми «Повтор» или впиши блюдо и вес выше — КБЖУ сразу прибавится к дню.
+            Впиши продукт или бренд, отсканируй штрихкод или сними блюдо камерой.
           </p>
         )}
       </section>

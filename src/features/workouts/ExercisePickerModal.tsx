@@ -78,6 +78,7 @@ export function ExercisePickerModal({
   );
 
   const filteredExercises = useMemo(() => {
+    if (!open) return [];
     const q = search.trim().toLowerCase();
     const list = allExercises.filter((ex) => {
       if (groupFilter !== 'all' && ex.muscleGroup !== groupFilter) return false;
@@ -99,7 +100,7 @@ export function ExercisePickerModal({
       }
       return a.name.localeCompare(b.name, 'ru');
     });
-  }, [allExercises, groupFilter, equipmentFilter, search, activeExercise]);
+  }, [open, allExercises, groupFilter, equipmentFilter, search, activeExercise]);
 
   const handleCreateCustom = (e: React.FormEvent) => {
     e.preventDefault();

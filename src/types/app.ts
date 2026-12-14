@@ -160,6 +160,27 @@ export interface SavedFoodTemplate {
   carbs: number;
 }
 
+export type EffortRating = 'easy' | 'normal' | 'hard' | 'limit';
+
+export interface LevelUpRecord {
+  id: string;
+  dateKey: string;
+  fromExerciseId: string;
+  fromName: string;
+  toExerciseId: string;
+  toName: string;
+  workoutId?: WorkoutId;
+  slotIndex?: number;
+}
+
+export interface CalorieCoachAdjustment {
+  id: string;
+  dateKey: string;
+  deltaKcal: number;
+  deltaProtein: number;
+  reason: string;
+}
+
 export interface ActiveWorkoutSession {
   dateKey: string;
   workoutId: WorkoutId;
@@ -170,8 +191,12 @@ export interface ActiveWorkoutSession {
   /** Итоговый порядок упражнений в текущей сессии (с учётом замен) */
   exerciseIds?: string[];
   sets: Record<string, SetLog[]>;
+  /** Оценка усилия (RPE) по каждому упражнению в сессии */
+  exerciseEffort?: Record<string, EffortRating>;
   startedAt: string;
   isRampUp?: boolean;
+  /** Разгрузочная сессия (−30% объёма для суперкомпенсации) */
+  isDeload?: boolean;
 }
 
 export interface CompletedWorkoutLog {
@@ -182,11 +207,13 @@ export interface CompletedWorkoutLog {
   customTitle?: string;
   isPlanB: boolean;
   isRampUp?: boolean;
+  isDeload?: boolean;
   durationMinutes?: number;
   completedAt: string;
   totalSetsDone: number;
   exerciseIds?: string[];
   exercises: Record<string, SetLog[]>;
+  exerciseEffort?: Record<string, EffortRating>;
 }
 
 export interface WorkoutPrItem {
@@ -284,6 +311,8 @@ export interface FreeFoodEntry {
   id: string;
   foodId?: string;
   name: string;
+  brand?: string;
+  barcode?: string;
   grams: number;
   isLiquid?: boolean;
   unitSummary?: string;
@@ -291,8 +320,8 @@ export interface FreeFoodEntry {
   protein: number;
   fat: number;
   carbs: number;
-  /** Источник записи: текст, фото-сканер ИИ, рецепт, быстрый повтор или старая столовая */
-  source?: 'text' | 'photo' | 'recipe' | 'favorite' | 'legacy-cafeteria';
+  /** Источник записи: текст, онлайн-поиск, штрихкод, фото-сканер ИИ, рецепт, повтор или старая столовая */
+  source?: 'text' | 'online' | 'barcode' | 'photo' | 'recipe' | 'favorite' | 'legacy-cafeteria';
   /** Распознанные компоненты блюда (для фото-сканера) */
   components?: string[];
   /** Уровень уверенности модели */
@@ -452,6 +481,16 @@ export interface AppState {
   restTimerSettings: RestTimerSettings;
   /** Ежедневный список добавок (встроенный каталог + пользовательские) */
   supplements: SupplementItem[];
+  /** История переходов на более сложные упражнения (для вех развития и отката) */
+  levelUpHistory: LevelUpRecord[];
+  /** Активна ли разгрузочная сессия (Auto-Deload, −30% объёма) */
+  deloadActive: boolean;
+  /** Дата, когда пользователь отложил предложение разгрузки */
+  deloadDismissedDateKey?: string | null;
+  /** Дата, когда пользователь отложил подсказку коуча по калориям */
+  calorieCoachDismissedDateKey?: string | null;
+  /** Применённые корректировки нормы калорий/белка */
+  calorieCoachHistory: CalorieCoachAdjustment[];
   dailyLogs: Record<string, DailyLog>;
   activeSession: ActiveWorkoutSession | null;
   workoutHistory: CompletedWorkoutLog[];

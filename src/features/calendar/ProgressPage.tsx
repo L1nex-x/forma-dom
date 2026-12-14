@@ -3,32 +3,36 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Info,
   Plus,
   Scale,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { WORKOUT_PLANS } from '../../data/workouts';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
 import type { CalendarDayStatus, CompletedWorkoutLog } from '../../types/app';
+import { computeCalorieCoach } from '../../utils/calorieCoach';
 import {
   calculateWeekStreak,
-  daysBetween,
   formatMonthYear,
   formatShortDate,
   toDateKey,
 } from '../../utils/dates';
+import { computeMilestones } from '../../utils/milestones';
+import { computeBodyDevelopmentReport } from '../../utils/progressionEngine';
 import {
   computeTopExercisePrs,
   computeWeeklyMuscleVolume,
   computeWeeklyRecap,
 } from '../../utils/weeklyAnalytics';
 import { getCalendarDayStatus } from '../../utils/workoutStats';
+import { CalorieCoachBanner } from '../nutrition/CalorieCoachBanner';
+import { BodyDevelopmentCard } from './BodyDevelopmentCard';
 import { BodyMeasurementsCard } from './BodyMeasurementsCard';
 import { DayDetailModal } from './DayDetailModal';
+import { MilestonesCard } from './MilestonesCard';
 import { MuscleVolumeCard } from './MuscleVolumeCard';
 import { ProfilePassportCard } from './ProfilePassportCard';
 import { WeeklyRecapCard } from './WeeklyRecapCard';
@@ -56,35 +60,91 @@ const PROGRESS_TABS: SegmentOption<ProgressTab>[] = [
  * 3) Календарь (Месячная сетка статусов + сводка дня + история тренировок).
  */
 export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
-  const { state, todayKey, addWeightEntry, removeWeightEntry } = useApp();
+  const {
+    state,
+    todayKey,
+    addWeightEntry,
+    removeWeightEntry,
+    setDeloadActive,
+    dismissDeloadSuggestion,
+    applyCalorieCoachAdjustment,
+    dismissCalorieCoach,
+  } = useApp();
 
   const now = new Date();
   const [subTab, setSubTab] = useState<ProgressTab>('overview');
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth());
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
+  const [dayModalMounted, setDayModalMounted] = useState(false);
 
   const [weightInput, setWeightInput] = useState('');
   const [weightNote, setWeightNote] = useState('');
+  // Поэтапный mount ниже первого экрана для 0 Long Tasks даже при 4× CPU throttling
+  const [belowFoldStage, setBelowFoldStage] = useState(0);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setBelowFoldStage(1), 20);
+    const t2 = window.setTimeout(() => setBelowFoldStage(2), 75);
+    const t3 = window.setTimeout(() => setBelowFoldStage(3), 130);
+    const t4 = window.setTimeout(() => setBelowFoldStage(4), 185);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(t4);
+    };
+  }, []);
 
   const weekStreak = useMemo(
-    () => calculateWeekStreak(state.workoutHistory, state.sickMode),
-    [state.workoutHistory, state.sickMode],
+    () =>
+      subTab === 'overview' && belowFoldStage >= 1
+        ? calculateWeekStreak(state.workoutHistory, state.sickMode)
+        : 0,
+    [subTab, belowFoldStage, state.workoutHistory, state.sickMode],
   );
 
-  const weeklyRecap = useMemo(() => computeWeeklyRecap(state), [state]);
+  const weeklyRecap = useMemo(
+    () => (subTab === 'overview' && belowFoldStage >= 1 ? computeWeeklyRecap(state) : null),
+    [subTab, belowFoldStage, state],
+  );
 
   const muscleVolume = useMemo(
-    () => computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7),
-    [state.workoutHistory, state.customExercises],
+    () =>
+      subTab === 'overview' && belowFoldStage >= 2
+        ? computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7)
+        : [],
+    [subTab, belowFoldStage, state.workoutHistory, state.customExercises],
+  );
+
+  const devReport = useMemo(
+    () =>
+      subTab === 'overview' && belowFoldStage >= 2
+        ? computeBodyDevelopmentReport(state, todayKey, muscleVolume)
+        : null,
+    [subTab, belowFoldStage, state, todayKey, muscleVolume],
+  );
+
+  const calorieCoach = useMemo(
+    () => (subTab === 'body' ? computeCalorieCoach(state, todayKey) : null),
+    [subTab, state, todayKey],
   );
 
   const topPrs = useMemo(
-    () => computeTopExercisePrs(state.workoutHistory, state.customExercises, 6),
-    [state.workoutHistory, state.customExercises],
+    () =>
+      subTab === 'overview' && belowFoldStage >= 3
+        ? computeTopExercisePrs(state.workoutHistory, state.customExercises, 6)
+        : [],
+    [subTab, belowFoldStage, state.workoutHistory, state.customExercises],
+  );
+
+  const milestones = useMemo(
+    () => (subTab === 'overview' && belowFoldStage >= 4 ? computeMilestones(state, 10) : []),
+    [subTab, belowFoldStage, state],
   );
 
   const workoutsByDate = useMemo(() => {
+    if (subTab !== 'calendar') return new Map<string, CompletedWorkoutLog[]>();
     const map = new Map<string, CompletedWorkoutLog[]>();
     for (const log of state.workoutHistory) {
       const list = map.get(log.dateKey) ?? [];
@@ -92,9 +152,10 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
       map.set(log.dateKey, list);
     }
     return map;
-  }, [state.workoutHistory]);
+  }, [subTab, state.workoutHistory]);
 
   const calendarCells = useMemo(() => {
+    if (subTab !== 'calendar') return [];
     const firstDay = new Date(viewYear, viewMonth, 1);
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const startOffset = (firstDay.getDay() + 6) % 7;
@@ -129,7 +190,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
     }
 
     return cells;
-  }, [viewYear, viewMonth, workoutsByDate, todayKey, state]);
+  }, [subTab, viewYear, viewMonth, workoutsByDate, todayKey, state]);
 
   const sortedWeights = useMemo(
     () => [...state.weightEntries].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
@@ -137,16 +198,6 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   );
   const latestWeight = sortedWeights[sortedWeights.length - 1];
   const currentWeightKg = latestWeight ? latestWeight.kg : state.profile.startWeightKg;
-
-  const isWeightPlateau = useMemo(() => {
-    if (sortedWeights.length < 2) return false;
-    const last = sortedWeights[sortedWeights.length - 1];
-    const twoWeeksAgoEntry = [...sortedWeights]
-      .reverse()
-      .find((e) => daysBetween(e.dateKey, last.dateKey) >= 14);
-    if (!twoWeeksAgoEntry) return false;
-    return last.kg - twoWeeksAgoEntry.kg < 0.2;
-  }, [sortedWeights]);
 
   const handlePrevMonth = () => {
     if (viewMonth === 0) {
@@ -203,15 +254,23 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         />
       </div>
 
-      {/* ==================== ВКЛАДКА 1: ОБЗОР (WEEKLY RECAP + МЫШЦЫ + PR) ==================== */}
-      {subTab === 'overview' && (
+      {/* ==================== ВКЛАДКА 1: ОБЗОР (RECAP + РАЗВИТИЕ ТЕЛА + МЫШЦЫ + ВЕХИ) ==================== */}
+      {subTab === 'overview' && weeklyRecap && (
         <div key="overview" className="animate-reveal mt-5 space-y-6">
           <WeeklyRecapCard
             stats={weeklyRecap}
             weekStreak={weekStreak}
             sickActive={state.sickMode.active}
           />
-          <MuscleVolumeCard rows={muscleVolume} prs={topPrs} />
+          {belowFoldStage >= 2 && devReport && (
+            <BodyDevelopmentCard
+              report={devReport}
+              onToggleDeload={setDeloadActive}
+              onDismissDeload={dismissDeloadSuggestion}
+            />
+          )}
+          {belowFoldStage >= 3 && <MuscleVolumeCard rows={muscleVolume} prs={topPrs} />}
+          {belowFoldStage >= 4 && <MilestonesCard milestones={milestones} />}
         </div>
       )}
 
@@ -234,14 +293,13 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
               vibrationEnabled={state.vibrationEnabled}
             />
 
-            {isWeightPlateau && (
-              <div className="flex items-start gap-2.5 rounded-2xl bg-accent-soft px-4 py-3 text-xs text-ink">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" />
-                <p className="leading-snug">
-                  Вес почти не растёт 2 недели — добавь +200–250 ккал в день (горсть арахиса или
-                  дополнительный горячий бутерброд с сыром).
-                </p>
-              </div>
+            {calorieCoach && (
+              <CalorieCoachBanner
+                insight={calorieCoach}
+                showCalmStatus
+                onApply={applyCalorieCoachAdjustment}
+                onDismiss={dismissCalorieCoach}
+              />
             )}
 
             <form onSubmit={handleAddWeight} className="space-y-2 pt-1">
@@ -372,7 +430,10 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                   <button
                     key={cell.key}
                     type="button"
-                    onClick={() => setSelectedDateKey(cell.dateKey)}
+                    onClick={() => {
+                      setDayModalMounted(true);
+                      setSelectedDateKey(cell.dateKey);
+                    }}
                     className={`relative flex h-11 flex-col items-center justify-center rounded-full font-mono text-xs tabular-nums transition-transform duration-100 active:scale-[0.9] ${cellStyle} ${
                       isToday ? 'ring-2 ring-ink' : ''
                     }`}
@@ -419,7 +480,10 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                     <li key={log.id}>
                       <button
                         type="button"
-                        onClick={() => setSelectedDateKey(log.dateKey)}
+                        onClick={() => {
+                          setDayModalMounted(true);
+                          setSelectedDateKey(log.dateKey);
+                        }}
                         className="flex w-full items-center justify-between gap-2 py-3 text-left transition-transform duration-100 active:scale-[0.985]"
                       >
                         <div className="min-w-0">
@@ -442,6 +506,11 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                                 Вкатывание
                               </span>
                             )}
+                            {log.isDeload && (
+                              <span className="rounded-full bg-water-soft px-2 py-0.5 text-[10px] font-bold text-water-bright">
+                                Разгрузка
+                              </span>
+                            )}
                           </div>
                           <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
                             {formatShortDate(log.dateKey)}
@@ -461,13 +530,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         </div>
       )}
 
-      {/* Шторка подробного дня */}
-      <DayDetailModal
-        dateKey={selectedDateKey}
-        status={selectedStatus}
-        workouts={selectedWorkouts}
-        onClose={() => setSelectedDateKey(null)}
-      />
+      {/* Шторка подробного дня (монтируется только при открытии) */}
+      {dayModalMounted && (
+        <DayDetailModal
+          dateKey={selectedDateKey}
+          status={selectedStatus}
+          workouts={selectedWorkouts}
+          onClose={() => setSelectedDateKey(null)}
+        />
+      )}
     </div>
   );
 }

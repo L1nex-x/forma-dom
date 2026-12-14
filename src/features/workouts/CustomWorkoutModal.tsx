@@ -73,6 +73,7 @@ export function CustomWorkoutModal({
   );
 
   const filteredExercises = useMemo(() => {
+    if (!open) return [];
     const q = search.trim().toLowerCase();
     return allExercises.filter((ex) => {
       if (groupFilter !== 'all' && ex.muscleGroup !== groupFilter) return false;
@@ -84,7 +85,7 @@ export function CustomWorkoutModal({
         MUSCLE_GROUP_LABELS[ex.muscleGroup].toLowerCase().includes(q)
       );
     });
-  }, [allExercises, groupFilter, equipmentFilter, search]);
+  }, [open, allExercises, groupFilter, equipmentFilter, search]);
 
   const toggleExercise = (exId: string) => {
     setSelectedIds((prev) =>

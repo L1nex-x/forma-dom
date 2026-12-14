@@ -9,13 +9,15 @@ import {
   History,
   Minus,
   Plus,
+  RotateCcw,
   Sparkles,
   Timer,
   TrendingUp,
 } from 'lucide-react';
 import { memo, useState } from 'react';
-import type { Exercise, SetLog } from '../../types/app';
+import type { EffortRating, Exercise, SetLog } from '../../types/app';
 import { formatShortDate } from '../../utils/dates';
+import type { ExerciseProgressionAdvice } from '../../utils/progressionEngine';
 import type { ExerciseHistoryEntry } from '../../utils/workoutStats';
 import { ExerciseDiagram } from './ExerciseDiagram';
 
@@ -30,7 +32,9 @@ interface ExerciseCardProps {
   sets: SetLog[];
   historyEntries: ExerciseHistoryEntry[];
   bestTotal: number;
-  suggestProgression: boolean;
+  progression: ExerciseProgressionAdvice;
+  effort?: EffortRating;
+  canRevertLevelUp?: { fromExerciseId: string; fromExerciseName: string } | null;
   showProgressionHints: boolean;
   showEyeSafetyHint: boolean;
   onStartWorkout: () => void;
@@ -43,16 +47,44 @@ interface ExerciseCardProps {
     event: React.MouseEvent<HTMLButtonElement>,
     meta: { willCompleteExercise: boolean; willBeatPr: boolean },
   ) => void;
+  onSetEffort: (exerciseId: string, effort: EffortRating) => void;
+  onAcceptLevelUp?: (nextExerciseId: string) => void;
+  onRevertLevelUp?: (prevExerciseId: string) => void;
   onCopyLast: (exerciseId: string) => void;
   onStartPlankTimer: (seconds: number, label: string) => void;
   onStartRestTimer?: (seconds: number) => void;
   onJumpNext: () => void;
 }
 
+const EFFORT_OPTIONS: { id: EffortRating; label: string; activeCls: string }[] = [
+  { id: 'easy', label: 'Легко', activeCls: 'bg-sage-soft text-sage' },
+  { id: 'normal', label: 'Норм', activeCls: 'bg-accent-soft text-accent-bright' },
+  { id: 'hard', label: 'Тяжело', activeCls: 'bg-terracotta-soft text-terracotta' },
+  { id: 'limit', label: 'Предел', activeCls: 'bg-terracotta text-white' },
+];
+
+const EFFORT_SHORT_LABEL: Record<EffortRating, string> = {
+  easy: 'Легко',
+  normal: 'Норм',
+  hard: 'Тяжело',
+  limit: 'Предел',
+};
+
+function getProgressionBadgeCls(action: ExerciseProgressionAdvice['action']): string {
+  if (action === 'level-up') return 'bg-accent text-accent-on';
+  if (action === 'reps-up' || action === 'sets-up' || action === 'load-up') {
+    return 'bg-accent-soft text-accent-bright';
+  }
+  if (action === 'soft-return') return 'bg-pause-soft text-pause-bright';
+  if (action === 'deload') return 'bg-water-soft text-water-bright';
+  return 'bg-surface-raised text-ink-muted';
+}
+
 /**
- * Табличный логгер упражнения v3.0 в духе Hevy / Nike:
- * без коробок вокруг каждой строки, чистая матрица подходов через 1px hairlines,
- * мгновенное выделение текущего подхода и пружинный чекбокс с частицами.
+ * Табличный логгер упражнения v4.3 (Hevy / Fitbod):
+ * — живой бейдж 4-ступенчатой прогрессии с раскрытием причины в 1 строку;
+ * — 1-тап переход на следующий уровень вариации (и 1-тап откат);
+ * — 4-кнопочная шкала ощущения тяжести (RPE: Легко · Норм · Тяжело · Предел).
  */
 export const ExerciseCard = memo(function ExerciseCard({
   exercise,
@@ -65,13 +97,18 @@ export const ExerciseCard = memo(function ExerciseCard({
   sets,
   historyEntries,
   bestTotal,
-  suggestProgression,
+  progression,
+  effort,
+  canRevertLevelUp,
   showProgressionHints,
   showEyeSafetyHint,
   onStartWorkout,
   onOpenSwap,
   onUpdateSet,
   onToggleSetComplete,
+  onSetEffort,
+  onAcceptLevelUp,
+  onRevertLevelUp,
   onCopyLast,
   onStartPlankTimer,
   onStartRestTimer,
@@ -79,6 +116,7 @@ export const ExerciseCard = memo(function ExerciseCard({
 }: ExerciseCardProps) {
   const [techOpen, setTechOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState(false);
   const [expandedDone, setExpandedDone] = useState(false);
 
   const completedCount = sets.filter((s) => s.completed).length;
@@ -91,6 +129,8 @@ export const ExerciseCard = memo(function ExerciseCard({
   const lastRepsLine = lastEntry
     ? lastEntry.sets.map((s) => `${s.reps}${exercise.isTimed ? 'с' : ''}`).join(' / ')
     : null;
+
+  const activeEffort: EffortRating = effort ?? 'normal';
 
   // Завершённые упражнения во время активной сессии компактно сворачиваются в чистую зелёную строку
   if (isSessionActive && allDone && !expandedDone) {
@@ -107,6 +147,7 @@ export const ExerciseCard = memo(function ExerciseCard({
             <p className="truncate text-sm font-extrabold text-ink">{exercise.name}</p>
             <p className="font-mono text-[11px] font-bold text-sage tabular-nums">
               {sets.map((s) => `${s.reps}${exercise.isTimed ? 'с' : ''}`).join(' / ')}
+              {effort && effort !== 'normal' ? ` · ${EFFORT_SHORT_LABEL[effort]}` : ''}
               {isNewPrLive ? ' · Новый PR!' : ''}
             </p>
           </div>
@@ -133,7 +174,7 @@ export const ExerciseCard = memo(function ExerciseCard({
             : ''
       }`}
     >
-      {/* Шапка упражнения — чистая типографика без грозди овальных бейджей */}
+      {/* Шапка упражнения — чистая типографика + живой бейдж прогрессии */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -162,17 +203,25 @@ export const ExerciseCard = memo(function ExerciseCard({
             {exercise.name}
           </h3>
 
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs font-semibold text-ink-muted tabular-nums">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs font-semibold text-ink-muted tabular-nums">
             <span>
               {sets.length} × {exercise.repsLabel}
             </span>
             <span className="text-ink-subtle">·</span>
             <span>отдых {exercise.restSeconds}с</span>
-            {isRampUp && (
-              <>
-                <span className="text-ink-subtle">·</span>
-                <span className="text-steel">вкатывание</span>
-              </>
+
+            {showProgressionHints && progression.action !== 'baseline' && (
+              <button
+                type="button"
+                onClick={() => setReasonOpen((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-sans text-[10.5px] font-extrabold transition-transform duration-100 active:scale-[0.95] ${getProgressionBadgeCls(
+                  progression.action,
+                )}`}
+                aria-expanded={reasonOpen}
+                title="Показать причину рекомендации"
+              >
+                {progression.badge}
+              </button>
             )}
           </div>
         </div>
@@ -210,13 +259,58 @@ export const ExerciseCard = memo(function ExerciseCard({
         </div>
       </div>
 
+      {/* Раскрывающаяся в 1 строку причина адаптации (по тапу на бейдж) */}
+      {reasonOpen && (
+        <p className="animate-reveal mt-2 rounded-xl bg-surface-raised/75 px-3 py-1.5 text-[11.5px] leading-snug font-medium text-ink">
+          {progression.reason}
+        </p>
+      )}
+
       <p className="mt-2 text-xs leading-relaxed text-ink-muted">{exercise.shortCue}</p>
 
-      {/* Подсказка прогрессии */}
-      {showProgressionHints && suggestProgression && !isRampUp && (
-        <div className="mt-2.5 flex items-center gap-2 rounded-2xl bg-accent-soft px-3 py-2 text-xs">
-          <TrendingUp className="h-3.5 w-3.5 shrink-0 text-accent-bright" />
-          <p className="font-semibold text-ink">Пора усложнить: темп 3 с или +вес</p>
+      {/* 1-тап переход на следующий уровень упражнения (Ступень 4) */}
+      {showProgressionHints &&
+        progression.action === 'level-up' &&
+        progression.nextExerciseId &&
+        progression.nextExerciseName &&
+        onAcceptLevelUp &&
+        !isRampUp && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent-soft px-3 py-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <TrendingUp className="h-4 w-4 shrink-0 text-accent-bright" />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-ink">
+                  {progression.nextExerciseName}
+                </p>
+                <p className="text-[10.5px] text-ink-muted">
+                  Старт с {progression.nextExerciseStartReps ?? 8} повт. · история сохранится
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onAcceptLevelUp(progression.nextExerciseId as string)}
+              className="btn-primary shrink-0 rounded-xl bg-accent px-3 py-1.5 text-[11px] font-extrabold text-accent-on"
+            >
+              Новый уровень
+            </button>
+          </div>
+        )}
+
+      {/* Мягкий 1-тап откат, если только что перешли на новый уровень */}
+      {canRevertLevelUp && onRevertLevelUp && (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-surface-raised/70 px-3 py-1.5 text-[11px]">
+          <span className="min-w-0 truncate text-ink-muted">
+            Апгрейд с «{canRevertLevelUp.fromExerciseName}»
+          </span>
+          <button
+            type="button"
+            onClick={() => onRevertLevelUp(canRevertLevelUp.fromExerciseId)}
+            className="inline-flex shrink-0 items-center gap-1 font-bold text-accent-bright hover:underline"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Откатить
+          </button>
         </div>
       )}
 
@@ -241,7 +335,7 @@ export const ExerciseCard = memo(function ExerciseCard({
         </div>
       )}
 
-      {/* ТАБЛИЧНАЯ МАТРИЦА ПОДХОДОВ (Hevy style: без коробок, через hairlines) */}
+      {/* ТАБЛИЧНАЯ МАТРИЦА ПОДХОДОВ (Hevy style) */}
       {isSessionActive ? (
         <div className="mt-3">
           {exercise.isTimed && (
@@ -288,7 +382,6 @@ export const ExerciseCard = memo(function ExerciseCard({
                         : ''
                   }`}
                 >
-                  {/* Тонкий акцентный маркер слева у текущего активного подхода */}
                   {isNextSet && !set.completed && (
                     <span
                       aria-hidden="true"
@@ -297,7 +390,6 @@ export const ExerciseCard = memo(function ExerciseCard({
                   )}
 
                   <div className="grid grid-cols-[2rem_1fr_3.4rem] items-center gap-2">
-                    {/* Номер подхода */}
                     <span
                       className={`text-center font-mono text-xs font-extrabold tabular-nums ${
                         set.completed
@@ -310,7 +402,6 @@ export const ExerciseCard = memo(function ExerciseCard({
                       {setIdx + 1}
                     </span>
 
-                    {/* Центральный блок: быстрые степперы + прошлый результат */}
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                       <div className="flex items-center gap-1">
                         <button
@@ -355,7 +446,6 @@ export const ExerciseCard = memo(function ExerciseCard({
                       )}
                     </div>
 
-                    {/* Пружинный чекбокс подхода с рисующейся SVG-галочкой и частицами */}
                     <button
                       key={`${exercise.id}-chk-${setIdx}-${set.completed ? '1' : '0'}`}
                       type="button"
@@ -400,7 +490,6 @@ export const ExerciseCard = memo(function ExerciseCard({
                     </button>
                   </div>
 
-                  {/* Варианты нагрузки / темпа прямо под строкой */}
                   {exercise.loadOptions.length > 1 && (
                     <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pl-10">
                       {exercise.loadOptions.map((opt) => {
@@ -426,6 +515,34 @@ export const ExerciseCard = memo(function ExerciseCard({
               );
             })}
           </div>
+
+          {/* 4-кнопочная быстрая оценка тяжести (RPE — можно пропустить, по умолчанию «Норм») */}
+          {(completedCount > 0 || isCurrentActive) && (
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
+              <span className="text-[11px] font-semibold text-ink-subtle">Ощущение</span>
+              <fieldset
+                className="flex items-center gap-1 border-0 p-0"
+                aria-label="Тяжесть упражнения"
+              >
+                {EFFORT_OPTIONS.map((opt) => {
+                  const selected = activeEffort === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => onSetEffort(exercise.id, opt.id)}
+                      className={`rounded-full px-2.5 py-1 text-[10.5px] font-extrabold transition-transform duration-100 active:scale-[0.94] ${
+                        selected ? opt.activeCls : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </fieldset>
+            </div>
+          )}
 
           {allDone && index < totalExercises - 1 && (
             <button

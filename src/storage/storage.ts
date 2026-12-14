@@ -6,13 +6,17 @@ import type {
   AppState,
   BodyMeasurementEntry,
   CafeteriaLogEntry,
+  CalorieCoachAdjustment,
   ColorMode,
+  CompletedWorkoutLog,
   CustomWorkoutTemplate,
   DailyLog,
   DensityMode,
+  EffortRating,
   Exercise,
   FontSizeMode,
   FreeFoodEntry,
+  LevelUpRecord,
   MealPlanId,
   MotionIntensity,
   RestTimerPreset,
@@ -32,7 +36,7 @@ import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -166,6 +170,11 @@ export function createInitialState(): AppState {
     favoriteFoods: [],
     restTimerSettings: createDefaultRestTimerSettings(),
     supplements: createDefaultSupplements(5),
+    levelUpHistory: [],
+    deloadActive: false,
+    deloadDismissedDateKey: null,
+    calorieCoachDismissedDateKey: null,
+    calorieCoachHistory: [],
     dailyLogs: {
       [todayKey]: createEmptyDailyLog(),
     },
@@ -373,6 +382,9 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
       id: typeof obj.id === 'string' ? obj.id : `ff-${entries.length + 1}`,
       foodId: typeof obj.foodId === 'string' ? obj.foodId : undefined,
       name: obj.name.trim(),
+      brand: typeof obj.brand === 'string' && obj.brand.trim() ? obj.brand.trim() : undefined,
+      barcode:
+        typeof obj.barcode === 'string' && obj.barcode.trim() ? obj.barcode.trim() : undefined,
       grams:
         typeof obj.grams === 'number' && Number.isFinite(obj.grams)
           ? Math.max(1, Math.round(obj.grams))
@@ -397,6 +409,8 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
           : 0,
       source:
         obj.source === 'photo' ||
+        obj.source === 'online' ||
+        obj.source === 'barcode' ||
         obj.source === 'recipe' ||
         obj.source === 'favorite' ||
         obj.source === 'legacy-cafeteria' ||
@@ -615,8 +629,85 @@ function normalizeRestTimerSettings(raw: unknown): RestTimerSettings {
   };
 }
 
+const VALID_EFFORT_RATINGS: EffortRating[] = ['easy', 'normal', 'hard', 'limit'];
+
+function normalizeEffortMap(raw: unknown): Record<string, EffortRating> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, EffortRating> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k === 'string' && VALID_EFFORT_RATINGS.includes(v as EffortRating)) {
+      out[k] = v as EffortRating;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function normalizeWorkoutHistory(raw: unknown): CompletedWorkoutLog[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is CompletedWorkoutLog => Boolean(item && typeof item === 'object'))
+    .map((log) => ({
+      ...log,
+      isDeload: Boolean(log.isDeload),
+      exerciseEffort: normalizeEffortMap(log.exerciseEffort),
+    }));
+}
+
+function normalizeLevelUpHistory(raw: unknown): LevelUpRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const result: LevelUpRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<LevelUpRecord>;
+    if (
+      typeof obj.dateKey !== 'string' ||
+      typeof obj.fromExerciseId !== 'string' ||
+      typeof obj.toExerciseId !== 'string'
+    ) {
+      continue;
+    }
+    result.push({
+      id: typeof obj.id === 'string' ? obj.id : `lu-${obj.dateKey}-${result.length + 1}`,
+      dateKey: obj.dateKey,
+      fromExerciseId: obj.fromExerciseId,
+      fromName: typeof obj.fromName === 'string' ? obj.fromName : obj.fromExerciseId,
+      toExerciseId: obj.toExerciseId,
+      toName: typeof obj.toName === 'string' ? obj.toName : obj.toExerciseId,
+      workoutId: VALID_WORKOUT_IDS.includes(obj.workoutId as WorkoutId)
+        ? (obj.workoutId as WorkoutId)
+        : undefined,
+      slotIndex:
+        typeof obj.slotIndex === 'number' && Number.isInteger(obj.slotIndex) && obj.slotIndex >= 0
+          ? obj.slotIndex
+          : undefined,
+    });
+  }
+  return result.slice(0, 60);
+}
+
+function normalizeCalorieCoachHistory(raw: unknown): CalorieCoachAdjustment[] {
+  if (!Array.isArray(raw)) return [];
+  const result: CalorieCoachAdjustment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<CalorieCoachAdjustment>;
+    if (typeof obj.dateKey !== 'string' || typeof obj.deltaKcal !== 'number') continue;
+    result.push({
+      id: typeof obj.id === 'string' ? obj.id : `cc-${obj.dateKey}-${result.length + 1}`,
+      dateKey: obj.dateKey,
+      deltaKcal: Math.round(obj.deltaKcal),
+      deltaProtein:
+        typeof obj.deltaProtein === 'number' && Number.isFinite(obj.deltaProtein)
+          ? Math.round(obj.deltaProtein)
+          : 0,
+      reason: typeof obj.reason === 'string' ? obj.reason.slice(0, 120) : 'Корректировка цели',
+    });
+  }
+  return result.slice(0, 30);
+}
+
 /**
- * Безопасная миграция сохранённого состояния (v1–v9 → schemaVersion 10)
+ * Безопасная миграция сохранённого состояния (v1–v10 → schemaVersion 11)
  * и старых JSON-бэкапов без потери истории тренировок, весов, сна, добавок и питания.
  * Записи старой вкладки «Столовая» бережно переносятся в `freeFoodEntries`.
  */
@@ -709,9 +800,24 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     favoriteFoods: normalizeFavoriteFoods(parsed.favoriteFoods),
     restTimerSettings: normalizeRestTimerSettings(parsed.restTimerSettings),
     supplements: normalizeSupplements(parsed.supplements, normalizedProfile.creatineGrams),
+    levelUpHistory: normalizeLevelUpHistory(parsed.levelUpHistory),
+    deloadActive: Boolean(parsed.deloadActive),
+    deloadDismissedDateKey:
+      typeof parsed.deloadDismissedDateKey === 'string' ? parsed.deloadDismissedDateKey : null,
+    calorieCoachDismissedDateKey:
+      typeof parsed.calorieCoachDismissedDateKey === 'string'
+        ? parsed.calorieCoachDismissedDateKey
+        : null,
+    calorieCoachHistory: normalizeCalorieCoachHistory(parsed.calorieCoachHistory),
     dailyLogs: Object.keys(dailyLogs).length > 0 ? dailyLogs : fallback.dailyLogs,
-    activeSession: parsed.activeSession ?? null,
-    workoutHistory: Array.isArray(parsed.workoutHistory) ? parsed.workoutHistory : [],
+    activeSession: parsed.activeSession
+      ? {
+          ...parsed.activeSession,
+          isDeload: Boolean(parsed.activeSession.isDeload),
+          exerciseEffort: normalizeEffortMap(parsed.activeSession.exerciseEffort),
+        }
+      : null,
+    workoutHistory: normalizeWorkoutHistory(parsed.workoutHistory),
     shoppingItems: [],
     weightEntries,
     bodyMeasurements: normalizeBodyMeasurements(parsed.bodyMeasurements),

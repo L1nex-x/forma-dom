@@ -37,9 +37,11 @@ import type {
   CustomWorkoutTemplate,
   DailyLog,
   DensityMode,
+  EffortRating,
   Exercise,
   FontSizeMode,
   FreeFoodEntry,
+  LevelUpRecord,
   MealPlanId,
   MotionIntensity,
   RestTimerSettings,
@@ -58,10 +60,11 @@ import { applyCustomAccentCss, normalizeHex } from '../utils/colorMath';
 import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
 import { computeFoodMacros } from '../utils/foodParser';
+import { computeAdaptationStatus, computeExerciseProgression } from '../utils/progressionEngine';
 import { buildSleepLog } from '../utils/sleep';
+import { computeWeeklyMuscleVolume } from '../utils/weeklyAnalytics';
 import {
   buildWorkoutSummary,
-  getEffectiveSetCount,
   getExerciseHistory,
   resolveWorkoutExercises,
 } from '../utils/workoutStats';
@@ -128,15 +131,33 @@ interface AppContextValue {
   toggleWarmupItem: (itemId: string) => void;
   updateSet: (exerciseId: string, setIndex: number, patch: Partial<SetLog>) => void;
   toggleSetComplete: (exerciseId: string, setIndex: number) => boolean;
+  setExerciseEffort: (exerciseId: string, effort: EffortRating) => void;
+  setDeloadActive: (active: boolean) => void;
+  dismissDeloadSuggestion: () => void;
+  acceptExerciseLevelUp: (
+    workoutId: WorkoutId,
+    slotIndex: number,
+    fromExerciseId: string,
+    toExerciseId: string,
+    customWorkoutId?: string,
+  ) => void;
+  revertExerciseLevelUp: (
+    workoutId: WorkoutId,
+    slotIndex: number,
+    toPrevExerciseId: string,
+    customWorkoutId?: string,
+  ) => void;
   copyLastWorkoutForExercise: (exerciseId: string) => boolean;
   finishWorkout: () => WorkoutSummaryData | null;
   cancelActiveWorkout: () => void;
   setProgressionStage: (stage: 1 | 2 | 3 | 4) => void;
-  // Вес и показатели профиля
+  // Вес, показатели профиля и коуч калорий
   addWeightEntry: (kg: number, dateKey?: string, note?: string) => void;
   removeWeightEntry: (id: string) => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
   resetProfile: () => void;
+  applyCalorieCoachAdjustment: (deltaKcal: number, deltaProtein: number, reason: string) => void;
+  dismissCalorieCoach: () => void;
   addBodyMeasurement: (entry: Omit<BodyMeasurementEntry, 'id'>) => void;
   removeBodyMeasurement: (id: string) => void;
   // Внешний вид, RGB-акцент, подсказки и системные настройки
@@ -160,22 +181,33 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 function makeInitialSetsForExercises(
   exercises: Exercise[],
-  history: CompletedWorkoutLog[],
+  stateSnapshot: AppState,
   isRampUp: boolean,
+  isDeload = false,
 ): Record<string, SetLog[]> {
+  const adaptation = computeAdaptationStatus(stateSnapshot);
+  const weeklyVol = computeWeeklyMuscleVolume(
+    stateSnapshot.workoutHistory,
+    stateSnapshot.customExercises,
+    7,
+  );
+  const weeklyMap = new Map(weeklyVol.map((row) => [row.group, row]));
   const sets: Record<string, SetLog[]> = {};
+
   for (const ex of exercises) {
-    const prevList = getExerciseHistory(history, ex.id, 1);
-    const prevSets = prevList[0]?.sets;
-    const targetSets = getEffectiveSetCount(ex.sets, isRampUp);
-    sets[ex.id] = Array.from({ length: targetSets }, (_, idx) => {
-      const prev = prevSets?.[idx] ?? prevSets?.[prevSets.length - 1];
-      return {
-        reps: prev ? prev.reps : ex.defaultReps,
-        load: prev?.load || ex.defaultLoad,
-        completed: false,
-      };
+    const vol = weeklyMap.get(ex.muscleGroup);
+    const advice = computeExerciseProgression(ex, stateSnapshot, {
+      isRampUp,
+      isDeload,
+      weeklyMuscleSets: vol?.sets ?? 0,
+      weeklyTargetMax: vol?.targetMax ?? 14,
+      adaptation,
     });
+    sets[ex.id] = Array.from({ length: advice.targetSets }, () => ({
+      reps: advice.targetReps,
+      load: advice.targetLoad || ex.defaultLoad,
+      completed: false,
+    }));
   }
   return sets;
 }
@@ -624,10 +656,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ) {
           return prev;
         }
+        const adaptation = computeAdaptationStatus(prev, todayKey);
+        const isDeload = Boolean(prev.deloadActive) && workoutId !== 'planB';
         const isRampUp =
           forceRampUp !== undefined
             ? forceRampUp
-            : prev.sickMode.rampUpRemaining > 0 && workoutId !== 'planB';
+            : !isDeload && adaptation.autoSoftReturn && workoutId !== 'planB';
 
         const exercises = resolveWorkoutExercises(
           workoutId,
@@ -640,9 +674,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           workoutId,
           warmupDone: [],
           exerciseIds: exercises.map((ex) => ex.id),
-          sets: makeInitialSetsForExercises(exercises, prev.workoutHistory, isRampUp),
+          sets: makeInitialSetsForExercises(exercises, prev, isRampUp, isDeload),
+          exerciseEffort: {},
           startedAt: new Date().toISOString(),
           isRampUp,
+          isDeload,
         };
         return { ...prev, activeSession: session };
       });
@@ -657,7 +693,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!tpl) return prev;
         if (prev.activeSession?.customWorkoutId === templateId) return prev;
 
-        const isRampUp = prev.sickMode.rampUpRemaining > 0;
+        const adaptation = computeAdaptationStatus(prev, todayKey);
+        const isDeload = Boolean(prev.deloadActive);
+        const isRampUp = !isDeload && adaptation.autoSoftReturn;
         const exercises: Exercise[] = [];
         for (const exId of tpl.exerciseIds) {
           const ex = getExerciseById(exId, prev.customExercises);
@@ -672,9 +710,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           customTitle: tpl.title,
           warmupDone: [],
           exerciseIds: exercises.map((e) => e.id),
-          sets: makeInitialSetsForExercises(exercises, prev.workoutHistory, isRampUp),
+          sets: makeInitialSetsForExercises(exercises, prev, isRampUp, isDeload),
+          exerciseEffort: {},
           startedAt: new Date().toISOString(),
           isRampUp,
+          isDeload,
         };
         return { ...prev, activeSession: session };
       });
@@ -741,8 +781,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!nextSets[newExerciseId]) {
             const generated = makeInitialSetsForExercises(
               [newEx],
-              prev.workoutHistory,
+              prev,
               Boolean(nextSession.isRampUp),
+              Boolean(nextSession.isDeload),
             );
             nextSets[newExerciseId] = generated[newExerciseId];
           }
@@ -806,8 +847,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!nextSets[newExerciseId]) {
             const generated = makeInitialSetsForExercises(
               [newEx],
-              prev.workoutHistory,
+              prev,
               Boolean(nextSession.isRampUp),
+              Boolean(nextSession.isDeload),
             );
             nextSets[newExerciseId] = generated[newExerciseId];
           }
@@ -842,8 +884,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           exerciseIds: defaultExercises.map((e) => e.id),
           sets: makeInitialSetsForExercises(
             defaultExercises,
-            prev.workoutHistory,
+            prev,
             Boolean(nextSession.isRampUp),
+            Boolean(nextSession.isDeload),
           ),
         };
       }
@@ -945,6 +988,249 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return nowCompleted;
   }, []);
 
+  const setExerciseEffort = useCallback((exerciseId: string, effort: EffortRating) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      if (!prev.activeSession) return prev;
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          exerciseEffort: {
+            ...(prev.activeSession.exerciseEffort ?? {}),
+            [exerciseId]: effort,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const setDeloadActive = useCallback((active: boolean) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      let nextSession = prev.activeSession;
+      if (nextSession && !nextSession.customWorkoutId && nextSession.workoutId !== 'planB') {
+        const exercises = resolveWorkoutExercises(
+          nextSession.workoutId,
+          prev.workoutOverrides,
+          prev.customExercises,
+          nextSession.exerciseIds,
+        );
+        const hasDoneAny = Object.values(nextSession.sets).some((list) =>
+          list.some((s) => s.completed),
+        );
+        nextSession = {
+          ...nextSession,
+          isDeload: active,
+          sets: hasDoneAny
+            ? nextSession.sets
+            : makeInitialSetsForExercises(exercises, prev, Boolean(nextSession.isRampUp), active),
+        };
+      }
+      return {
+        ...prev,
+        deloadActive: active,
+        deloadDismissedDateKey: active ? null : prev.deloadDismissedDateKey,
+        activeSession: nextSession,
+      };
+    });
+  }, []);
+
+  const dismissDeloadSuggestion = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      deloadDismissedDateKey: todayKey,
+    }));
+  }, [todayKey]);
+
+  const acceptExerciseLevelUp = useCallback(
+    (
+      workoutId: WorkoutId,
+      slotIndex: number,
+      fromExerciseId: string,
+      toExerciseId: string,
+      customWorkoutId?: string,
+    ) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playMilestoneFeedback(soundEnabled, vibrationEnabled);
+
+      setState((prev) => {
+        const fromEx = getExerciseById(fromExerciseId, prev.customExercises);
+        const toEx = getExerciseById(toExerciseId, prev.customExercises);
+        if (!toEx) return prev;
+
+        const nextOverrides = { ...prev.workoutOverrides };
+        let nextCustomWorkouts = prev.customWorkouts;
+
+        if (customWorkoutId) {
+          nextCustomWorkouts = prev.customWorkouts.map((tpl) => {
+            if (tpl.id !== customWorkoutId) return tpl;
+            const ids = [...tpl.exerciseIds];
+            ids[slotIndex] = toExerciseId;
+            return { ...tpl, exerciseIds: ids };
+          });
+        } else {
+          const plan = WORKOUT_PLANS[workoutId];
+          const baseId = plan?.exerciseIds[slotIndex];
+          if (baseId) {
+            const planOverrides = { ...(nextOverrides[workoutId] ?? {}) };
+            if (toExerciseId === baseId) {
+              delete planOverrides[baseId];
+            } else {
+              planOverrides[baseId] = toExerciseId;
+            }
+            nextOverrides[workoutId] = planOverrides;
+          }
+        }
+
+        let nextSession = prev.activeSession;
+        const matchesSession =
+          nextSession &&
+          (customWorkoutId
+            ? nextSession.customWorkoutId === customWorkoutId
+            : nextSession.workoutId === workoutId && !nextSession.customWorkoutId);
+
+        if (matchesSession && nextSession) {
+          const currentIds =
+            nextSession.exerciseIds ??
+            resolveWorkoutExercises(workoutId, prev.workoutOverrides, prev.customExercises).map(
+              (e) => e.id,
+            );
+          const updatedIds = [...currentIds];
+          updatedIds[slotIndex] = toExerciseId;
+
+          const nextSets = { ...nextSession.sets };
+          const generated = makeInitialSetsForExercises(
+            [toEx],
+            prev,
+            Boolean(nextSession.isRampUp),
+            Boolean(nextSession.isDeload),
+          );
+          nextSets[toExerciseId] = generated[toExerciseId];
+
+          nextSession = {
+            ...nextSession,
+            exerciseIds: updatedIds,
+            sets: nextSets,
+          };
+        }
+
+        const record: LevelUpRecord = {
+          id: `lu-${todayKey}-${fromExerciseId}-${toExerciseId}-${Date.now()}`,
+          dateKey: todayKey,
+          workoutId,
+          slotIndex,
+          fromExerciseId,
+          fromName: fromEx?.name ?? fromExerciseId,
+          toExerciseId,
+          toName: toEx.name,
+        };
+
+        return {
+          ...prev,
+          workoutOverrides: nextOverrides,
+          customWorkouts: nextCustomWorkouts,
+          activeSession: nextSession,
+          levelUpHistory: [record, ...prev.levelUpHistory].slice(0, 60),
+        };
+      });
+    },
+    [todayKey],
+  );
+
+  const revertExerciseLevelUp = useCallback(
+    (
+      workoutId: WorkoutId,
+      slotIndex: number,
+      toPrevExerciseId: string,
+      customWorkoutId?: string,
+    ) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+
+      setState((prev) => {
+        const prevEx = getExerciseById(toPrevExerciseId, prev.customExercises);
+        if (!prevEx) return prev;
+
+        const nextOverrides = { ...prev.workoutOverrides };
+        let nextCustomWorkouts = prev.customWorkouts;
+
+        if (customWorkoutId) {
+          nextCustomWorkouts = prev.customWorkouts.map((tpl) => {
+            if (tpl.id !== customWorkoutId) return tpl;
+            const ids = [...tpl.exerciseIds];
+            ids[slotIndex] = toPrevExerciseId;
+            return { ...tpl, exerciseIds: ids };
+          });
+        } else {
+          const plan = WORKOUT_PLANS[workoutId];
+          const baseId = plan?.exerciseIds[slotIndex];
+          if (baseId) {
+            const planOverrides = { ...(nextOverrides[workoutId] ?? {}) };
+            if (toPrevExerciseId === baseId) {
+              delete planOverrides[baseId];
+            } else {
+              planOverrides[baseId] = toPrevExerciseId;
+            }
+            nextOverrides[workoutId] = planOverrides;
+          }
+        }
+
+        let nextSession = prev.activeSession;
+        const matchesSession =
+          nextSession &&
+          (customWorkoutId
+            ? nextSession.customWorkoutId === customWorkoutId
+            : nextSession.workoutId === workoutId && !nextSession.customWorkoutId);
+
+        if (matchesSession && nextSession) {
+          const currentIds =
+            nextSession.exerciseIds ??
+            resolveWorkoutExercises(workoutId, prev.workoutOverrides, prev.customExercises).map(
+              (e) => e.id,
+            );
+          const updatedIds = [...currentIds];
+          updatedIds[slotIndex] = toPrevExerciseId;
+
+          const nextSets = { ...nextSession.sets };
+          if (!nextSets[toPrevExerciseId]) {
+            const generated = makeInitialSetsForExercises(
+              [prevEx],
+              prev,
+              Boolean(nextSession.isRampUp),
+              Boolean(nextSession.isDeload),
+            );
+            nextSets[toPrevExerciseId] = generated[toPrevExerciseId];
+          }
+          nextSession = {
+            ...nextSession,
+            exerciseIds: updatedIds,
+            sets: nextSets,
+          };
+        }
+
+        const idxToDrop = prev.levelUpHistory.findIndex(
+          (r) => r.dateKey === todayKey && r.fromExerciseId === toPrevExerciseId,
+        );
+        const nextHistory =
+          idxToDrop >= 0
+            ? prev.levelUpHistory.filter((_, i) => i !== idxToDrop)
+            : prev.levelUpHistory;
+
+        return {
+          ...prev,
+          workoutOverrides: nextOverrides,
+          customWorkouts: nextCustomWorkouts,
+          activeSession: nextSession,
+          levelUpHistory: nextHistory,
+        };
+      });
+    },
+    [todayKey],
+  );
+
   const copyLastWorkoutForExercise = useCallback((exerciseId: string): boolean => {
     const snap = stateRef.current;
     if (!snap.activeSession) return false;
@@ -1011,11 +1297,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       customTitle: session.customTitle,
       isPlanB: session.workoutId === 'planB' && !session.customWorkoutId,
       isRampUp: Boolean(session.isRampUp),
+      isDeload: Boolean(session.isDeload),
       durationMinutes: summary.durationMinutes,
       completedAt: new Date().toISOString(),
       totalSetsDone,
       exerciseIds: exercises.map((ex) => ex.id),
       exercises: session.sets,
+      exerciseEffort:
+        session.exerciseEffort && Object.keys(session.exerciseEffort).length > 0
+          ? session.exerciseEffort
+          : undefined,
     };
 
     playMilestoneFeedback(snap.soundEnabled, snap.vibrationEnabled);
@@ -1028,6 +1319,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       return {
         ...prev,
+        deloadActive: session.isDeload ? false : prev.deloadActive,
         sickMode: {
           ...prev.sickMode,
           rampUpRemaining: nextRampUp,
@@ -1090,6 +1382,63 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({
       ...prev,
       profile: createDefaultProfile(prev.profile.startDateKey || todayKey),
+    }));
+  }, [todayKey]);
+
+  const applyCalorieCoachAdjustment = useCallback(
+    (deltaKcal: number, deltaProtein: number, reason: string) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playMilestoneFeedback(soundEnabled, vibrationEnabled);
+      setState((prev) => {
+        const nextKcalMin = Math.max(1500, Math.min(4500, prev.profile.kcalMin + deltaKcal));
+        const nextKcalMax = Math.max(
+          nextKcalMin + 100,
+          Math.min(4700, prev.profile.kcalMax + deltaKcal),
+        );
+        const nextProtMin = Math.max(60, Math.min(240, prev.profile.proteinMin + deltaProtein));
+        const nextProtMax = Math.max(
+          nextProtMin + 10,
+          Math.min(260, prev.profile.proteinMax + deltaProtein),
+        );
+        const carbDelta = Math.round((deltaKcal - deltaProtein * 4) / 4);
+        const nextCarbsMin = Math.max(100, Math.min(700, prev.profile.carbsMin + carbDelta));
+        const nextCarbsMax = Math.max(
+          nextCarbsMin + 25,
+          Math.min(750, prev.profile.carbsMax + carbDelta),
+        );
+
+        return {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            kcalMin: nextKcalMin,
+            kcalMax: nextKcalMax,
+            proteinMin: nextProtMin,
+            proteinMax: nextProtMax,
+            carbsMin: nextCarbsMin,
+            carbsMax: nextCarbsMax,
+          },
+          calorieCoachDismissedDateKey: todayKey,
+          calorieCoachHistory: [
+            {
+              id: `cc-${todayKey}-${Date.now()}`,
+              dateKey: todayKey,
+              deltaKcal,
+              deltaProtein,
+              reason: reason.slice(0, 120),
+            },
+            ...prev.calorieCoachHistory,
+          ].slice(0, 20),
+        };
+      });
+    },
+    [todayKey],
+  );
+
+  const dismissCalorieCoach = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      calorieCoachDismissedDateKey: todayKey,
     }));
   }, [todayKey]);
 
@@ -1276,6 +1625,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleWarmupItem,
       updateSet,
       toggleSetComplete,
+      setExerciseEffort,
+      setDeloadActive,
+      dismissDeloadSuggestion,
+      acceptExerciseLevelUp,
+      revertExerciseLevelUp,
       copyLastWorkoutForExercise,
       finishWorkout,
       cancelActiveWorkout,
@@ -1284,6 +1638,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeWeightEntry,
       updateProfile,
       resetProfile,
+      applyCalorieCoachAdjustment,
+      dismissCalorieCoach,
       addBodyMeasurement,
       removeBodyMeasurement,
       setTheme,
@@ -1342,6 +1698,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleWarmupItem,
       updateSet,
       toggleSetComplete,
+      setExerciseEffort,
+      setDeloadActive,
+      dismissDeloadSuggestion,
+      acceptExerciseLevelUp,
+      revertExerciseLevelUp,
       copyLastWorkoutForExercise,
       finishWorkout,
       cancelActiveWorkout,
@@ -1350,6 +1711,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeWeightEntry,
       updateProfile,
       resetProfile,
+      applyCalorieCoachAdjustment,
+      dismissCalorieCoach,
       addBodyMeasurement,
       removeBodyMeasurement,
       setTheme,
