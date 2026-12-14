@@ -23,9 +23,9 @@ interface CustomWorkoutModalProps {
 }
 
 const WARMUP_OPTIONS: { id: 'upper' | 'lower' | 'full'; label: string }[] = [
-  { id: 'upper', label: 'Верх (5 мин)' },
-  { id: 'lower', label: 'Низ (5 мин)' },
-  { id: 'full', label: 'Общая (5 мин)' },
+  { id: 'upper', label: 'Плечи и руки' },
+  { id: 'lower', label: 'Ноги и кор' },
+  { id: 'full', label: 'Быстрая (3 мин)' },
 ];
 
 /**

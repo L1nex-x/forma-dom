@@ -193,7 +193,7 @@ export function NutritionPage({
           </div>
         </div>
 
-        {/* Полоса из 4 быстрых действий (Фото · Текст · Повторить · Рецепты) */}
+        {/* Полоса из 4 быстрых действий (Камера · По составу · Повтор · Текст) */}
         <div className="mt-3.5 grid grid-cols-4 gap-1.5">
           <button
             type="button"
@@ -201,16 +201,19 @@ export function NutritionPage({
             className="btn-primary flex flex-col items-center justify-center gap-1 rounded-2xl bg-accent py-2.5 text-accent-on"
           >
             <Camera className="h-4 w-4" />
-            <span className="text-[10.5px] font-extrabold">Фото</span>
+            <span className="text-[10.5px] font-extrabold">Камера</span>
           </button>
 
           <button
             type="button"
-            onClick={handleQuickTextFocus}
+            onClick={() => {
+              setRecipesMode('matcher');
+              onSelectSubTab('recipes');
+            }}
             className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
           >
-            <PenLine className="h-4 w-4 text-accent-bright" />
-            <span className="text-[10.5px] font-bold">Текст</span>
+            <Sparkles className="h-4 w-4 text-accent-bright" />
+            <span className="text-[10.5px] font-bold">Состав</span>
           </button>
 
           <button
@@ -224,11 +227,11 @@ export function NutritionPage({
 
           <button
             type="button"
-            onClick={() => onSelectSubTab('recipes')}
+            onClick={handleQuickTextFocus}
             className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
           >
-            <ChefHat className="h-4 w-4 text-creatine-bright" />
-            <span className="text-[10.5px] font-bold">Рецепты</span>
+            <PenLine className="h-4 w-4 text-creatine-bright" />
+            <span className="text-[10.5px] font-bold">Текст</span>
           </button>
         </div>
 

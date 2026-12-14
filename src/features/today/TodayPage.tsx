@@ -6,26 +6,32 @@ import {
   Droplets,
   Flame,
   HeartPulse,
+  Minus,
   Moon,
   Pill,
   Play,
   Plus,
   RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Zap,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { calculateDailyNutritionTotals, MEAL_PLAN_ORDER, MEAL_PLANS } from '../../data/nutrition';
+import { getSupplementColorMeta, SUPPLEMENT_TIMING_LABELS } from '../../data/supplements';
 import { getScheduleForWeekday, WEEKLY_SCHEDULE, WORKOUT_PLANS } from '../../data/workouts';
 import { ActivityRings } from '../../design-system/ActivityRings';
 import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
-import type { TabId, WorkoutId } from '../../types/app';
+import type { SupplementItem, TabId, WorkoutId } from '../../types/app';
 import { calculateWeekStreak, formatRussianDateLong, toDateKey } from '../../utils/dates';
+import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
 import { SickModeSheet } from './SickModeSheet';
+import { SleepTrackerModal } from './SleepTrackerModal';
+import { SupplementsCatalogModal } from './SupplementsCatalogModal';
 
 interface TodayPageProps {
   onGoToWorkout: (workoutId: WorkoutId) => void;
@@ -35,6 +41,11 @@ interface TodayPageProps {
 }
 
 const WATER_SEGMENTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const WATER_QUICK_AMOUNTS = [
+  { ml: 150, caption: 'глоток' },
+  { ml: 250, caption: 'стакан', primary: true },
+  { ml: 500, caption: 'бутылка' },
+] as const;
 
 export function TodayPage({
   onGoToWorkout,
@@ -46,10 +57,11 @@ export function TodayPage({
     state,
     todayKey,
     todayLog,
-    toggleCreatine,
+    toggleSupplementDone,
     addWater,
     resetWater,
-    toggleSleep,
+    setTodaySleep,
+    clearTodaySleep,
     togglePlanB,
     toggleSickMode,
     setRampUpRemaining,
@@ -58,8 +70,10 @@ export function TodayPage({
   } = useApp();
 
   const [waterBounceKey, setWaterBounceKey] = useState(0);
-  const [creatineAnimKey, setCreatineAnimKey] = useState(0);
+  const [suppAnimKey, setSuppAnimKey] = useState<Record<string, number>>({});
   const [sickSheetOpen, setSickSheetOpen] = useState(false);
+  const [sleepModalOpen, setSleepModalOpen] = useState(false);
+  const [supplementsModalOpen, setSupplementsModalOpen] = useState(false);
 
   const today = new Date();
   const weekdayIndex = today.getDay();
@@ -120,7 +134,24 @@ export function TodayPage({
 
   const waterTargetMl = Math.max(500, Math.round(profile.waterLiters * 1000));
   const waterProgress = Math.min(1, todayLog.waterMl / waterTargetMl);
+  const waterRemainingMl = Math.max(0, waterTargetMl - todayLog.waterMl);
   const filledWaterSegments = Math.min(10, Math.round(waterProgress * 10));
+
+  const enabledSupplements = useMemo(
+    () => state.supplements.filter((s) => s.enabled),
+    [state.supplements],
+  );
+  const isSupplementDone = (item: SupplementItem) =>
+    item.id === 'creatine'
+      ? Boolean(todayLog.creatineDone || todayLog.supplementsDone?.creatine)
+      : Boolean(todayLog.supplementsDone?.[item.id]);
+
+  const supplementsDoneCount = enabledSupplements.filter(isSupplementDone).length;
+  const supplementsProgress =
+    enabledSupplements.length > 0 ? supplementsDoneCount / enabledSupplements.length : 1;
+
+  const sleepLog = todayLog.sleep ?? null;
+  const sleepQuality = sleepLog ? getSleepQualityMeta(sleepLog.durationMinutes) : null;
 
   const outerRingProgress = sickActive
     ? todayLog.sleepChecked
@@ -134,7 +165,7 @@ export function TodayPage({
           ? 0
           : 1;
 
-  const innerRingProgress = Math.min(1, (todayLog.creatineDone ? 0.5 : 0) + mealProgress * 0.5);
+  const innerRingProgress = Math.min(1, supplementsProgress * 0.5 + mealProgress * 0.5);
 
   const overallDayPct = Math.round(
     ((outerRingProgress + waterProgress + innerRingProgress) / 3) * 100,
@@ -157,33 +188,26 @@ export function TodayPage({
     onGoToWorkout(effectiveWorkoutId);
   };
 
-  const handleCreatineTap = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const willBeDone = !todayLog.creatineDone;
-    toggleCreatine();
-    if (willBeDone) {
-      setCreatineAnimKey((k) => k + 1);
+  const handleSupplementTap = (item: SupplementItem, e: React.MouseEvent<HTMLButtonElement>) => {
+    const nextDone = toggleSupplementDone(item.id);
+    if (nextDone) {
+      setSuppAnimKey((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
       emitParticlesFromEvent(e, 'creatine');
     }
   };
 
-  const handleAddWater = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleAddWaterAmount = (ml: number, e: React.MouseEvent<HTMLButtonElement>) => {
     const prevMl = todayLog.waterMl;
-    const nextMl = prevMl + 250;
-    addWater(250);
-    setWaterBounceKey((k) => k + 1);
-    if (prevMl < waterTargetMl && nextMl >= waterTargetMl) {
-      emitParticlesFromEvent(e, 'waterGoal');
-      emitCelebrationBurst('waterGoal');
-    } else {
-      emitParticlesFromEvent(e, 'water');
-    }
-  };
-
-  const handleSleepTap = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const willBeDone = !todayLog.sleepChecked;
-    toggleSleep();
-    if (willBeDone) {
-      emitParticlesFromEvent(e, 'meal');
+    const nextMl = Math.max(0, Math.min(4500, prevMl + ml));
+    addWater(ml);
+    if (ml > 0) {
+      setWaterBounceKey((k) => k + 1);
+      if (prevMl < waterTargetMl && nextMl >= waterTargetMl) {
+        emitParticlesFromEvent(e, 'waterGoal');
+        emitCelebrationBurst('waterGoal');
+      } else {
+        emitParticlesFromEvent(e, 'water');
+      }
     }
   };
 
@@ -270,7 +294,7 @@ export function TodayPage({
                 <h1 className="font-display mt-1.5 text-[32px] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink">
                   {scheduleToday.label}
                 </h1>
-                <p className="mt-1.5 text-[13px] text-ink-muted">Вода · креатин · сон</p>
+                <p className="mt-1.5 text-[13px] text-ink-muted">Вода · добавки · сон</p>
               </>
             )}
           </div>
@@ -492,9 +516,9 @@ export function TodayPage({
         })}
       </section>
 
-      {/* ==================== 3. ПРИВЫЧКИ ДНЯ (сбалансированная v4 компоновка) ==================== */}
+      {/* ==================== 3. ПРИВЫЧКИ ДНЯ: ВОДА + ДОБАВКИ + СОН (v4.2) ==================== */}
       <section className="mt-5 space-y-3">
-        {/* Широкая горизонтальная карточка Воды с живой волной */}
+        {/* Обновлённый интерактивный блок Воды: +150 / +250 / +500 мл, откат -250 и живой остаток */}
         <div className="card-contain relative overflow-hidden rounded-[26px] bg-surface p-4">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
             <div
@@ -527,9 +551,9 @@ export function TodayPage({
             </div>
           </div>
 
-          <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="relative z-10 flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span
                   key={`drop-${waterBounceKey}`}
                   className={`inline-flex ${waterBounceKey > 0 ? 'animate-droplet-bounce' : ''}`}
@@ -537,16 +561,17 @@ export function TodayPage({
                   <Droplets className="h-4 w-4 text-water" />
                 </span>
                 <span className="text-xs font-extrabold text-water-bright">Вода</span>
-                {todayLog.waterMl > 0 && (
-                  <button
-                    type="button"
-                    onClick={resetWater}
-                    className="ml-1 flex h-6 w-6 items-center justify-center rounded-full bg-surface/85 text-ink-subtle hover:text-ink active:scale-[0.9]"
-                    aria-label="Сбросить воду"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                  </button>
-                )}
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
+                    waterRemainingMl === 0
+                      ? 'bg-sage-soft text-sage'
+                      : 'bg-surface-raised/90 text-ink-muted'
+                  }`}
+                >
+                  {waterRemainingMl === 0
+                    ? 'Цель ✓'
+                    : `ост. ${(waterRemainingMl / 1000).toFixed(2).replace('.', ',')} л`}
+                </span>
               </div>
 
               <div className="mt-1.5 flex items-baseline gap-1.5">
@@ -561,17 +586,31 @@ export function TodayPage({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleAddWater}
-              className="btn-primary flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-water px-4 text-xs font-extrabold text-water-on tabular-nums"
-            >
-              <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
-              250 мл
-            </button>
+            {todayLog.waterMl > 0 && (
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={(e) => handleAddWaterAmount(-250, e)}
+                  className="btn-subtle inline-flex h-8 items-center gap-0.5 rounded-full bg-surface-raised/90 px-2.5 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  aria-label="Убрать 250 мл воды"
+                >
+                  <Minus className="h-3 w-3" />
+                  250
+                </button>
+                <button
+                  type="button"
+                  onClick={resetWater}
+                  className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface-raised/90 text-ink-subtle hover:text-ink"
+                  aria-label="Сбросить воду"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="relative z-10 mt-3.5 grid grid-cols-10 gap-1" aria-hidden="true">
+          {/* 10-сегментная шкала заполнения */}
+          <div className="relative z-10 mt-3 grid grid-cols-10 gap-1" aria-hidden="true">
             {WATER_SEGMENTS.map((seg) => {
               const filled = seg <= filledWaterSegments;
               return (
@@ -584,105 +623,319 @@ export function TodayPage({
               );
             })}
           </div>
-        </div>
 
-        {/* Симметричная пара тактильных плиток: Креатин + Сон */}
-        <div className={`grid gap-3 ${state.tips.showSleepHint ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <button
-            type="button"
-            onClick={handleCreatineTap}
-            className={`card-contain relative flex min-h-[104px] flex-col justify-between overflow-hidden rounded-[24px] p-4 text-left ${
-              todayLog.creatineDone
-                ? 'btn-primary bg-creatine text-creatine-on'
-                : 'btn-subtle bg-surface text-ink'
-            }`}
-          >
-            <div className="flex items-start justify-between gap-1">
-              <span
-                key={`cr-icon-${creatineAnimKey}-${todayLog.creatineDone ? '1' : '0'}`}
-                className={`relative flex h-9 w-9 items-center justify-center rounded-2xl ${
-                  todayLog.creatineDone
-                    ? 'animate-pill-celebrate bg-black/15 text-creatine-on'
-                    : 'bg-creatine-soft text-creatine-bright'
+          {/* 3 быстрых объёма в зоне большого пальца: +150 / +250 / +500 мл */}
+          <div className="relative z-10 mt-3 grid grid-cols-3 gap-2">
+            {WATER_QUICK_AMOUNTS.map((opt) => (
+              <button
+                key={opt.ml}
+                type="button"
+                onClick={(e) => handleAddWaterAmount(opt.ml, e)}
+                className={`flex min-h-11 flex-col items-center justify-center rounded-2xl px-2 py-1.5 tabular-nums ${
+                  'primary' in opt && opt.primary
+                    ? 'btn-primary bg-water text-water-on'
+                    : 'btn-subtle bg-surface-raised/90 text-ink'
                 }`}
               >
-                <Pill className="h-4.5 w-4.5" />
-                {todayLog.creatineDone && (
-                  <span className="animate-check-pop absolute -right-1 -bottom-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-canvas text-creatine">
-                    <svg viewBox="0 0 16 16" className="h-2.5 w-2.5" fill="none" aria-hidden="true">
-                      <path
-                        d="M3.2 8.4 L6.5 11.6 L12.8 4.8"
-                        stroke="currentColor"
-                        strokeWidth="2.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="check-draw-path animate-check-draw"
-                      />
-                    </svg>
-                  </span>
-                )}
-              </span>
-
-              <span
-                className={`font-mono text-xs font-extrabold tabular-nums ${
-                  todayLog.creatineDone ? 'opacity-90' : 'text-ink-subtle'
-                }`}
-              >
-                {profile.creatineGrams} г
-              </span>
-            </div>
-
-            <div className="mt-2.5">
-              <p className="text-[15px] leading-tight font-extrabold">Креатин</p>
-              <p
-                className={`mt-0.5 text-[11px] font-bold ${
-                  todayLog.creatineDone ? 'opacity-90' : 'text-ink-muted'
-                }`}
-              >
-                {todayLog.creatineDone ? 'Выпит' : 'Отметить'}
-              </p>
-            </div>
-          </button>
-
-          {state.tips.showSleepHint && (
-            <button
-              type="button"
-              onClick={handleSleepTap}
-              className={`btn-subtle card-contain flex min-h-[104px] flex-col justify-between rounded-[24px] p-4 text-left ${
-                todayLog.sleepChecked ? 'bg-sleep-soft' : 'bg-surface'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
+                <span className="font-mono text-xs leading-tight font-extrabold">+{opt.ml} мл</span>
                 <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-2xl ${
-                    todayLog.sleepChecked
-                      ? 'animate-check-pop bg-sleep text-sleep-on'
-                      : 'bg-sleep-soft text-sleep-bright'
+                  className={`text-[9.5px] font-semibold ${
+                    'primary' in opt && opt.primary ? 'opacity-85' : 'text-ink-subtle'
                   }`}
                 >
-                  {todayLog.sleepChecked ? (
-                    <BedDouble className="h-4.5 w-4.5" />
-                  ) : (
-                    <Moon className="h-4.5 w-4.5" />
-                  )}
+                  {opt.caption}
                 </span>
-                <span className="font-mono text-[11px] font-bold text-ink-subtle tabular-nums">
-                  6:40
-                </span>
-              </div>
-              <div className="mt-2.5">
-                <p className="text-[15px] leading-tight font-extrabold text-ink">Сон</p>
-                <p
-                  className={`mt-0.5 text-[11px] font-bold ${
-                    todayLog.sleepChecked ? 'text-sleep-bright' : 'text-ink-muted'
-                  }`}
-                >
-                  {todayLog.sleepChecked ? 'В режиме' : 'Отбой 22:45'}
-                </p>
-              </div>
-            </button>
-          )}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {/* Блок Добавок + Сна: ультракомпактная пара при 1 добавке или раскрытый чек-лист при 2+ */}
+        {enabledSupplements.length <= 1 ? (
+          <div className={`grid gap-3 ${state.tips.showSleepHint ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {enabledSupplements.length === 1 ? (
+              (() => {
+                const single = enabledSupplements[0];
+                const done = isSupplementDone(single);
+                const cMeta = getSupplementColorMeta(single.color);
+                const animTick = suppAnimKey[single.id] ?? 0;
+                return (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={(e) => handleSupplementTap(single, e)}
+                      className={`card-contain relative flex min-h-[112px] w-full flex-col justify-between overflow-hidden rounded-[24px] p-4 text-left ${
+                        done ? `btn-primary ${cMeta.activeClass}` : 'btn-subtle bg-surface text-ink'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-1 pr-7">
+                        <span
+                          key={`supp-icon-${single.id}-${animTick}-${done ? '1' : '0'}`}
+                          className={`relative flex h-9 w-9 items-center justify-center rounded-2xl ${
+                            done
+                              ? 'animate-pill-celebrate bg-black/15 text-current'
+                              : cMeta.softClass
+                          }`}
+                        >
+                          <Pill className="h-4.5 w-4.5" />
+                          {done && (
+                            <span className="animate-check-pop absolute -right-1 -bottom-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-canvas text-creatine">
+                              <svg
+                                viewBox="0 0 16 16"
+                                className="h-2.5 w-2.5"
+                                fill="none"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="M3.2 8.4 L6.5 11.6 L12.8 4.8"
+                                  stroke="currentColor"
+                                  strokeWidth="2.8"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  className="check-draw-path animate-check-draw"
+                                />
+                              </svg>
+                            </span>
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5">
+                        <div className="flex items-baseline justify-between gap-1">
+                          <p className="truncate text-[15px] leading-tight font-extrabold">
+                            {single.name}
+                          </p>
+                          <span
+                            className={`shrink-0 font-mono text-[11px] font-bold tabular-nums ${
+                              done ? 'opacity-90' : 'text-ink-subtle'
+                            }`}
+                          >
+                            {single.id === 'creatine' ? `${profile.creatineGrams} г` : single.dose}
+                          </span>
+                        </div>
+                        <p
+                          className={`mt-0.5 text-[11px] font-bold ${
+                            done ? 'opacity-90' : 'text-ink-muted'
+                          }`}
+                        >
+                          {done ? 'Принят ✓' : 'Отметить'}
+                        </p>
+                      </div>
+                    </button>
+
+                    {/* Мини-кнопка «+» для подключения других добавок */}
+                    <button
+                      type="button"
+                      onClick={() => setSupplementsModalOpen(true)}
+                      aria-label="Настроить добавки"
+                      title="Все добавки"
+                      className={`absolute top-3 right-3 z-10 flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-100 active:scale-90 ${
+                        done
+                          ? 'bg-black/15 text-current'
+                          : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                    </button>
+                  </div>
+                );
+              })()
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSupplementsModalOpen(true)}
+                className="btn-subtle card-contain flex min-h-[112px] flex-col justify-between rounded-[24px] bg-surface p-4 text-left"
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-creatine-soft text-creatine-bright">
+                  <Plus className="h-4.5 w-4.5" />
+                </span>
+                <div className="mt-2.5">
+                  <p className="text-[15px] leading-tight font-extrabold text-ink">Добавки</p>
+                  <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">Выбрать список</p>
+                </div>
+              </button>
+            )}
+
+            {state.tips.showSleepHint && (
+              <button
+                type="button"
+                onClick={() => setSleepModalOpen(true)}
+                className={`btn-subtle card-contain flex min-h-[112px] flex-col justify-between rounded-[24px] p-4 text-left ${
+                  sleepLog ? 'bg-sleep-soft' : 'bg-surface'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-2xl ${
+                      sleepLog
+                        ? 'animate-check-pop bg-sleep text-sleep-on'
+                        : 'bg-sleep-soft text-sleep-bright'
+                    }`}
+                  >
+                    {sleepLog ? (
+                      <BedDouble className="h-4.5 w-4.5" />
+                    ) : (
+                      <Moon className="h-4.5 w-4.5" />
+                    )}
+                  </span>
+                  {sleepQuality ? (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${sleepQuality.badgeClass}`}
+                    >
+                      {sleepQuality.label}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-[11px] font-bold text-ink-subtle tabular-nums">
+                      22:45
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2.5">
+                  <p className="text-[15px] leading-tight font-extrabold text-ink">
+                    {sleepLog ? formatSleepDuration(sleepLog.durationMinutes, true) : 'Сон'}
+                  </p>
+                  <p
+                    className={`mt-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                      sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
+                    }`}
+                  >
+                    {sleepLog ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}` : 'Записать время'}
+                  </p>
+                </div>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {/* Расширенный блок «Добавки» (когда включено 2+ добавок) */}
+            <div className="card-contain space-y-3 rounded-[26px] bg-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-creatine-soft text-creatine-bright">
+                    <Pill className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm leading-tight font-extrabold text-ink">Добавки</p>
+                    <p className="font-mono text-[11px] font-bold text-ink-muted tabular-nums">
+                      {supplementsDoneCount} из {enabledSupplements.length} сегодня
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSupplementsModalOpen(true)}
+                  className="btn-subtle inline-flex min-h-8 items-center gap-1 rounded-full bg-surface-raised px-3 text-[11px] font-bold text-ink-muted hover:text-ink"
+                  aria-label="Настроить добавки"
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                  Список
+                </button>
+              </div>
+
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
+                <div
+                  className={`bar-scale-smooth h-full w-full rounded-full ${
+                    supplementsDoneCount === enabledSupplements.length ? 'bg-sage' : 'bg-creatine'
+                  }`}
+                  style={{ transform: `scaleX(${supplementsProgress})` }}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {enabledSupplements.map((item) => {
+                  const done = isSupplementDone(item);
+                  const cMeta = getSupplementColorMeta(item.color);
+                  const animTick = suppAnimKey[item.id] ?? 0;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={(e) => handleSupplementTap(item, e)}
+                      className={`flex min-h-14 items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition-transform duration-100 active:scale-[0.96] ${
+                        done
+                          ? `btn-primary ${cMeta.activeClass}`
+                          : 'btn-subtle bg-surface-raised text-ink'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-extrabold">{item.name}</p>
+                        <p
+                          className={`truncate font-mono text-[10px] font-semibold tabular-nums ${
+                            done ? 'opacity-90' : 'text-ink-subtle'
+                          }`}
+                        >
+                          {item.id === 'creatine' ? `${profile.creatineGrams} г` : item.dose}
+                          {' · '}
+                          {SUPPLEMENT_TIMING_LABELS[item.timing]}
+                        </p>
+                      </div>
+                      <span
+                        key={`chip-chk-${item.id}-${animTick}`}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                          done ? 'animate-check-pop bg-black/15 text-current' : `${cMeta.softClass}`
+                        }`}
+                      >
+                        {done ? (
+                          <Check className="h-3.5 w-3.5 stroke-[3]" />
+                        ) : (
+                          <Pill className="h-3 w-3" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Широкая карточка Сна (когда добавок 2+) */}
+            {state.tips.showSleepHint && (
+              <button
+                type="button"
+                onClick={() => setSleepModalOpen(true)}
+                className={`btn-subtle card-contain flex w-full items-center justify-between gap-3 rounded-[24px] p-4 text-left ${
+                  sleepLog ? 'bg-sleep-soft' : 'bg-surface'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                      sleepLog
+                        ? 'animate-check-pop bg-sleep text-sleep-on'
+                        : 'bg-sleep-soft text-sleep-bright'
+                    }`}
+                  >
+                    {sleepLog ? <BedDouble className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-extrabold text-ink">
+                      {sleepLog
+                        ? `Сон · ${formatSleepDuration(sleepLog.durationMinutes)}`
+                        : 'Сон за сегодня'}
+                    </p>
+                    <p
+                      className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
+                        sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
+                      }`}
+                    >
+                      {sleepLog
+                        ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}`
+                        : 'Укажи, во сколько лёг и проснулся'}
+                    </p>
+                  </div>
+                </div>
+                {sleepQuality ? (
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${sleepQuality.badgeClass}`}
+                  >
+                    {sleepQuality.label}
+                  </span>
+                ) : (
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-subtle" />
+                )}
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* ==================== 4. ПОЛОСА ПИТАНИЯ ==================== */}
@@ -785,6 +1038,21 @@ export function TodayPage({
         onConfirmFreeze={() => toggleSickMode(false)}
         onResumeWithRampUp={() => toggleSickMode(true)}
         onResumeNormal={() => toggleSickMode(false)}
+      />
+
+      {/* Шторка трекера сна (отбой / подъём / длительность) */}
+      <SleepTrackerModal
+        open={sleepModalOpen}
+        currentSleep={sleepLog}
+        onSave={setTodaySleep}
+        onClear={clearTodaySleep}
+        onClose={() => setSleepModalOpen(false)}
+      />
+
+      {/* Шторка каталога и добавления своих добавок */}
+      <SupplementsCatalogModal
+        open={supplementsModalOpen}
+        onClose={() => setSupplementsModalOpen(false)}
       />
     </div>
   );

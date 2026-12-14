@@ -16,10 +16,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getExerciseById } from '../../data/exercises';
 import { calculateDailyNutritionTotals, MEAL_PLANS } from '../../data/nutrition';
+import { getSupplementColorMeta } from '../../data/supplements';
 import { WORKOUT_PLANS } from '../../data/workouts';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import type { CalendarDayStatus, CompletedWorkoutLog } from '../../types/app';
 import { formatDateKeyLong } from '../../utils/dates';
+import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
 
 interface DayDetailModalProps {
   dateKey: string | null;
@@ -239,29 +241,86 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
             )}
           </section>
 
-          {/* Вода, креатин, сон — через вертикальные hairlines */}
-          <section className="grid grid-cols-3 divide-x divide-line rounded-2xl bg-surface-raised/65 py-3 text-center">
-            <div className="px-1">
-              <Droplets className="mx-auto h-4 w-4 text-water" />
-              <p className="mt-1 font-mono text-xs font-extrabold text-ink tabular-nums">
-                {dailyLog ? `${(dailyLog.waterMl / 1000).toFixed(2).replace('.', ',')} л` : '0 л'}
-              </p>
-              <p className="text-[10px] text-ink-subtle">Вода</p>
+          {/* Вода, добавки и сон — подробная сводка режима дня */}
+          <section className="space-y-2.5 rounded-2xl bg-surface-raised/65 p-3.5">
+            <div className="grid grid-cols-3 divide-x divide-line text-center">
+              <div className="px-1">
+                <Droplets className="mx-auto h-4 w-4 text-water" />
+                <p className="mt-1 font-mono text-xs font-extrabold text-ink tabular-nums">
+                  {dailyLog ? `${(dailyLog.waterMl / 1000).toFixed(2).replace('.', ',')} л` : '0 л'}
+                </p>
+                <p className="text-[10px] text-ink-subtle">Вода</p>
+              </div>
+              <div className="px-1">
+                <Pill className="mx-auto h-4 w-4 text-creatine-bright" />
+                <p className="mt-1 font-mono text-xs font-extrabold text-ink tabular-nums">
+                  {(() => {
+                    const taken = state.supplements.filter((s) =>
+                      s.id === 'creatine'
+                        ? Boolean(dailyLog?.creatineDone || dailyLog?.supplementsDone?.creatine)
+                        : Boolean(dailyLog?.supplementsDone?.[s.id]),
+                    );
+                    return taken.length > 0 ? `${taken.length} шт` : '—';
+                  })()}
+                </p>
+                <p className="text-[10px] text-ink-subtle">Добавки</p>
+              </div>
+              <div className="px-1">
+                <Moon className="mx-auto h-4 w-4 text-sleep-bright" />
+                <p className="mt-1 font-mono text-xs font-extrabold text-ink tabular-nums">
+                  {dailyLog?.sleep
+                    ? formatSleepDuration(dailyLog.sleep.durationMinutes, true)
+                    : dailyLog?.sleepChecked
+                      ? 'В режиме'
+                      : '—'}
+                </p>
+                <p className="text-[10px] text-ink-subtle">Сон</p>
+              </div>
             </div>
-            <div className="px-1">
-              <Pill className="mx-auto h-4 w-4 text-creatine-bright" />
-              <p className="mt-1 text-xs font-extrabold text-ink">
-                {dailyLog?.creatineDone ? 'Выпит' : '—'}
-              </p>
-              <p className="text-[10px] text-ink-subtle">Креатин</p>
-            </div>
-            <div className="px-1">
-              <Moon className="mx-auto h-4 w-4 text-sleep-bright" />
-              <p className="mt-1 text-xs font-extrabold text-ink">
-                {dailyLog?.sleepChecked ? 'В режиме' : '—'}
-              </p>
-              <p className="text-[10px] text-ink-subtle">Сон</p>
-            </div>
+
+            {/* Детализация интервала сна, если записано время */}
+            {dailyLog?.sleep && (
+              <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-mono font-bold text-ink tabular-nums">
+                  <BedDouble className="h-3.5 w-3.5 text-sleep-bright" />
+                  {dailyLog.sleep.bedTime} – {dailyLog.sleep.wakeTime} ·{' '}
+                  {formatSleepDuration(dailyLog.sleep.durationMinutes, true)}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                    getSleepQualityMeta(dailyLog.sleep.durationMinutes).badgeClass
+                  }`}
+                >
+                  {getSleepQualityMeta(dailyLog.sleep.durationMinutes).label}
+                </span>
+              </div>
+            )}
+
+            {/* Чипсы всех принятых за день добавок */}
+            {(() => {
+              const taken = state.supplements.filter((s) =>
+                s.id === 'creatine'
+                  ? Boolean(dailyLog?.creatineDone || dailyLog?.supplementsDone?.creatine)
+                  : Boolean(dailyLog?.supplementsDone?.[s.id]),
+              );
+              if (taken.length === 0) return null;
+              return (
+                <div className="flex flex-wrap gap-1.5 border-t border-line pt-2.5">
+                  {taken.map((item) => {
+                    const cMeta = getSupplementColorMeta(item.color);
+                    return (
+                      <span
+                        key={item.id}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${cMeta.softClass}`}
+                      >
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        {item.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </section>
 
           {/* Личная заметка за день */}

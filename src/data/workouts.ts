@@ -2,7 +2,7 @@ import type { ProgressionStage, WarmupItem, WorkoutId, WorkoutPlan } from '../ty
 
 export const WARMUPS: Record<'upper' | 'lower' | 'full', { title: string; items: WarmupItem[] }> = {
   upper: {
-    title: 'Разминка перед «Верхом» · 5 мин',
+    title: 'Разминка · 5 мин',
     items: [
       { id: 'u1', label: 'Плавные вращения шеей и плечами', reps: '10 вперёд / 10 назад' },
       { id: 'u2', label: 'Круги прямыми руками', reps: '10 вперёд / 10 назад' },
@@ -12,7 +12,7 @@ export const WARMUPS: Record<'upper' | 'lower' | 'full', { title: string; items:
     ],
   },
   lower: {
-    title: 'Разминка перед «Низом» · 5 мин',
+    title: 'Разминка ног и таза · 5 мин',
     items: [
       { id: 'l1', label: 'Вращения тазом, коленями и голеностопом', reps: 'по 10 раз' },
       { id: 'l2', label: 'Наклоны вперёд с ровной спиной', reps: '10 раз' },
@@ -21,7 +21,7 @@ export const WARMUPS: Record<'upper' | 'lower' | 'full', { title: string; items:
     ],
   },
   full: {
-    title: 'Короткая разминка · 3 мин',
+    title: 'Быстрая разминка · 3 мин',
     items: [
       { id: 'f1', label: 'Вращения плечами, локтями и тазом', reps: 'по 10 раз' },
       { id: 'f2', label: 'Приседания без веса', reps: '12 раз' },
@@ -33,9 +33,9 @@ export const WARMUPS: Record<'upper' | 'lower' | 'full', { title: string; items:
 export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
   upper1: {
     id: 'upper1',
-    shortTitle: 'Пн · Верх 1',
+    shortTitle: 'Пн',
     dayBadge: 'Пн',
-    title: 'Верх 1',
+    title: 'Понедельник',
     subtitle: 'Грудь, спина, плечи, бицепс',
     durationLabel: '40–45 мин',
     warmupType: 'upper',
@@ -46,9 +46,9 @@ export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
 
   lower1: {
     id: 'lower1',
-    shortTitle: 'Вт · Низ 1',
+    shortTitle: 'Вт',
     dayBadge: 'Вт',
-    title: 'Низ 1 + Кор',
+    title: 'Вторник',
     subtitle: 'Бёдра, ягодицы, икры, планка',
     durationLabel: '~40 мин',
     warmupType: 'lower',
@@ -59,9 +59,9 @@ export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
 
   upper2: {
     id: 'upper2',
-    shortTitle: 'Чт · Верх 2',
+    shortTitle: 'Чт',
     dayBadge: 'Чт',
-    title: 'Верх 2',
+    title: 'Четверг',
     subtitle: 'Жим на полу, спина, плечи, трицепс',
     durationLabel: '40–45 мин',
     warmupType: 'upper',
@@ -72,9 +72,9 @@ export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
 
   lower2: {
     id: 'lower2',
-    shortTitle: 'Пт · Низ 2',
+    shortTitle: 'Пт',
     dayBadge: 'Пт',
-    title: 'Низ 2 + Кор',
+    title: 'Пятница',
     subtitle: 'Задняя поверхность бедра, выпады, пресс',
     durationLabel: '~40 мин',
     warmupType: 'lower',
@@ -85,10 +85,10 @@ export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
 
   bonus: {
     id: 'bonus',
-    shortTitle: 'Сб · Бонус',
+    shortTitle: 'Сб',
     dayBadge: 'Сб',
-    title: 'Бонус: Плечи + Руки + Пресс',
-    subtitle: 'Необязательная короткая тренировка, если полон сил',
+    title: 'Суббота',
+    subtitle: 'Плечи, руки и пресс · по желанию',
     durationLabel: '20–25 мин',
     warmupType: 'upper',
     weekdayIndex: 6,
@@ -99,9 +99,9 @@ export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
 
   planB: {
     id: 'planB',
-    shortTitle: 'План Б · 15 мин',
+    shortTitle: 'План Б',
     dayBadge: 'Б',
-    title: 'План Б (мало времени или сил)',
+    title: 'План Б · 15 мин',
     subtitle: '3 круга на всё тело · сохраняешь ритм без перегруза',
     durationLabel: '15–20 мин',
     warmupType: 'full',
@@ -182,7 +182,7 @@ export const WEEKLY_SCHEDULE: WeekdayScheduleItem[] = [
     shortDay: 'Пн',
     fullDay: 'Понедельник',
     workoutId: 'upper1',
-    label: 'Верх 1',
+    label: 'Понедельник',
     sublabel: 'Грудь, спина, плечи, бицепс · 19:30',
   },
   {
@@ -190,31 +190,31 @@ export const WEEKLY_SCHEDULE: WeekdayScheduleItem[] = [
     shortDay: 'Вт',
     fullDay: 'Вторник',
     workoutId: 'lower1',
-    label: 'Низ 1 + Кор',
-    sublabel: 'Ноги, ягодицы, икры, планка · 19:30',
+    label: 'Вторник',
+    sublabel: 'Бёдра, ягодицы, икры, планка · 19:30',
   },
   {
     weekdayIndex: 3,
     shortDay: 'Ср',
     fullDay: 'Среда',
     workoutId: null,
-    label: 'Отдых',
-    sublabel: 'Восстановление мышц · креатин и сон',
+    label: 'Среда',
+    sublabel: 'День восстановления · вода, добавки и сон',
   },
   {
     weekdayIndex: 4,
     shortDay: 'Чт',
     fullDay: 'Четверг',
     workoutId: 'upper2',
-    label: 'Верх 2',
-    sublabel: 'Жим на полу, спина, дельты, трицепс · 19:30',
+    label: 'Четверг',
+    sublabel: 'Жим на полу, спина, плечи, трицепс · 19:30',
   },
   {
     weekdayIndex: 5,
     shortDay: 'Пт',
     fullDay: 'Пятница',
     workoutId: 'lower2',
-    label: 'Низ 2 + Кор',
+    label: 'Пятница',
     sublabel: 'Задняя цепь, выпады, пресс · 19:30',
   },
   {
@@ -222,16 +222,16 @@ export const WEEKLY_SCHEDULE: WeekdayScheduleItem[] = [
     shortDay: 'Сб',
     fullDay: 'Суббота',
     workoutId: 'bonus',
-    label: 'Бонус (по желанию)',
-    sublabel: 'Плечи + руки + пресс (20–25 мин) или отдых',
+    label: 'Суббота',
+    sublabel: 'Плечи, руки и пресс · по желанию',
   },
   {
     weekdayIndex: 0,
     shortDay: 'Вс',
     fullDay: 'Воскресенье',
     workoutId: null,
-    label: 'Полный отдых',
-    sublabel: 'Утреннее взвешивание натощак · заготовка еды',
+    label: 'Воскресенье',
+    sublabel: 'Полный отдых · утреннее взвешивание натощак',
   },
 ];
 

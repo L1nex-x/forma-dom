@@ -299,14 +299,26 @@ export interface FreeFoodEntry {
   confidence?: 'high' | 'medium' | 'low';
 }
 
-export type VisionProvider = 'gemini' | 'openai-compatible';
+export interface SleepLog {
+  /** Время отхода ко сну (HH:MM, например "23:30") */
+  bedTime: string;
+  /** Время пробуждения (HH:MM, например "07:15") */
+  wakeTime: string;
+  /** Точная длительность в минутах (корректно через полночь) */
+  durationMinutes: number;
+}
 
-export interface VisionScannerSettings {
-  provider: VisionProvider;
-  apiKey: string;
-  model: string;
-  proxyUrl: string;
-  openaiBaseUrl: string;
+export type SupplementTiming = 'morning' | 'day' | 'evening' | 'any';
+export type SupplementColor = 'creatine' | 'accent' | 'water' | 'sage' | 'sleep' | 'terracotta';
+
+export interface SupplementItem {
+  id: string;
+  name: string;
+  dose: string;
+  timing: SupplementTiming;
+  color: SupplementColor;
+  enabled: boolean;
+  isCustom?: boolean;
 }
 
 export interface ShoppingItem {
@@ -320,8 +332,12 @@ export interface ShoppingItem {
 
 export interface DailyLog {
   creatineDone: boolean;
+  /** Отметки приёма добавок по ID (например { creatine: true, 'vitamin-d3': true }) */
+  supplementsDone: Record<string, boolean>;
   waterMl: number;
   sleepChecked: boolean;
+  /** Подробный интервал сна за день (время отхода, подъёма и длительность) */
+  sleep?: SleepLog | null;
   selectedMealPlanId: MealPlanId;
   mealsDone: Record<string, boolean>;
   planBActive: boolean;
@@ -434,6 +450,8 @@ export interface AppState {
   favoriteFoods: SavedFoodTemplate[];
   /** Настройки умного таймера отдыха */
   restTimerSettings: RestTimerSettings;
+  /** Ежедневный список добавок (встроенный каталог + пользовательские) */
+  supplements: SupplementItem[];
   dailyLogs: Record<string, DailyLog>;
   activeSession: ActiveWorkoutSession | null;
   workoutHistory: CompletedWorkoutLog[];

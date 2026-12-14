@@ -50,6 +50,8 @@ jobs:
           echo "Building Forma v$VERSION (versionCode=$VERSION_CODE)"
 
       - name: Build Capacitor web bundle
+        env:
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
         run: pnpm build:android
 
       - name: Package & verify OTA web bundle zip (for self-hosted Capgo updater)

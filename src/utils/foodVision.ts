@@ -1,6 +1,17 @@
-import type { VisionScannerSettings } from '../types/app';
+/**
+ * Системный модуль ИИ «Формы» (Google Gemini 3.5 Flash-Lite):
+ * — работает полностью «из коробки» через сборочный секрет VITE_GEMINI_API_KEY;
+ * — мультимодальный анализ еды по фото + опциональному уточнению состава;
+ * — жёсткая проверка съедобности (isEdible / rejectionReason);
+ * — текстовый подбор/генерация домашнего блюда без блендера по списку продуктов.
+ */
+
+export const SYSTEM_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
 
 export interface FoodPhotoAnalysisResult {
+  isEdible: boolean;
+  rejectionReason?: string;
   dishName: string;
   components: string[];
   grams: number;
@@ -12,6 +23,21 @@ export interface FoodPhotoAnalysisResult {
   note?: string;
 }
 
+export interface GeneratedDishResult {
+  isEdible: boolean;
+  rejectionReason?: string;
+  dishName: string;
+  prepMinutes: number;
+  grams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  ingredients: string[];
+  steps: string[];
+  tip?: string;
+}
+
 export interface CompressedPhoto {
   base64: string;
   mimeType: 'image/jpeg';
@@ -21,54 +47,92 @@ export interface CompressedPhoto {
   sizeKb: number;
 }
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
-
-export const GEMINI_MODEL_PRESETS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-2.5-flash',
-];
-
-export const OPENAI_MODEL_PRESETS = [
-  'google/gemini-2.5-flash',
-  'openai/gpt-4o-mini',
-  'qwen/qwen2.5-vl-72b-instruct:free',
-];
-
-/** Аккуратно нормализует имя модели: убирает случайный префикс models/ и пробелы */
-export function normalizeVisionModelName(
-  rawModel: string,
-  fallback = DEFAULT_GEMINI_MODEL,
-): string {
-  const cleaned = rawModel
-    .trim()
-    .replace(/^models\//i, '')
-    .trim();
-  return cleaned || fallback;
+function getSystemGeminiKey(): string {
+  const key = import.meta.env.VITE_GEMINI_API_KEY;
+  return typeof key === 'string' ? key.trim() : '';
 }
 
-const SYSTEM_PROMPT = `Ты — точный нутрициолог-эксперт по оценке блюд по фотографии.
-Определи блюдо на фото, оцени примерный общий вес порции в граммах и КБЖУ всей порции на тарелке/в кадре.
-Верни СТРОГО валидный JSON без пояснений и без markdown-обёрток:
-{
-  "dishName": "Короткое понятное название блюда на русском (2-5 слов)",
-  "components": ["компонент 1 (~г)", "компонент 2 (~г)"],
-  "grams": 320,
-  "kcal": 540,
-  "protein": 34,
-  "fat": 18,
-  "carbs": 58,
-  "confidence": "high" | "medium" | "low",
-  "note": "Краткая заметка о допущении (например: учтён соус или масло), до 80 символов"
+export function isSystemAiReady(): boolean {
+  return getSystemGeminiKey().length > 0;
 }
+
+const PHOTO_SYSTEM_PROMPT = `Ты — строгий и точный нутрициолог-эксперт по оценке блюд по фотографии.
+
+ГЛАВНОЕ ПРАВИЛО БЕЗОПАСНОСТИ (проверка съедобности):
+1. Сначала проверь, есть ли на фотографии РЕАЛЬНАЯ СЪЕДОБНАЯ ЕДА или НАПИТОК (готовое блюдо, продукты, перекус, фрукт, напиток).
+2. Если в кадре НЕТ еды или напитка (например: клавиатура, экран, рука, мебель, пустая тарелка, потолок, текст, животное, предмет быта, размытая темнота), ОБЯЗАТЕЛЬНО верни:
+   - "isEdible": false
+   - "rejectionReason": короткое понятное объяснение на русском, что именно попало в кадр (до 90 символов, например: "На фото клавиатура, а не блюдо" или "В кадре пустая тарелка").
+   - остальные числовые поля поставь 0, dishName: "".
+3. Если на фото действительно съедобное блюдо или напиток:
+   - верни "isEdible": true, "rejectionReason": "";
+   - оцени реалистичный вес всей видимой порции в граммах и суммарные КБЖУ, учитывая масла, соусы, сыр и панировку;
+   - если пользователь приложил текстовое уточнение состава — ОБЯЗАТЕЛЬНО учти его (скрытые соусы, масло при жарке, начинку, указанные граммы);
+   - все числа — целые неотрицательные.
+
+Верни СТРОГО валидный JSON без markdown-обёрток.`;
+
+function buildRecipePrompt(ingredientsText: string, dislikedFoods: string[]): string {
+  const dislikedLine =
+    dislikedFoods.length > 0
+      ? `СТРОГО ИСКЛЮЧИ эти нелюбимые продукты (если пользователь сам не вписал их явно): ${dislikedFoods.join(', ')}.`
+      : 'Ограничений по продуктам нет.';
+
+  return `Ты — практичный домашний повар и нутрициолог.
+Пользователь написал состав блюда или продукты под рукой: "${ingredientsText.trim()}".
+
 Правила:
-- Все числа — целые неотрицательные.
-- Если на фото напиток или несколько продуктов — суммируй в общую порцию, перечислив состав в components.
-- Оценивай реалистично, без занижения калорийности масел, соусов, сыра и панировки.`;
+1. Сначала проверь, съедобно ли то, что написал пользователь. Если в тексте несъедобные предметы, бессмыслица или мусор — верни "isEdible": false и короткую причину в "rejectionReason" (на русском, до 90 символов).
+2. Если это готовое блюдо с составом (например "макароны с курицей в соусе и сыром") — разбери его, оцени вес готовой порции и КБЖУ и дай простой рецепт воспроизведения.
+3. Если это набор продуктов (например "курица, рис, сметана, сыр") — собери из них одно вкусное, реалистичное домашнее блюдо (без блендера, на сковороде/кастрюле/микроволновке, время 5–30 мин).
+4. ${dislikedLine}
+5. Рассчитай реалистичный вес готовой порции в граммах ("grams") и КБЖУ всей порции (целые числа).
+6. Дай список ингредиентов с граммовками (3–8 пунктов) и 3–6 чётких коротких шагов приготовления.
+
+Верни СТРОГО валидный JSON без markdown-обёрток.`;
+}
 
 /**
- * Сжимает фото на устройстве через Canvas до maxSide ~1024px JPEG (~100–200 КБ),
- * чтобы снимок улетал быстро даже по мобильному интернету.
+ * Захватывает текущий кадр напрямую с живого <video> видоискателя камеры
+ * и сжимает в JPEG (<= 1024px) через Canvas.
+ */
+export function captureVideoFrameForVision(
+  video: HTMLVideoElement,
+  maxSide = 1024,
+  quality = 0.84,
+): CompressedPhoto {
+  const srcW = video.videoWidth || 1280;
+  const srcH = video.videoHeight || 720;
+  const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+  const width = Math.max(1, Math.round(srcW * scale));
+  const height = Math.max(1, Math.round(srcH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas 2D недоступен для снимка.');
+  }
+  ctx.drawImage(video, 0, 0, width, height);
+
+  const previewDataUrl = canvas.toDataURL('image/jpeg', quality);
+  const commaIdx = previewDataUrl.indexOf(',');
+  const base64 = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : previewDataUrl;
+  const sizeKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
+
+  return {
+    base64,
+    mimeType: 'image/jpeg',
+    previewDataUrl,
+    width,
+    height,
+    sizeKb,
+  };
+}
+
+/**
+ * Сжимает выбранное фото (из галереи или файлового fallback) через Canvas до maxSide ~1024px JPEG.
  */
 export async function compressImageForVision(
   file: File,
@@ -130,16 +194,49 @@ function parseJsonLoose(rawText: string): Record<string, unknown> {
     if (firstBrace >= 0 && lastBrace > firstBrace) {
       return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as Record<string, unknown>;
     }
-    throw new Error('Модель вернула ответ не в формате JSON.');
+    throw new Error('Ответ пришёл в неожиданном формате. Попробуй ещё раз.');
   }
 }
 
-function sanitizeResult(raw: Record<string, unknown>): FoodPhotoAnalysisResult {
-  const num = (v: unknown, fallback: number, min: number, max: number) => {
-    const parsed = typeof v === 'number' ? v : Number.parseFloat(String(v ?? ''));
-    if (!Number.isFinite(parsed)) return fallback;
-    return Math.max(min, Math.min(max, Math.round(parsed)));
-  };
+function extractGeminiText(data: {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+}): string {
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  const answerParts = parts.filter((p) => typeof p.text === 'string' && !p.thought);
+  const chosen = answerParts.length > 0 ? answerParts : parts;
+  return chosen
+    .map((p) => p.text ?? '')
+    .join('')
+    .trim();
+}
+
+function clampInt(v: unknown, fallback: number, min: number, max: number): number {
+  const parsed = typeof v === 'number' ? v : Number.parseFloat(String(v ?? ''));
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(parsed)));
+}
+
+function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisResult {
+  const isEdible = raw.isEdible !== false;
+  const rejectionReason =
+    typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim()
+      ? raw.rejectionReason.trim().slice(0, 140)
+      : undefined;
+
+  if (!isEdible) {
+    return {
+      isEdible: false,
+      rejectionReason: rejectionReason ?? 'В кадре не обнаружено съедобной еды или напитка.',
+      dishName: '',
+      components: [],
+      grams: 0,
+      kcal: 0,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+      confidence: 'low',
+    };
+  }
 
   const dishName =
     typeof raw.dishName === 'string' && raw.dishName.trim()
@@ -149,7 +246,7 @@ function sanitizeResult(raw: Record<string, unknown>): FoodPhotoAnalysisResult {
   const components = Array.isArray(raw.components)
     ? raw.components
         .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
-        .map((c) => c.trim().slice(0, 60))
+        .map((c) => c.trim().slice(0, 64))
         .slice(0, 8)
     : [];
 
@@ -157,14 +254,15 @@ function sanitizeResult(raw: Record<string, unknown>): FoodPhotoAnalysisResult {
   const confidence: 'high' | 'medium' | 'low' =
     confidenceRaw === 'high' || confidenceRaw === 'low' ? confidenceRaw : 'medium';
 
-  const grams = num(raw.grams, 250, 15, 2500);
-  const protein = num(raw.protein, 15, 0, 250);
-  const fat = num(raw.fat, 12, 0, 250);
-  const carbs = num(raw.carbs, 35, 0, 500);
+  const grams = clampInt(raw.grams, 250, 10, 2500);
+  const protein = clampInt(raw.protein, 15, 0, 250);
+  const fat = clampInt(raw.fat, 12, 0, 250);
+  const carbs = clampInt(raw.carbs, 35, 0, 500);
   const fallbackKcal = Math.round(protein * 4 + fat * 9 + carbs * 4);
-  const kcal = num(raw.kcal, fallbackKcal, 0, 4500);
+  const kcal = clampInt(raw.kcal, fallbackKcal, 0, 4500);
 
   return {
+    isEdible: true,
     dishName,
     components,
     grams,
@@ -174,173 +272,101 @@ function sanitizeResult(raw: Record<string, unknown>): FoodPhotoAnalysisResult {
     carbs,
     confidence,
     note:
-      typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 110) : undefined,
+      typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
   };
 }
 
-export function hasVisionCredentials(settings: VisionScannerSettings): boolean {
-  return Boolean(settings.proxyUrl.trim() || settings.apiKey.trim());
+function sanitizeGeneratedDish(raw: Record<string, unknown>): GeneratedDishResult {
+  const isEdible = raw.isEdible !== false;
+  const rejectionReason =
+    typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim()
+      ? raw.rejectionReason.trim().slice(0, 140)
+      : undefined;
+
+  if (!isEdible) {
+    return {
+      isEdible: false,
+      rejectionReason:
+        rejectionReason ??
+        'Укажи съедобные продукты или состав блюда (например: курица, рис, сыр).',
+      dishName: '',
+      prepMinutes: 0,
+      grams: 0,
+      kcal: 0,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+      ingredients: [],
+      steps: [],
+    };
+  }
+
+  const dishName =
+    typeof raw.dishName === 'string' && raw.dishName.trim()
+      ? raw.dishName.trim().slice(0, 80)
+      : 'Домашнее блюдо';
+
+  const prepMinutes = clampInt(raw.prepMinutes, 15, 2, 90);
+  const grams = clampInt(raw.grams, 320, 30, 2500);
+  const protein = clampInt(raw.protein, 28, 0, 250);
+  const fat = clampInt(raw.fat, 14, 0, 250);
+  const carbs = clampInt(raw.carbs, 45, 0, 500);
+  const fallbackKcal = Math.round(protein * 4 + fat * 9 + carbs * 4);
+  const kcal = clampInt(raw.kcal, fallbackKcal, 0, 4500);
+
+  const ingredients = Array.isArray(raw.ingredients)
+    ? raw.ingredients
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, 90))
+        .slice(0, 12)
+    : [];
+
+  const steps = Array.isArray(raw.steps)
+    ? raw.steps
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, 180))
+        .slice(0, 8)
+    : [];
+
+  return {
+    isEdible: true,
+    dishName,
+    prepMinutes,
+    grams,
+    kcal,
+    protein,
+    fat,
+    carbs,
+    ingredients,
+    steps,
+    tip: typeof raw.tip === 'string' && raw.tip.trim() ? raw.tip.trim().slice(0, 140) : undefined,
+  };
 }
 
-/**
- * Отправляет сжатое фото в Google Gemini API, OpenRouter / OpenAI-совместимый Vision API
- * или на личный прокси-URL и возвращает структурированные КБЖУ.
- */
-export async function analyzeFoodPhoto(
-  photo: CompressedPhoto,
-  settings: VisionScannerSettings,
-): Promise<FoodPhotoAnalysisResult> {
+async function callSystemGemini(
+  body: Record<string, unknown>,
+  timeoutMs = 30000,
+): Promise<Record<string, unknown>> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    throw new Error('Для распознавания фото нужен интернет.');
+    throw new Error('Для распознавания нужен интернет.');
+  }
+
+  const apiKey = getSystemGeminiKey();
+  if (!apiKey) {
+    throw new Error('Сервис распознавания временно недоступен в этой сборке.');
   }
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 30000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    // 1. Пользовательский прокси (например, личный Cloudflare Worker без хранения ключа на телефоне)
-    const proxy = settings.proxyUrl.trim();
-    if (proxy) {
-      const resp = await fetch(proxy, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(settings.apiKey.trim() ? { Authorization: `Bearer ${settings.apiKey.trim()}` } : {}),
-        },
-        body: JSON.stringify({
-          provider: settings.provider,
-          model: settings.model,
-          mimeType: photo.mimeType,
-          imageBase64: photo.base64,
-          prompt: SYSTEM_PROMPT,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!resp.ok) {
-        const errText = await resp.text().catch(() => '');
-        throw new Error(
-          `Прокси вернул HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ''}`,
-        );
-      }
-      const data = (await resp.json()) as Record<string, unknown>;
-      return sanitizeResult(data);
-    }
-
-    const apiKey = settings.apiKey.trim();
-    if (!apiKey) {
-      throw new Error('Не указан API-ключ. Вставь ключ в настройках ИИ-сканера.');
-    }
-
-    // 2. Google Gemini API (официальный REST generateContent + JSON Schema)
-    if (settings.provider === 'gemini') {
-      const model = normalizeVisionModelName(settings.model, DEFAULT_GEMINI_MODEL);
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: SYSTEM_PROMPT },
-                {
-                  inline_data: {
-                    mime_type: photo.mimeType,
-                    data: photo.base64,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                dishName: { type: 'STRING' },
-                components: { type: 'ARRAY', items: { type: 'STRING' } },
-                grams: { type: 'INTEGER' },
-                kcal: { type: 'INTEGER' },
-                protein: { type: 'INTEGER' },
-                fat: { type: 'INTEGER' },
-                carbs: { type: 'INTEGER' },
-                confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
-                note: { type: 'STRING' },
-              },
-              required: [
-                'dishName',
-                'components',
-                'grams',
-                'kcal',
-                'protein',
-                'fat',
-                'carbs',
-                'confidence',
-              ],
-            },
-          },
-        }),
-        signal: controller.signal,
-      });
-
-      if (!resp.ok) {
-        const errJson = (await resp.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-        const msg = errJson?.error?.message || `HTTP ${resp.status}`;
-        throw new Error(`Gemini API: ${msg}`);
-      }
-
-      const data = (await resp.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) {
-        throw new Error('Gemini не вернул распознанный текст — попробуй сфоткать ближе и светлее.');
-      }
-      return sanitizeResult(parseJsonLoose(rawText));
-    }
-
-    // 3. OpenRouter / любой OpenAI-совместимый Vision API
-    const baseUrl = (settings.openaiBaseUrl.trim() || 'https://openrouter.ai/api/v1').replace(
-      /\/+$/,
-      '',
-    );
-    const model = settings.model.trim() || 'google/gemini-2.5-flash';
-
-    const resp = await fetch(`${baseUrl}/chat/completions`, {
+    const resp = await fetch(GEMINI_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-        'X-Title': 'Forma App',
+        'x-goog-api-key': apiKey,
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: SYSTEM_PROMPT },
-              {
-                type: 'image_url',
-                image_url: {
-                  url: `data:${photo.mimeType};base64,${photo.base64}`,
-                },
-              },
-            ],
-          },
-        ],
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
 
@@ -349,17 +375,17 @@ export async function analyzeFoodPhoto(
         error?: { message?: string };
       } | null;
       const msg = errJson?.error?.message || `HTTP ${resp.status}`;
-      throw new Error(`Vision API: ${msg}`);
+      throw new Error(`Ошибка сервиса распознавания: ${msg}`);
     }
 
     const data = (await resp.json()) as {
-      choices?: { message?: { content?: string } }[];
+      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
     };
-    const rawText = data.choices?.[0]?.message?.content;
+    const rawText = extractGeminiText(data);
     if (!rawText) {
-      throw new Error('Сервер вернул пустой ответ.');
+      throw new Error('Не удалось распознать — попробуй снять ближе и при лучшем свете.');
     }
-    return sanitizeResult(parseJsonLoose(rawText));
+    return parseJsonLoose(rawText);
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('Превышено время ожидания (30 сек). Проверь интернет и попробуй снова.');
@@ -368,4 +394,128 @@ export async function analyzeFoodPhoto(
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+/**
+ * Распознаёт еду по сжатому фото + опциональному описанию состава блюда.
+ * Гарантированно возвращает флаг isEdible и причину отказа для несъедобных объектов.
+ */
+export async function analyzeFoodPhoto(
+  photo: CompressedPhoto,
+  compositionHint?: string,
+): Promise<FoodPhotoAnalysisResult> {
+  const hint = compositionHint?.trim();
+  const promptText = hint
+    ? `${PHOTO_SYSTEM_PROMPT}\n\nУточнение состава от пользователя: «${hint.slice(0, 320)}». Учти эти ингредиенты, способ готовки, соусы/масла и указанные граммы при расчёте.`
+    : PHOTO_SYSTEM_PROMPT;
+
+  const raw = await callSystemGemini({
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: promptText },
+          {
+            inline_data: {
+              mime_type: photo.mimeType,
+              data: photo.base64,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          isEdible: { type: 'BOOLEAN' },
+          rejectionReason: { type: 'STRING' },
+          dishName: { type: 'STRING' },
+          components: { type: 'ARRAY', items: { type: 'STRING' } },
+          grams: { type: 'INTEGER' },
+          kcal: { type: 'INTEGER' },
+          protein: { type: 'INTEGER' },
+          fat: { type: 'INTEGER' },
+          carbs: { type: 'INTEGER' },
+          confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+          note: { type: 'STRING' },
+        },
+        required: [
+          'isEdible',
+          'rejectionReason',
+          'dishName',
+          'components',
+          'grams',
+          'kcal',
+          'protein',
+          'fat',
+          'carbs',
+          'confidence',
+        ],
+      },
+    },
+  });
+
+  return sanitizePhotoResult(raw);
+}
+
+/**
+ * По текстовому составу / списку продуктов собирает простой домашний рецепт
+ * (без блендера, с учётом нелюбимых продуктов) и точные КБЖУ порции.
+ */
+export async function generateDishFromIngredients(
+  ingredientsText: string,
+  dislikedFoods: string[],
+): Promise<GeneratedDishResult> {
+  const clean = ingredientsText.trim();
+  if (!clean) {
+    throw new Error('Напиши продукты или состав блюда.');
+  }
+
+  const raw = await callSystemGemini({
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: buildRecipePrompt(clean, dislikedFoods) }],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.35,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          isEdible: { type: 'BOOLEAN' },
+          rejectionReason: { type: 'STRING' },
+          dishName: { type: 'STRING' },
+          prepMinutes: { type: 'INTEGER' },
+          grams: { type: 'INTEGER' },
+          kcal: { type: 'INTEGER' },
+          protein: { type: 'INTEGER' },
+          fat: { type: 'INTEGER' },
+          carbs: { type: 'INTEGER' },
+          ingredients: { type: 'ARRAY', items: { type: 'STRING' } },
+          steps: { type: 'ARRAY', items: { type: 'STRING' } },
+          tip: { type: 'STRING' },
+        },
+        required: [
+          'isEdible',
+          'rejectionReason',
+          'dishName',
+          'prepMinutes',
+          'grams',
+          'kcal',
+          'protein',
+          'fat',
+          'carbs',
+          'ingredients',
+          'steps',
+        ],
+      },
+    },
+  });
+
+  return sanitizeGeneratedDish(raw);
 }

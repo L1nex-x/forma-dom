@@ -1,5 +1,6 @@
-import { Droplets, Dumbbell, Flame, Pill, TrendingUp, Utensils } from 'lucide-react';
+import { BedDouble, Droplets, Dumbbell, Flame, Pill, TrendingUp, Utensils } from 'lucide-react';
 import { memo } from 'react';
+import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
 import type { WeeklyRecapStats } from '../../utils/weeklyAnalytics';
 
 interface WeeklyRecapCardProps {
@@ -9,7 +10,8 @@ interface WeeklyRecapCardProps {
 }
 
 /**
- * Компактная недельная сводка за последние 7 дней (Weekly Recap в духе WHOOP / Gentler Streak).
+ * Компактная недельная сводка за последние 7 дней (Weekly Recap в духе WHOOP / Gentler Streak):
+ * тренировки, среднее питание, режим воды/добавок, вес и средняя длительность сна.
  */
 export const WeeklyRecapCard = memo(function WeeklyRecapCard({
   stats,
@@ -22,6 +24,9 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
       : stats.weightDeltaKg >= 0
         ? `+${stats.weightDeltaKg.toFixed(1).replace('.', ',')} кг`
         : `${stats.weightDeltaKg.toFixed(1).replace('.', ',')} кг`;
+
+  const avgSleepQuality =
+    stats.avgSleepMinutes !== null ? getSleepQualityMeta(stats.avgSleepMinutes) : null;
 
   return (
     <section className="card-contain space-y-3">
@@ -88,6 +93,37 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
             {deltaText}
           </p>
           <p className="mt-1.5 text-[10.5px] text-ink-subtle">ориентир +0,3–0,4</p>
+        </div>
+      </div>
+
+      {/* Полоса средней длительности сна за неделю */}
+      <div className="flex items-center justify-between gap-3 rounded-[22px] bg-surface px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sleep-soft text-sleep-bright">
+            <BedDouble className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-ink">Средний сон за неделю</p>
+            <p className="font-mono text-[10.5px] whitespace-nowrap text-ink-subtle tabular-nums">
+              {stats.trackedSleepDays > 0
+                ? `${stats.trackedSleepDays} дн. · норма 7–9 ч`
+                : 'запиши сон на «Сегодня»'}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="font-mono text-base font-extrabold text-ink tabular-nums">
+            {stats.avgSleepMinutes !== null
+              ? formatSleepDuration(stats.avgSleepMinutes, true)
+              : '—'}
+          </span>
+          {avgSleepQuality && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${avgSleepQuality.badgeClass}`}
+            >
+              {avgSleepQuality.label}
+            </span>
+          )}
         </div>
       </div>
     </section>

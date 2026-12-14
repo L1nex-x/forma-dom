@@ -5,13 +5,14 @@ import {
   ImagePlus,
   Minus,
   Plus,
+  RefreshCw,
   Repeat2,
   Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { FoodDbItem } from '../../data/foodDatabase';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
@@ -22,12 +23,14 @@ import {
   parseFreeFoodInput,
   searchFoodDatabase,
 } from '../../utils/foodParser';
+import { generateDishFromIngredients } from '../../utils/foodVision';
 
 interface EditableDraft {
   key: string;
   item: FoodDbItem | null;
   name: string;
   grams: number;
+  gramsText: string;
   isLiquid: boolean;
   unitLabel?: string;
   unitCount?: number;
@@ -52,6 +55,7 @@ function toEditableDraft(d: ParsedFoodDraft, idx: number): EditableDraft {
     item: d.item,
     name: d.name,
     grams: d.grams,
+    gramsText: String(d.grams),
     isLiquid: d.isLiquid,
     unitLabel: d.unitLabel,
     unitCount: d.unitCount,
@@ -64,13 +68,120 @@ function toEditableDraft(d: ParsedFoodDraft, idx: number): EditableDraft {
   };
 }
 
-function formatAmountLabel(draft: EditableDraft): string {
-  const suffix = draft.isLiquid ? 'мл' : 'г';
-  if (draft.unitLabel && draft.unitCount) {
-    return `${draft.unitCount} ${draft.unitLabel} · ${draft.grams} ${suffix}`;
-  }
-  return `${draft.grams} ${suffix}`;
-}
+/** Компактная строка записанного за день блюда с прямым ручным вводом граммов (inputMode="numeric") */
+const LoggedFoodRow = memo(function LoggedFoodRow({
+  entry,
+  isFav,
+  onUpdateGrams,
+  onToggleFavorite,
+  onRemove,
+}: {
+  entry: FreeFoodEntry;
+  isFav: boolean;
+  onUpdateGrams: (id: string, grams: number) => void;
+  onToggleFavorite: () => void;
+  onRemove: () => void;
+}) {
+  const [gramsText, setGramsText] = useState(String(entry.grams));
+
+  useEffect(() => {
+    setGramsText(String(entry.grams));
+  }, [entry.grams]);
+
+  const handleGramsInput = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+    setGramsText(digits);
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed >= 5) {
+      onUpdateGrams(entry.id, Math.min(3000, parsed));
+    }
+  };
+
+  return (
+    <li className="py-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="text-[14px] font-bold text-ink">{entry.name}</p>
+            {entry.source === 'photo' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
+                <Camera className="h-2.5 w-2.5" />
+                Фото
+              </span>
+            )}
+            {entry.source === 'recipe' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
+                <ChefHat className="h-2.5 w-2.5" />
+                Рецепт
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+            {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
+          </p>
+          {entry.components && entry.components.length > 0 && (
+            <p className="mt-1 text-[11px] text-ink-subtle">{entry.components.join(' · ')}</p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            className={`flex h-8 w-8 items-center justify-center rounded-full ${
+              isFav ? 'text-creatine-bright' : 'text-ink-subtle hover:text-ink'
+            }`}
+            aria-label={
+              isFav ? `Убрать ${entry.name} из избранного` : `Сохранить ${entry.name} в избранное`
+            }
+          >
+            <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
+            aria-label={`Удалить ${entry.name}`}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Быстрый -25 / точное ручное поле граммов / +25 */}
+      <div className="mt-2 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onUpdateGrams(entry.id, Math.max(5, entry.grams - 25))}
+          className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
+          aria-label="Уменьшить на 25 г"
+        >
+          <Minus className="h-3 w-3" />
+        </button>
+        <label className="inline-flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 font-mono text-xs text-ink-subtle">
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={gramsText}
+            onChange={(e) => handleGramsInput(e.target.value)}
+            onBlur={() => setGramsText(String(entry.grams))}
+            aria-label={`Вес ${entry.name} в ${entry.isLiquid ? 'миллилитрах' : 'граммах'}`}
+            className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
+          />
+          <span>{entry.isLiquid ? 'мл' : 'г'}</span>
+        </label>
+        <button
+          type="button"
+          onClick={() => onUpdateGrams(entry.id, Math.min(3000, entry.grams + 25))}
+          className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
+          aria-label="Увеличить на 25 г"
+        >
+          <Plus className="h-3 w-3" />
+        </button>
+      </div>
+    </li>
+  );
+});
 
 export function FreeFoodSection({
   autoFocus = false,
@@ -89,11 +200,12 @@ export function FreeFoodSection({
   } = useApp();
 
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const [rawInput, setRawInput] = useState('');
   const [drafts, setDrafts] = useState<EditableDraft[]>([]);
+  const [aiParsingIdx, setAiParsingIdx] = useState<number | null>(null);
+  const [aiParseError, setAiParseError] = useState<string | null>(null);
 
   useEffect(() => {
     if (autoFocus && focusKey > 0) {
@@ -104,6 +216,7 @@ export function FreeFoodSection({
   useEffect(() => {
     const parsed = parseFreeFoodInput(rawInput);
     setDrafts(parsed.map(toEditableDraft));
+    setAiParseError(null);
   }, [rawInput]);
 
   const autocompleteItems = useMemo(() => {
@@ -169,16 +282,17 @@ export function FreeFoodSection({
     }
   };
 
-  const adjustDraftGrams = (idx: number, deltaGrams: number) => {
+  const setDraftExactGrams = (idx: number, nextGramsRaw: number, nextText?: string) => {
+    const nextGrams = Math.max(5, Math.min(3000, Math.round(nextGramsRaw)));
     setDrafts((prev) =>
       prev.map((d, i) => {
         if (i !== idx) return d;
-        const nextGrams = Math.max(10, Math.min(3000, d.grams + deltaGrams));
         if (d.item) {
           const m = computeFoodMacros(d.item, nextGrams);
           return {
             ...d,
             grams: m.grams,
+            gramsText: nextText ?? String(m.grams),
             unitCount: undefined,
             unitLabel: undefined,
             kcal: m.kcal,
@@ -191,6 +305,7 @@ export function FreeFoodSection({
         return {
           ...d,
           grams: nextGrams,
+          gramsText: nextText ?? String(nextGrams),
           unitCount: undefined,
           unitLabel: undefined,
           kcal: Math.round(d.kcal * ratio),
@@ -200,6 +315,16 @@ export function FreeFoodSection({
         };
       }),
     );
+  };
+
+  const handleDraftGramsTyping = (idx: number, raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+    const parsed = Number.parseInt(digits, 10);
+    if (!digits || !Number.isFinite(parsed) || parsed <= 0) {
+      setDrafts((prev) => prev.map((d, i) => (i === idx ? { ...d, gramsText: digits } : d)));
+      return;
+    }
+    setDraftExactGrams(idx, parsed, digits);
   };
 
   const adjustDraftUnits = (idx: number, deltaUnits: number) => {
@@ -217,13 +342,14 @@ export function FreeFoodSection({
             ...d,
             unitCount: nextCount,
             grams: m.grams,
+            gramsText: String(m.grams),
             kcal: m.kcal,
             protein: m.protein,
             fat: m.fat,
             carbs: m.carbs,
           };
         }
-        return { ...d, unitCount: nextCount, grams: nextGrams };
+        return { ...d, unitCount: nextCount, grams: nextGrams, gramsText: String(nextGrams) };
       }),
     );
   };
@@ -240,6 +366,7 @@ export function FreeFoodSection({
           name: food.name,
           isLiquid: Boolean(food.isLiquid),
           grams: m.grams,
+          gramsText: String(m.grams),
           kcal: m.kcal,
           protein: m.protein,
           fat: m.fat,
@@ -247,6 +374,41 @@ export function FreeFoodSection({
         };
       }),
     );
+  };
+
+  const handleAnalyzeUnknownDraft = async (idx: number) => {
+    const draft = drafts[idx];
+    if (!draft) return;
+    setAiParsingIdx(idx);
+    setAiParseError(null);
+    try {
+      const prompt = `${draft.name} ${draft.grams} ${draft.isLiquid ? 'мл' : 'г'}`;
+      const res = await generateDishFromIngredients(prompt, state.dislikedFoods);
+      if (!res.isEdible) {
+        setAiParseError(res.rejectionReason ?? 'Это не похоже на съедобное блюдо.');
+        return;
+      }
+      setDrafts((prev) =>
+        prev.map((d, i) =>
+          i === idx
+            ? {
+                ...d,
+                name: res.dishName,
+                grams: res.grams,
+                gramsText: String(res.grams),
+                kcal: res.kcal,
+                protein: res.protein,
+                fat: res.fat,
+                carbs: res.carbs,
+              }
+            : d,
+        ),
+      );
+    } catch (err) {
+      setAiParseError(err instanceof Error ? err.message : 'Не удалось оценить блюдо.');
+    } finally {
+      setAiParsingIdx(null);
+    }
   };
 
   const updateManualMacro = (
@@ -265,7 +427,10 @@ export function FreeFoodSection({
       name: d.name,
       grams: d.grams,
       isLiquid: d.isLiquid,
-      unitSummary: d.unitLabel && d.unitCount ? `${d.unitCount} ${d.unitLabel}` : undefined,
+      unitSummary:
+        d.unitLabel && d.unitCount
+          ? `${d.unitCount} ${d.unitLabel}`
+          : `${d.grams} ${d.isLiquid ? 'мл' : 'г'}`,
       kcal: d.kcal,
       protein: d.protein,
       fat: d.fat,
@@ -280,15 +445,7 @@ export function FreeFoodSection({
 
   return (
     <div className="animate-reveal space-y-5">
-      {/* Скрытые системные input для нативной камеры и галереи Android/PWA */}
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={handlePhotoPicked}
-        className="hidden"
-      />
+      {/* Скрытый выбор фото из галереи */}
       <input
         ref={galleryInputRef}
         type="file"
@@ -297,7 +454,7 @@ export function FreeFoodSection({
         className="hidden"
       />
 
-      {/* Единая компактная строка ввода + иконки камеры и галереи справа */}
+      {/* Единая компактная строка ввода + встроенная камера и галерея справа */}
       <section className="space-y-3">
         <div className="flex items-center gap-1.5">
           <div className="relative min-w-0 flex-1">
@@ -307,7 +464,7 @@ export function FreeFoodSection({
               type="text"
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value)}
-              placeholder="Название блюда и вес в граммах..."
+              placeholder="Блюдо и вес, напр. гречка 220 г..."
               className="min-h-12 w-full rounded-2xl bg-surface py-2.5 pr-9 pl-10 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
               aria-label="Записать еду текстом"
             />
@@ -325,10 +482,10 @@ export function FreeFoodSection({
 
           <button
             type="button"
-            onClick={() => cameraInputRef.current?.click()}
+            onClick={() => onOpenPhotoScanner()}
             className="btn-subtle flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-accent-bright"
-            aria-label="Сфоткать блюдо"
-            title="Камера"
+            aria-label="Открыть встроенную камеру"
+            title="Встроенная камера"
           >
             <Camera className="h-4.5 w-4.5" />
           </button>
@@ -361,7 +518,7 @@ export function FreeFoodSection({
           </div>
         )}
 
-        {/* Живые черновики с подкруткой веса и КБЖУ */}
+        {/* Живые черновики с точным ручным вводом граммовки и мгновенным пересчётом КБЖУ */}
         {drafts.length > 0 && (
           <div className="animate-reveal space-y-2.5 rounded-[24px] bg-surface p-4">
             <div className="divide-y divide-line">
@@ -370,8 +527,10 @@ export function FreeFoodSection({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold text-ink">{draft.name}</p>
-                      <p className="mt-0.5 font-mono text-xs text-ink-muted tabular-nums">
-                        {formatAmountLabel(draft)}
+                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                        {draft.unitLabel && draft.unitCount
+                          ? `${draft.unitCount} ${draft.unitLabel} · ${draft.grams} ${draft.isLiquid ? 'мл' : 'г'}`
+                          : `${draft.grams} ${draft.isLiquid ? 'мл' : 'г'}`}
                       </p>
                     </div>
                     <div className="shrink-0 text-right font-mono tabular-nums">
@@ -382,43 +541,101 @@ export function FreeFoodSection({
                     </div>
                   </div>
 
+                  {/* Точный ручной ввод граммов + быстрые кнопки ±25 / ±50 */}
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDraftExactGrams(idx, draft.grams - 50)}
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                    >
+                      -50
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraftExactGrams(idx, draft.grams - 25)}
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                    >
+                      -25
+                    </button>
+
+                    <label className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 font-mono text-xs text-ink-subtle ring-1 ring-line">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={draft.gramsText}
+                        onChange={(e) => handleDraftGramsTyping(idx, e.target.value)}
+                        onBlur={() =>
+                          setDrafts((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, gramsText: String(item.grams) } : item,
+                            ),
+                          )
+                        }
+                        aria-label={`Точный вес для ${draft.name}`}
+                        className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
+                      />
+                      <span>{draft.isLiquid ? 'мл' : 'г'}</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => setDraftExactGrams(idx, draft.grams + 25)}
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                    >
+                      +25
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraftExactGrams(idx, draft.grams + 50)}
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                    >
+                      +50
+                    </button>
+
                     {draft.unitLabel && draft.unitCount ? (
                       <>
                         <button
                           type="button"
                           onClick={() => adjustDraftUnits(idx, -1)}
-                          className="btn-subtle flex h-8 items-center gap-1 rounded-full bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink"
+                          className="btn-subtle flex h-8 items-center gap-0.5 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink"
                         >
                           <Minus className="h-3 w-3" />1 {draft.unitLabel}
                         </button>
                         <button
                           type="button"
                           onClick={() => adjustDraftUnits(idx, 1)}
-                          className="btn-subtle flex h-8 items-center gap-1 rounded-full bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink"
+                          className="btn-subtle flex h-8 items-center gap-0.5 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink"
                         >
                           <Plus className="h-3 w-3" />1 {draft.unitLabel}
                         </button>
                       </>
                     ) : null}
-
-                    {[-50, -25, 25, 50].map((delta) => (
-                      <button
-                        key={delta}
-                        type="button"
-                        onClick={() => adjustDraftGrams(idx, delta)}
-                        className="btn-subtle h-8 rounded-full bg-surface-raised px-2.5 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
-                      >
-                        {delta > 0 ? `+${delta}` : delta}
-                      </button>
-                    ))}
                   </div>
 
                   {!draft.item && (
                     <div className="space-y-2 rounded-2xl bg-surface-raised/65 p-3">
-                      <p className="text-[11px] font-semibold text-ink-muted">
-                        Нет в базе — укажи КБЖУ вручную или выбери аналог
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-semibold text-ink-muted">
+                          Нет в локальной базе — посчитай КБЖУ или впиши сам
+                        </p>
+                        <button
+                          type="button"
+                          disabled={aiParsingIdx === idx}
+                          onClick={() => void handleAnalyzeUnknownDraft(idx)}
+                          className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-extrabold text-accent-bright disabled:opacity-50"
+                        >
+                          {aiParsingIdx === idx ? (
+                            <RefreshCw className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3 w-3" />
+                          )}
+                          Посчитать состав
+                        </button>
+                      </div>
+                      {aiParseError && (
+                        <p className="text-[11px] font-bold text-terracotta">{aiParseError}</p>
+                      )}
                       <div className="grid grid-cols-4 gap-1.5">
                         {(
                           [
@@ -431,9 +648,8 @@ export function FreeFoodSection({
                           <label key={field} className="text-[10px] font-semibold text-ink-subtle">
                             {label}
                             <input
-                              type="number"
-                              min={0}
-                              max={3000}
+                              type="text"
+                              inputMode="numeric"
                               value={draft[field] || ''}
                               placeholder="0"
                               onChange={(e) => updateManualMacro(idx, field, e.target.value)}
@@ -516,102 +732,30 @@ export function FreeFoodSection({
             {todayEntries.map((entry) => {
               const isFav = favFoodNames.has(entry.name.trim().toLowerCase());
               return (
-                <li key={entry.id} className="py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-[14px] font-bold text-ink">{entry.name}</p>
-                        {entry.source === 'photo' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
-                            <Camera className="h-2.5 w-2.5" />
-                            Фото
-                          </span>
-                        )}
-                        {entry.source === 'recipe' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
-                            <ChefHat className="h-2.5 w-2.5" />
-                            Рецепт
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
-                        {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
-                      </p>
-                      {entry.components && entry.components.length > 0 && (
-                        <p className="mt-1 text-[11px] text-ink-subtle">
-                          {entry.components.join(' · ')}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          toggleFavoriteFood({
-                            name: entry.name,
-                            grams: entry.grams,
-                            isLiquid: entry.isLiquid,
-                            kcal: entry.kcal,
-                            protein: entry.protein,
-                            fat: entry.fat,
-                            carbs: entry.carbs,
-                          })
-                        }
-                        className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                          isFav ? 'text-creatine-bright' : 'text-ink-subtle hover:text-ink'
-                        }`}
-                        aria-label={
-                          isFav
-                            ? `Убрать ${entry.name} из избранного`
-                            : `Сохранить ${entry.name} в избранное`
-                        }
-                      >
-                        <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeFreeFoodEntry(entry.id)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
-                        aria-label={`Удалить ${entry.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-2 flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams - 25)}
-                      className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
-                      aria-label="Уменьшить на 25 г"
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <span className="min-w-[3.6rem] text-center font-mono text-xs font-bold text-ink tabular-nums">
-                      {entry.grams} {entry.isLiquid ? 'мл' : 'г'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateFreeFoodEntryGrams(entry.id, entry.grams + 25)}
-                      className="btn-subtle flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink"
-                      aria-label="Увеличить на 25 г"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                    {entry.unitSummary && (
-                      <span className="ml-1 font-mono text-[11px] text-ink-subtle">
-                        ({entry.unitSummary})
-                      </span>
-                    )}
-                  </div>
-                </li>
+                <LoggedFoodRow
+                  key={entry.id}
+                  entry={entry}
+                  isFav={isFav}
+                  onUpdateGrams={updateFreeFoodEntryGrams}
+                  onToggleFavorite={() =>
+                    toggleFavoriteFood({
+                      name: entry.name,
+                      grams: entry.grams,
+                      isLiquid: entry.isLiquid,
+                      kcal: entry.kcal,
+                      protein: entry.protein,
+                      fat: entry.fat,
+                      carbs: entry.carbs,
+                    })
+                  }
+                  onRemove={() => removeFreeFoodEntry(entry.id)}
+                />
               );
             })}
           </ul>
         ) : (
           <p className="text-xs text-ink-muted">
-            Сфоткай тарелку, нажми «Повтор» или впиши блюдо выше — КБЖУ сразу прибавится к дню.
+            Открой камеру, нажми «Повтор» или впиши блюдо и вес выше — КБЖУ сразу прибавится к дню.
           </p>
         )}
       </section>

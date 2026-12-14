@@ -1,4 +1,5 @@
 import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
+import { createDefaultSupplements } from '../data/supplements';
 import type {
   AccentId,
   AppearancePreferences,
@@ -18,19 +19,21 @@ import type {
   RestTimerSettings,
   SavedFoodTemplate,
   SickModeState,
+  SleepLog,
+  SupplementColor,
+  SupplementItem,
+  SupplementTiming,
   ThemeId,
   TipPreferences,
   UserProfile,
-  VisionScannerSettings,
   WorkoutId,
 } from '../types/app';
 import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
-import { DEFAULT_GEMINI_MODEL, normalizeVisionModelName } from '../utils/foodVision';
+import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 const STORAGE_KEY = 'forma_pwa_state_v1';
-const VISION_STORAGE_KEY = 'forma_vision_settings_v1';
 
 const VALID_THEMES: ThemeId[] = [
   'graphite',
@@ -120,8 +123,10 @@ export function createDefaultSickMode(): SickModeState {
 export function createEmptyDailyLog(date: Date = new Date()): DailyLog {
   return {
     creatineDone: false,
+    supplementsDone: {},
     waterMl: 0,
     sleepChecked: false,
+    sleep: null,
     selectedMealPlanId: getDefaultMealPlanForDate(date),
     mealsDone: {},
     planBActive: false,
@@ -160,6 +165,7 @@ export function createInitialState(): AppState {
     favoriteRecipeIds: [],
     favoriteFoods: [],
     restTimerSettings: createDefaultRestTimerSettings(),
+    supplements: createDefaultSupplements(5),
     dailyLogs: {
       [todayKey]: createEmptyDailyLog(),
     },
@@ -178,75 +184,69 @@ export function createInitialState(): AppState {
   };
 }
 
-export function createDefaultVisionSettings(): VisionScannerSettings {
-  return {
-    provider: 'gemini',
-    apiKey: '',
-    model: DEFAULT_GEMINI_MODEL,
-    proxyUrl: '',
-    openaiBaseUrl: 'https://openrouter.ai/api/v1',
-  };
+const VALID_SUPPLEMENT_TIMINGS: SupplementTiming[] = ['morning', 'day', 'evening', 'any'];
+const VALID_SUPPLEMENT_COLORS: SupplementColor[] = [
+  'creatine',
+  'accent',
+  'water',
+  'sage',
+  'sleep',
+  'terracotta',
+];
+
+function normalizeSleepLog(raw: unknown): SleepLog | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<SleepLog>;
+  if (typeof obj.bedTime !== 'string' || typeof obj.wakeTime !== 'string') return null;
+  if (!obj.bedTime.trim() || !obj.wakeTime.trim()) return null;
+  return buildSleepLog(obj.bedTime, obj.wakeTime);
 }
 
-/** Отдельное локальное хранилище ключей ИИ-сканера (не экспортируется в JSON-бэкапы) */
-export function loadVisionSettings(): VisionScannerSettings {
-  const defaults = createDefaultVisionSettings();
-  if (typeof window === 'undefined') return defaults;
-  try {
-    const raw = window.localStorage.getItem(VISION_STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<VisionScannerSettings>;
-    const provider = parsed.provider === 'openai-compatible' ? 'openai-compatible' : 'gemini';
-    const rawModel = typeof parsed.model === 'string' ? parsed.model : '';
-    let model =
-      provider === 'openai-compatible'
-        ? rawModel.trim() || 'google/gemini-2.5-flash'
-        : normalizeVisionModelName(rawModel, DEFAULT_GEMINI_MODEL);
+function normalizeSupplements(raw: unknown, creatineGrams: number): SupplementItem[] {
+  const defaults = createDefaultSupplements(creatineGrams);
+  if (!Array.isArray(raw) || raw.length === 0) return defaults;
 
-    // Автомиграция устаревшей дефолтной модели Gemini 2.5 Flash → 3.5 Flash Lite
-    let migrated = false;
-    if (provider === 'gemini' && model.toLowerCase() === 'gemini-2.5-flash') {
-      model = DEFAULT_GEMINI_MODEL;
-      migrated = true;
-    }
-    if (provider === 'gemini' && /^models\//i.test(rawModel.trim())) {
-      migrated = true;
-    }
-
-    const result: VisionScannerSettings = {
-      provider,
-      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
-      model,
-      proxyUrl: typeof parsed.proxyUrl === 'string' ? parsed.proxyUrl.trim() : '',
-      openaiBaseUrl:
-        typeof parsed.openaiBaseUrl === 'string' && parsed.openaiBaseUrl.trim()
-          ? parsed.openaiBaseUrl.trim()
-          : defaults.openaiBaseUrl,
-    };
-
-    if (migrated) {
-      saveVisionSettings(result);
-    }
-    return result;
-  } catch {
-    return defaults;
+  const byId = new Map<string, SupplementItem>();
+  for (const d of defaults) {
+    byId.set(d.id, { ...d });
   }
-}
 
-export function saveVisionSettings(settings: VisionScannerSettings): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const normalized: VisionScannerSettings = {
-      ...settings,
-      model:
-        settings.provider === 'gemini'
-          ? normalizeVisionModelName(settings.model, DEFAULT_GEMINI_MODEL)
-          : settings.model.trim() || 'google/gemini-2.5-flash',
-    };
-    window.localStorage.setItem(VISION_STORAGE_KEY, JSON.stringify(normalized));
-  } catch {
-    // ignore quota errors
+  const orderedIds: string[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<SupplementItem>;
+    if (typeof obj.id !== 'string' || !obj.id.trim() || typeof obj.name !== 'string') continue;
+    const id = obj.id.trim();
+    const base = byId.get(id);
+    const timing = VALID_SUPPLEMENT_TIMINGS.includes(obj.timing as SupplementTiming)
+      ? (obj.timing as SupplementTiming)
+      : (base?.timing ?? 'any');
+    const color = VALID_SUPPLEMENT_COLORS.includes(obj.color as SupplementColor)
+      ? (obj.color as SupplementColor)
+      : (base?.color ?? 'accent');
+    byId.set(id, {
+      id,
+      name: obj.name.trim().slice(0, 36) || base?.name || 'Добавка',
+      dose:
+        typeof obj.dose === 'string' && obj.dose.trim()
+          ? obj.dose.trim().slice(0, 24)
+          : (base?.dose ?? '1 порц.'),
+      timing,
+      color,
+      enabled: typeof obj.enabled === 'boolean' ? obj.enabled : (base?.enabled ?? true),
+      isCustom: base ? false : Boolean(obj.isCustom ?? true),
+    });
+    if (!orderedIds.includes(id)) orderedIds.push(id);
   }
+
+  // Сохраняем все новые встроенные добавки каталога, если их ещё не было в старом сохранении
+  for (const d of defaults) {
+    if (!orderedIds.includes(d.id)) {
+      orderedIds.push(d.id);
+    }
+  }
+
+  return orderedIds.map((id) => byId.get(id)).filter((s): s is SupplementItem => Boolean(s));
 }
 
 function normalizeAppearance(raw: unknown): AppearancePreferences {
@@ -616,8 +616,8 @@ function normalizeRestTimerSettings(raw: unknown): RestTimerSettings {
 }
 
 /**
- * Безопасная миграция сохранённого состояния (v1–v8 → schemaVersion 9)
- * и старых JSON-бэкапов без потери истории тренировок, весов и питания.
+ * Безопасная миграция сохранённого состояния (v1–v9 → schemaVersion 10)
+ * и старых JSON-бэкапов без потери истории тренировок, весов, сна, добавок и питания.
  * Записи старой вкладки «Столовая» бережно переносятся в `freeFoodEntries`.
  */
 export function migrateState(parsed: Partial<AppState>): AppState {
@@ -640,13 +640,27 @@ export function migrateState(parsed: Partial<AppState>): AppState {
         ...migratedCafeteria.filter((e) => !existingIds.has(e.id)),
       ];
 
+      const supplementsDone: Record<string, boolean> = {};
+      if (rawLog.supplementsDone && typeof rawLog.supplementsDone === 'object') {
+        for (const [k, v] of Object.entries(rawLog.supplementsDone)) {
+          if (typeof k === 'string' && v === true) supplementsDone[k] = true;
+        }
+      }
+      const creatineDone = Boolean(rawLog.creatineDone || supplementsDone.creatine);
+      if (creatineDone) supplementsDone.creatine = true;
+
+      const sleep = normalizeSleepLog(rawLog.sleep);
+      const sleepChecked = Boolean(sleep || rawLog.sleepChecked);
+
       dailyLogs[dateKey] = {
-        creatineDone: Boolean(rawLog.creatineDone),
+        creatineDone,
+        supplementsDone,
         waterMl:
           typeof rawLog.waterMl === 'number' && Number.isFinite(rawLog.waterMl)
             ? rawLog.waterMl
             : 0,
-        sleepChecked: Boolean(rawLog.sleepChecked),
+        sleepChecked,
+        sleep,
         selectedMealPlanId: planId,
         mealsDone: rawLog.mealsDone && typeof rawLog.mealsDone === 'object' ? rawLog.mealsDone : {},
         planBActive: Boolean(rawLog.planBActive),
@@ -665,6 +679,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
   const earliestWeightDate =
     [...weightEntries].sort((a, b) => a.dateKey.localeCompare(b.dateKey))[0]?.dateKey ??
     toDateKey();
+  const normalizedProfile = normalizeProfile(parsed.profile, earliestWeightDate);
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -681,7 +696,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     keepScreenAwake: typeof parsed.keepScreenAwake === 'boolean' ? parsed.keepScreenAwake : true,
     appearance: normalizeAppearance(parsed.appearance),
     tips: normalizeTips(parsed.tips),
-    profile: normalizeProfile(parsed.profile, earliestWeightDate),
+    profile: normalizedProfile,
     sickMode: normalizeSickMode(parsed.sickMode),
     dislikedFoods:
       parsed.dislikedFoods !== undefined
@@ -693,6 +708,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     favoriteRecipeIds: normalizeFavoriteRecipeIds(parsed.favoriteRecipeIds),
     favoriteFoods: normalizeFavoriteFoods(parsed.favoriteFoods),
     restTimerSettings: normalizeRestTimerSettings(parsed.restTimerSettings),
+    supplements: normalizeSupplements(parsed.supplements, normalizedProfile.creatineGrams),
     dailyLogs: Object.keys(dailyLogs).length > 0 ? dailyLogs : fallback.dailyLogs,
     activeSession: parsed.activeSession ?? null,
     workoutHistory: Array.isArray(parsed.workoutHistory) ? parsed.workoutHistory : [],

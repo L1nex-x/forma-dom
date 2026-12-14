@@ -1,4 +1,5 @@
 import {
+  BedDouble,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -10,12 +11,13 @@ import {
   Timer,
   TrendingUp,
   X,
+  Zap,
 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
 import { getExerciseById } from '../../data/exercises';
-import { WARMUPS, WORKOUT_ORDER, WORKOUT_PLANS } from '../../data/workouts';
+import { WARMUPS, WEEKLY_SCHEDULE, WORKOUT_PLANS } from '../../data/workouts';
 import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import type {
@@ -79,6 +81,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const [selectedCustomId, setSelectedCustomId] = useState<string | null>(
     () => state.activeSession?.customWorkoutId ?? null,
   );
+  const [selectedRestWeekday, setSelectedRestWeekday] = useState<number | null>(null);
   const [progressionOpen, setProgressionOpen] = useState(false);
   const [summaryData, setSummaryData] = useState<WorkoutSummaryData | null>(null);
   const [warmupOpen, setWarmupOpen] = useState(false);
@@ -240,40 +243,111 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         : (basePlan.exerciseIds[swapSlotIndex] ?? null)
       : null;
 
+  const restDayItem =
+    selectedRestWeekday !== null
+      ? (WEEKLY_SCHEDULE.find((item) => item.weekdayIndex === selectedRestWeekday) ?? null)
+      : null;
+
   const displayTitle = activeCustomTemplate ? activeCustomTemplate.title : basePlan.title;
+  const displaySubtitle = activeCustomTemplate ? activeCustomTemplate.subtitle : basePlan.subtitle;
   const displayDuration = activeCustomTemplate
     ? `${exercises.length} упр. · ~${Math.max(15, exercises.length * 6)} мин`
     : basePlan.durationLabel;
 
   return (
     <div className="pb-6">
-      {/* ==================== 1. КОМПАКТНАЯ ШАПКА + ВЫБОР ДНЯ И СВОИХ ШАБЛОНОВ ==================== */}
+      {/* ==================== 1. КОМПАКТНАЯ ШАПКА + ЧИСТЫЕ ДНИ НЕДЕЛИ (Пн–Вс) ==================== */}
       <section
         className={`-mx-4 -mt-2 px-4 pt-2 pb-4 ${
-          isCurrentPlanActive ? 'hero-aura-done' : 'hero-aura-accent'
+          restDayItem
+            ? 'hero-aura-accent'
+            : isCurrentPlanActive
+              ? 'hero-aura-done'
+              : 'hero-aura-accent'
         }`}
       >
-        {/* Лента дней программы + пользовательские шаблоны + «+ Своя» */}
-        <div className="no-scrollbar flex snap-x snap-proximity gap-1.5 overflow-x-auto pb-1">
-          {WORKOUT_ORDER.map((id) => {
-            const item = WORKOUT_PLANS[id];
-            const selected = !isCustomView && id === selectedWorkoutId;
-            const isRunning = activeSession?.workoutId === id && !activeSession?.customWorkoutId;
+        {/* 7-дневный селектор дней недели: только Пн, Вт, Ср, Чт, Пт, Сб, Вс */}
+        <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="Дни недели">
+          {WEEKLY_SCHEDULE.map((day) => {
+            const isRestDay = day.workoutId === null;
+            const selected = isRestDay
+              ? selectedRestWeekday === day.weekdayIndex && !isCustomView
+              : selectedRestWeekday === null &&
+                !isCustomView &&
+                selectedWorkoutId === day.workoutId;
+            const isRunning =
+              !isRestDay &&
+              activeSession?.workoutId === day.workoutId &&
+              !activeSession?.customWorkoutId;
+
             return (
               <button
-                key={id}
+                key={day.weekdayIndex}
                 type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-label={day.fullDay}
                 onClick={() => {
                   setSelectedCustomId(null);
-                  onSelectWorkoutId(id);
+                  if (day.workoutId) {
+                    setSelectedRestWeekday(null);
+                    onSelectWorkoutId(day.workoutId);
+                  } else {
+                    setSelectedRestWeekday(day.weekdayIndex);
+                  }
                 }}
-                className={`relative flex min-h-9 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                className={`flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 transition-transform duration-100 active:scale-[0.94] ${
                   selected
                     ? 'btn-primary bg-accent text-accent-on'
                     : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                 }`}
               >
-                <span>{item.shortTitle}</span>
+                <span className="text-xs font-extrabold">{day.shortDay}</span>
+                <span className="mt-1 flex h-1.5 w-1.5 items-center justify-center">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isRunning
+                        ? selected
+                          ? 'bg-accent-on'
+                          : 'bg-sage'
+                        : isRestDay
+                          ? selected
+                            ? 'bg-accent-on/55'
+                            : 'bg-ink-subtle/35'
+                          : selected
+                            ? 'bg-accent-on'
+                            : 'bg-accent'
+                    }`}
+                  />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Вторая компактная строка: План Б · Пользовательские шаблоны · + Своя */}
+        <div className="no-scrollbar mt-2 flex snap-x snap-proximity gap-1.5 overflow-x-auto pb-0.5">
+          {(() => {
+            const selected =
+              selectedRestWeekday === null && !isCustomView && selectedWorkoutId === 'planB';
+            const isRunning =
+              activeSession?.workoutId === 'planB' && !activeSession?.customWorkoutId;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCustomId(null);
+                  setSelectedRestWeekday(null);
+                  onSelectWorkoutId('planB');
+                }}
+                className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3 text-[11.5px] font-bold ${
+                  selected
+                    ? 'btn-primary bg-accent text-accent-on'
+                    : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                }`}
+              >
+                <Zap className="h-3 w-3" />
+                <span>План Б · 15 мин</span>
                 {isRunning && (
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-accent-on' : 'bg-sage'}`}
@@ -281,7 +355,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 )}
               </button>
             );
-          })}
+          })()}
 
           {state.customWorkouts.map((tpl) => {
             const selected = selectedCustomId === tpl.id;
@@ -290,8 +364,11 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
               <button
                 key={tpl.id}
                 type="button"
-                onClick={() => setSelectedCustomId(tpl.id)}
-                className={`relative flex min-h-9 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                onClick={() => {
+                  setSelectedRestWeekday(null);
+                  setSelectedCustomId(tpl.id);
+                }}
+                className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3 text-[11.5px] font-bold ${
                   selected
                     ? 'btn-primary bg-accent text-accent-on'
                     : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
@@ -313,366 +390,425 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
               setEditingTemplate(null);
               setBuilderOpen(true);
             }}
-            className="btn-subtle flex min-h-9 shrink-0 snap-start items-center gap-1 rounded-full bg-accent-soft px-3 text-xs font-extrabold text-accent-bright"
+            className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full bg-accent-soft px-3 text-[11.5px] font-extrabold text-accent-bright"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
             Своя
           </button>
         </div>
 
-        {/* Компактный заголовок + счётчик подходов */}
-        <div className="mt-3.5 flex items-end justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-ink-muted">
-              <span className="font-mono text-accent-bright tabular-nums">{displayDuration}</span>
-              <span className="text-ink-subtle">·</span>
-              <button
-                type="button"
-                onClick={() => setProgressionOpen(true)}
-                className="inline-flex items-center gap-1 font-bold text-ink active:scale-[0.95]"
-              >
-                <TrendingUp className="h-3 w-3 text-accent-bright" />
-                Ступень {state.progressionStage}
-              </button>
-              {activeCustomTemplate && (
-                <>
-                  <span className="text-ink-subtle">·</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingTemplate(activeCustomTemplate);
-                      setBuilderOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 font-bold text-accent-bright"
-                  >
-                    <Pencil className="h-3 w-3" />
-                    Изм.
-                  </button>
-                </>
-              )}
-              {isRampUpView && (
-                <>
-                  <span className="text-ink-subtle">·</span>
-                  <span className="font-bold text-pause-bright">Вкатывание</span>
-                </>
-              )}
-            </div>
-            <h1 className="font-display mt-1 text-[26px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink">
-              {displayTitle}
-            </h1>
-          </div>
-
-          <div className="shrink-0 text-right">
-            <div className="flex items-baseline justify-end gap-0.5 font-mono leading-none tabular-nums">
-              <RollingNumber
-                value={totalSetsCompleted}
-                className={`text-[30px] font-extrabold ${
-                  totalSetsCompleted > 0 ? 'text-sage' : 'text-ink'
-                }`}
-              />
-              <span className="text-xs font-bold text-ink-subtle">/{totalSetsPlanned}</span>
-            </div>
-            <p className="mt-0.5 text-[10.5px] font-semibold text-ink-subtle">подходов</p>
-          </div>
-        </div>
-
-        {/* Сегментированная полоса прогресса */}
-        <div
-          className="mt-3 flex h-2 w-full gap-1"
-          role="img"
-          aria-label={`Выполнено ${totalSetsCompleted} из ${totalSetsPlanned} подходов`}
-        >
-          {exercises.map((ex, idx) => {
-            const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
-            const planned =
-              list.length > 0 ? list.length : getEffectiveSetCount(ex.sets, isRampUpView);
-            const done = list.filter((s) => s.completed).length;
-            const ratio = planned > 0 ? Math.min(1, done / planned) : 0;
-            const isActiveSlot = isCurrentPlanActive && idx === activeExerciseIndex;
-
-            return (
-              <div
-                key={`seg-${ex.id}-${idx}`}
-                className="relative h-full overflow-hidden rounded-full bg-surface-raised"
-                style={{ flexGrow: planned }}
-              >
-                <div
-                  className={`bar-scale-smooth h-full w-full rounded-full ${
-                    ratio >= 1 ? 'bg-sage' : isActiveSlot ? 'bg-accent' : 'bg-accent-bright'
-                  }`}
-                  style={{ transform: `scaleX(${ratio})` }}
-                />
+        {restDayItem ? (
+          <div className="animate-reveal mt-4 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sage">
+                  <BedDouble className="h-3.5 w-3.5" />
+                  День восстановления
+                </span>
+                <h1 className="font-display mt-1 text-[28px] leading-[1.08] font-extrabold tracking-[-0.03em] text-ink">
+                  {restDayItem.fullDay}
+                </h1>
+                <p className="mt-1 text-xs text-ink-muted">{restDayItem.sublabel}</p>
               </div>
-            );
-          })}
-        </div>
+            </div>
 
-        {/* Главная кнопка старта / завершения */}
-        <div className="mt-3.5">
-          {isCurrentPlanActive ? (
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={handleFinish}
-                disabled={totalSetsCompleted === 0}
-                className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-extrabold text-sage-on disabled:opacity-45"
+                onClick={() => {
+                  setSelectedRestWeekday(null);
+                  onSelectWorkoutId('planB');
+                  startWorkout('planB');
+                }}
+                className="btn-primary flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on"
               >
-                <CheckCircle2 className="h-4.5 w-4.5" />
-                Завершить ({totalSetsCompleted})
+                <Zap className="h-3.5 w-3.5" />
+                План Б · 15 мин
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  stopTimer();
-                  cancelActiveWorkout();
+                  setEditingTemplate(null);
+                  setBuilderOpen(true);
                 }}
-                className="btn-subtle flex min-h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-ink"
-                aria-label="Отменить текущую тренировку"
+                className="btn-subtle flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-extrabold text-ink"
               >
-                <X className="h-5 w-5" />
+                <Plus className="h-3.5 w-3.5 text-accent-bright" />
+                Собрать свою
               </button>
             </div>
-          ) : (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleStartCurrent}
-                className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                {isRampUpView ? 'Начать вкатывание' : 'Начать тренировку'}
-              </button>
-              {hasAnyOverride && (
-                <button
-                  type="button"
-                  onClick={() => resetWorkoutOverrides(selectedWorkoutId)}
-                  className="btn-subtle flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-surface px-3.5 text-xs font-bold text-ink-muted hover:text-ink"
-                  title="Вернуть стандартный набор упражнений"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Сброс
-                </button>
+          </div>
+        ) : (
+          <>
+            {/* Компактный заголовок дня недели + счётчик подходов */}
+            <div className="mt-3.5 flex items-end justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-ink-muted">
+                  <span className="font-mono text-accent-bright tabular-nums">
+                    {displayDuration}
+                  </span>
+                  <span className="text-ink-subtle">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setProgressionOpen(true)}
+                    className="inline-flex items-center gap-1 font-bold text-ink active:scale-[0.95]"
+                  >
+                    <TrendingUp className="h-3 w-3 text-accent-bright" />
+                    Ступень {state.progressionStage}
+                  </button>
+                  {activeCustomTemplate && (
+                    <>
+                      <span className="text-ink-subtle">·</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTemplate(activeCustomTemplate);
+                          setBuilderOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 font-bold text-accent-bright"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Изм.
+                      </button>
+                    </>
+                  )}
+                  {isRampUpView && (
+                    <>
+                      <span className="text-ink-subtle">·</span>
+                      <span className="font-bold text-pause-bright">Вкатывание</span>
+                    </>
+                  )}
+                </div>
+                <h1 className="font-display mt-1 text-[28px] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink">
+                  {displayTitle}
+                </h1>
+                {displaySubtitle && (
+                  <p className="mt-0.5 text-xs text-ink-muted">{displaySubtitle}</p>
+                )}
+              </div>
+
+              <div className="shrink-0 text-right">
+                <div className="flex items-baseline justify-end gap-0.5 font-mono leading-none tabular-nums">
+                  <RollingNumber
+                    value={totalSetsCompleted}
+                    className={`text-[30px] font-extrabold ${
+                      totalSetsCompleted > 0 ? 'text-sage' : 'text-ink'
+                    }`}
+                  />
+                  <span className="text-xs font-bold text-ink-subtle">/{totalSetsPlanned}</span>
+                </div>
+                <p className="mt-0.5 text-[10.5px] font-semibold text-ink-subtle">подходов</p>
+              </div>
+            </div>
+
+            {/* Сегментированная полоса прогресса */}
+            <div
+              className="mt-3 flex h-2 w-full gap-1"
+              role="img"
+              aria-label={`Выполнено ${totalSetsCompleted} из ${totalSetsPlanned} подходов`}
+            >
+              {exercises.map((ex, idx) => {
+                const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
+                const planned =
+                  list.length > 0 ? list.length : getEffectiveSetCount(ex.sets, isRampUpView);
+                const done = list.filter((s) => s.completed).length;
+                const ratio = planned > 0 ? Math.min(1, done / planned) : 0;
+                const isActiveSlot = isCurrentPlanActive && idx === activeExerciseIndex;
+
+                return (
+                  <div
+                    key={`seg-${ex.id}-${idx}`}
+                    className="relative h-full overflow-hidden rounded-full bg-surface-raised"
+                    style={{ flexGrow: planned }}
+                  >
+                    <div
+                      className={`bar-scale-smooth h-full w-full rounded-full ${
+                        ratio >= 1 ? 'bg-sage' : isActiveSlot ? 'bg-accent' : 'bg-accent-bright'
+                      }`}
+                      style={{ transform: `scaleX(${ratio})` }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Главная кнопка старта / завершения */}
+            <div className="mt-3.5">
+              {isCurrentPlanActive ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleFinish}
+                    disabled={totalSetsCompleted === 0}
+                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-extrabold text-sage-on disabled:opacity-45"
+                  >
+                    <CheckCircle2 className="h-4.5 w-4.5" />
+                    Завершить ({totalSetsCompleted})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopTimer();
+                      cancelActiveWorkout();
+                    }}
+                    className="btn-subtle flex min-h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-ink"
+                    aria-label="Отменить текущую тренировку"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleStartCurrent}
+                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    {isRampUpView ? 'Начать вкатывание' : 'Начать тренировку'}
+                  </button>
+                  {hasAnyOverride && (
+                    <button
+                      type="button"
+                      onClick={() => resetWorkoutOverrides(selectedWorkoutId)}
+                      className="btn-subtle flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-surface px-3.5 text-xs font-bold text-ink-muted hover:text-ink"
+                      title="Вернуть стандартный набор упражнений"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Сброс
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        {/* Умный бар автостарта таймера отдыха + быстрые пресеты (45с / 60с / 90с / 120с) */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface/85 px-3 py-2">
-          <button
-            type="button"
-            onClick={() => updateRestTimerSettings({ autoStart: !restCfg.autoStart })}
-            className="inline-flex items-center gap-1.5 text-[11px] font-bold"
-            aria-pressed={restCfg.autoStart}
+            {/* Умный бар автостарта таймера отдыха + быстрые пресеты (45с / 60с / 90с / 120с) */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface/85 px-3 py-2">
+              <button
+                type="button"
+                onClick={() => updateRestTimerSettings({ autoStart: !restCfg.autoStart })}
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold"
+                aria-pressed={restCfg.autoStart}
+              >
+                <Timer
+                  className={`h-3.5 w-3.5 ${restCfg.autoStart ? 'text-accent-bright' : 'text-ink-subtle'}`}
+                />
+                <span className={restCfg.autoStart ? 'text-ink' : 'text-ink-subtle'}>
+                  Автоотдых {restCfg.autoStart ? 'вкл' : 'выкл'}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-1">
+                {REST_PRESETS.map((sec) => {
+                  const active = restCfg.overrideExerciseRest && restCfg.defaultSeconds === sec;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => {
+                        if (active) {
+                          updateRestTimerSettings({ overrideExerciseRest: false });
+                        } else {
+                          updateRestTimerSettings({
+                            defaultSeconds: sec,
+                            overrideExerciseRest: true,
+                            autoStart: true,
+                          });
+                        }
+                        if (isCurrentPlanActive) {
+                          handleQuickRestTimer(sec);
+                        }
+                      }}
+                      className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.93] ${
+                        active
+                          ? 'bg-accent text-accent-on'
+                          : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      }`}
+                      title={
+                        isCurrentPlanActive
+                          ? `Запустить отдых ${sec}с и выбрать как пресет`
+                          : `Фиксировать отдых ${sec}с`
+                      }
+                    >
+                      {sec}с
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      {!restDayItem && (
+        <>
+          {/* ==================== 2. БЫСТРЫЙ ГОРИЗОНТАЛЬНЫЙ НАВИГАТОР ПО УПРАЖНЕНИЯМ ==================== */}
+          <nav
+            aria-label="Навигатор упражнений"
+            className="no-scrollbar -mx-4 flex snap-x snap-proximity gap-1.5 overflow-x-auto border-y border-line bg-canvas px-4 py-2.5"
           >
-            <Timer
-              className={`h-3.5 w-3.5 ${restCfg.autoStart ? 'text-accent-bright' : 'text-ink-subtle'}`}
-            />
-            <span className={restCfg.autoStart ? 'text-ink' : 'text-ink-subtle'}>
-              Автоотдых {restCfg.autoStart ? 'вкл' : 'выкл'}
-            </span>
-          </button>
+            {exercises.map((ex, idx) => {
+              const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
+              const planned =
+                list.length > 0 ? list.length : getEffectiveSetCount(ex.sets, isRampUpView);
+              const done = list.filter((s) => s.completed).length;
+              const isFinished = isCurrentPlanActive && planned > 0 && done >= planned;
+              const isCurrent = isCurrentPlanActive && idx === activeExerciseIndex;
 
-          <div className="flex items-center gap-1">
-            {REST_PRESETS.map((sec) => {
-              const active = restCfg.overrideExerciseRest && restCfg.defaultSeconds === sec;
               return (
                 <button
-                  key={sec}
+                  key={`nav-${ex.id}-${idx}`}
                   type="button"
-                  onClick={() => {
-                    if (active) {
-                      updateRestTimerSettings({ overrideExerciseRest: false });
-                    } else {
-                      updateRestTimerSettings({
-                        defaultSeconds: sec,
-                        overrideExerciseRest: true,
-                        autoStart: true,
-                      });
-                    }
-                    if (isCurrentPlanActive) {
-                      handleQuickRestTimer(sec);
-                    }
-                  }}
-                  className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.93] ${
-                    active
-                      ? 'bg-accent text-accent-on'
-                      : 'bg-surface-raised text-ink-muted hover:text-ink'
+                  onClick={() => handleJumpToExercise(ex.id)}
+                  className={`inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-transform duration-100 active:scale-[0.95] ${
+                    isFinished
+                      ? 'bg-sage-soft text-sage'
+                      : isCurrent
+                        ? 'btn-primary bg-accent text-accent-on'
+                        : 'bg-surface text-ink-muted hover:text-ink'
                   }`}
-                  title={
-                    isCurrentPlanActive
-                      ? `Запустить отдых ${sec}с и выбрать как пресет`
-                      : `Фиксировать отдых ${sec}с`
-                  }
                 >
-                  {sec}с
+                  {isFinished ? (
+                    <Check className="h-3 w-3 shrink-0 stroke-[3]" />
+                  ) : (
+                    <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                  )}
+                  <span className="max-w-[7.5rem] truncate">{shortExerciseLabel(ex.name)}</span>
                 </button>
               );
             })}
-          </div>
-        </div>
-      </section>
+          </nav>
 
-      {/* ==================== 2. БЫСТРЫЙ ГОРИЗОНТАЛЬНЫЙ НАВИГАТОР ПО УПРАЖНЕНИЯМ ==================== */}
-      <nav
-        aria-label="Навигатор упражнений"
-        className="no-scrollbar -mx-4 flex snap-x snap-proximity gap-1.5 overflow-x-auto border-y border-line bg-canvas px-4 py-2.5"
-      >
-        {exercises.map((ex, idx) => {
-          const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
-          const planned =
-            list.length > 0 ? list.length : getEffectiveSetCount(ex.sets, isRampUpView);
-          const done = list.filter((s) => s.completed).length;
-          const isFinished = isCurrentPlanActive && planned > 0 && done >= planned;
-          const isCurrent = isCurrentPlanActive && idx === activeExerciseIndex;
-
-          return (
-            <button
-              key={`nav-${ex.id}-${idx}`}
-              type="button"
-              onClick={() => handleJumpToExercise(ex.id)}
-              className={`inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-transform duration-100 active:scale-[0.95] ${
-                isFinished
-                  ? 'bg-sage-soft text-sage'
-                  : isCurrent
-                    ? 'btn-primary bg-accent text-accent-on'
-                    : 'bg-surface text-ink-muted hover:text-ink'
-              }`}
+          {/* ==================== 3. КОМПАКТНАЯ РАЗМИНКА ==================== */}
+          <section className="border-b border-line py-2.5">
+            <details
+              className="disclosure"
+              open={warmupOpen}
+              onToggle={(e) => setWarmupOpen((e.currentTarget as HTMLDetailsElement).open)}
             >
-              {isFinished ? (
-                <Check className="h-3 w-3 shrink-0 stroke-[3]" />
-              ) : (
-                <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-              )}
-              <span className="max-w-[7.5rem] truncate">{shortExerciseLabel(ex.name)}</span>
-            </button>
-          );
-        })}
-      </nav>
+              <summary className="flex min-h-9 items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Flame className="h-4 w-4 shrink-0 text-accent-bright" />
+                  <span className="truncate text-[13px] font-extrabold text-ink">
+                    {warmup.title}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {isCurrentPlanActive && (
+                    <span className="font-mono text-xs font-extrabold text-sage tabular-nums">
+                      {warmupDoneCount}/{warmup.items.length}
+                    </span>
+                  )}
+                  <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
+                </div>
+              </summary>
 
-      {/* ==================== 3. КОМПАКТНАЯ РАЗМИНКА ==================== */}
-      <section className="border-b border-line py-2.5">
-        <details
-          className="disclosure"
-          open={warmupOpen}
-          onToggle={(e) => setWarmupOpen((e.currentTarget as HTMLDetailsElement).open)}
-        >
-          <summary className="flex min-h-9 items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <Flame className="h-4 w-4 shrink-0 text-accent-bright" />
-              <span className="truncate text-[13px] font-extrabold text-ink">{warmup.title}</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {isCurrentPlanActive && (
-                <span className="font-mono text-xs font-extrabold text-sage tabular-nums">
-                  {warmupDoneCount}/{warmup.items.length}
-                </span>
-              )}
-              <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
-            </div>
-          </summary>
-
-          {warmupOpen && (
-            <ul className="mt-2 divide-y divide-line">
-              {warmup.items.map((item) => {
-                const checked = Boolean(
-                  isCurrentPlanActive && activeSession?.warmupDone.includes(item.id),
-                );
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        if (!isCurrentPlanActive) handleStartCurrent();
-                        toggleWarmupItem(item.id);
-                        if (!checked) emitParticlesFromEvent(e, 'setDone');
-                      }}
-                      className="flex min-h-11 w-full items-center justify-between gap-2.5 py-2 text-left text-[13px]"
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                            checked
-                              ? 'animate-check-pop bg-sage text-sage-on'
-                              : 'border border-line-strong bg-surface'
-                          }`}
+              {warmupOpen && (
+                <ul className="mt-2 divide-y divide-line">
+                  {warmup.items.map((item) => {
+                    const checked = Boolean(
+                      isCurrentPlanActive && activeSession?.warmupDone.includes(item.id),
+                    );
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            if (!isCurrentPlanActive) handleStartCurrent();
+                            toggleWarmupItem(item.id);
+                            if (!checked) emitParticlesFromEvent(e, 'setDone');
+                          }}
+                          className="flex min-h-11 w-full items-center justify-between gap-2.5 py-2 text-left text-[13px]"
                         >
-                          {checked && <Check className="h-3 w-3 stroke-[3]" />}
-                        </span>
-                        <span
-                          className={`min-w-0 leading-snug font-medium ${
-                            checked ? 'text-ink-subtle line-through' : 'text-ink'
-                          }`}
-                        >
-                          {item.label}
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-mono text-[11px] font-semibold text-ink-subtle">
-                        {item.reps}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </details>
-      </section>
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                                checked
+                                  ? 'animate-check-pop bg-sage text-sage-on'
+                                  : 'border border-line-strong bg-surface'
+                              }`}
+                            >
+                              {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                            </span>
+                            <span
+                              className={`min-w-0 leading-snug font-medium ${
+                                checked ? 'text-ink-subtle line-through' : 'text-ink'
+                              }`}
+                            >
+                              {item.label}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] font-semibold text-ink-subtle">
+                            {item.reps}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </details>
+          </section>
 
-      {/* ==================== 4. СПИСОК УПРАЖНЕНИЙ (чёткое зонирование: сейчас / готово / дальше) ==================== */}
-      <section className="mt-4 space-y-5">
-        {exercises.map((exercise, idx) => {
-          const defaultId = activeCustomTemplate
-            ? activeCustomTemplate.exerciseIds[idx]
-            : basePlan.exerciseIds[idx];
-          const isReplaced = Boolean(defaultId && defaultId !== exercise.id);
+          {/* ==================== 4. СПИСОК УПРАЖНЕНИЙ (чёткое зонирование: сейчас / готово / дальше) ==================== */}
+          <section className="mt-4 space-y-5">
+            {exercises.map((exercise, idx) => {
+              const defaultId = activeCustomTemplate
+                ? activeCustomTemplate.exerciseIds[idx]
+                : basePlan.exerciseIds[idx];
+              const isReplaced = Boolean(defaultId && defaultId !== exercise.id);
 
-          const sets: SetLog[] =
-            isCurrentPlanActive && activeSession?.sets[exercise.id]
-              ? activeSession.sets[exercise.id]
-              : Array.from({ length: getEffectiveSetCount(exercise.sets, isRampUpView) }, () => ({
-                  reps: exercise.defaultReps,
-                  load: exercise.defaultLoad,
-                  completed: false,
-                }));
+              const sets: SetLog[] =
+                isCurrentPlanActive && activeSession?.sets[exercise.id]
+                  ? activeSession.sets[exercise.id]
+                  : Array.from(
+                      { length: getEffectiveSetCount(exercise.sets, isRampUpView) },
+                      () => ({
+                        reps: exercise.defaultReps,
+                        load: exercise.defaultLoad,
+                        completed: false,
+                      }),
+                    );
 
-          const historyEntries = getExerciseHistory(state.workoutHistory, exercise.id, 5);
-          const bestTotal = getExerciseBestTotal(state.workoutHistory, exercise.id);
-          const suggestProgression = shouldSuggestProgression(state.workoutHistory, exercise);
-          const nextEx = exercises[idx + 1];
+              const historyEntries = getExerciseHistory(state.workoutHistory, exercise.id, 5);
+              const bestTotal = getExerciseBestTotal(state.workoutHistory, exercise.id);
+              const suggestProgression = shouldSuggestProgression(state.workoutHistory, exercise);
+              const nextEx = exercises[idx + 1];
 
-          return (
-            <ExerciseCard
-              key={`${activeCustomTemplate?.id ?? selectedWorkoutId}-${idx}-${exercise.id}`}
-              exercise={exercise}
-              index={idx}
-              totalExercises={exercises.length}
-              isReplaced={isReplaced}
-              isSessionActive={isCurrentPlanActive}
-              isCurrentActive={isCurrentPlanActive && idx === activeExerciseIndex}
-              isRampUp={isRampUpView}
-              sets={sets}
-              historyEntries={historyEntries}
-              bestTotal={bestTotal}
-              suggestProgression={suggestProgression}
-              showProgressionHints={state.tips.showProgressionHints}
-              showEyeSafetyHint={state.tips.showEyeSafetyHint}
-              onStartWorkout={handleStartCurrent}
-              onOpenSwap={() => setSwapSlotIndex(idx)}
-              onUpdateSet={updateSet}
-              onToggleSetComplete={handleToggleSet}
-              onCopyLast={copyLastWorkoutForExercise}
-              onStartPlankTimer={handleStartPlankTimer}
-              onStartRestTimer={handleQuickRestTimer}
-              onJumpNext={() => {
-                if (nextEx) handleJumpToExercise(nextEx.id);
-              }}
-            />
-          );
-        })}
-      </section>
+              return (
+                <ExerciseCard
+                  key={`${activeCustomTemplate?.id ?? selectedWorkoutId}-${idx}-${exercise.id}`}
+                  exercise={exercise}
+                  index={idx}
+                  totalExercises={exercises.length}
+                  isReplaced={isReplaced}
+                  isSessionActive={isCurrentPlanActive}
+                  isCurrentActive={isCurrentPlanActive && idx === activeExerciseIndex}
+                  isRampUp={isRampUpView}
+                  sets={sets}
+                  historyEntries={historyEntries}
+                  bestTotal={bestTotal}
+                  suggestProgression={suggestProgression}
+                  showProgressionHints={state.tips.showProgressionHints}
+                  showEyeSafetyHint={state.tips.showEyeSafetyHint}
+                  onStartWorkout={handleStartCurrent}
+                  onOpenSwap={() => setSwapSlotIndex(idx)}
+                  onUpdateSet={updateSet}
+                  onToggleSetComplete={handleToggleSet}
+                  onCopyLast={copyLastWorkoutForExercise}
+                  onStartPlankTimer={handleStartPlankTimer}
+                  onStartRestTimer={handleQuickRestTimer}
+                  onJumpNext={() => {
+                    if (nextEx) handleJumpToExercise(nextEx.id);
+                  }}
+                />
+              );
+            })}
+          </section>
+        </>
+      )}
 
       {/* Шторки Bottom Sheet */}
       <ProgressionModal open={progressionOpen} onClose={() => setProgressionOpen(false)} />
@@ -702,6 +838,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         editingTemplate={editingTemplate}
         onClose={() => setBuilderOpen(false)}
         onSaved={(tpl, startNow) => {
+          setSelectedRestWeekday(null);
           setSelectedCustomId(tpl.id);
           if (startNow) {
             startCustomWorkout(tpl.id);

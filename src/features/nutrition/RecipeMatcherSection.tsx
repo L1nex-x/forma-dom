@@ -1,11 +1,14 @@
 import {
   AlertCircle,
+  Ban,
   Check,
+  ChefHat,
   ChevronDown,
   Clock,
   Heart,
   Plus,
-  Search,
+  RefreshCw,
+  Sparkles,
   Timer,
   X,
 } from 'lucide-react';
@@ -16,9 +19,20 @@ import { INGREDIENT_CHIPS, RECIPES, scaleIngredientLine } from '../../data/recip
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
 import type { Recipe } from '../../types/app';
+import { type GeneratedDishResult, generateDishFromIngredients } from '../../utils/foodVision';
 import { matchRecipesByIngredients, type RecipeMatchResult } from '../../utils/recipeMatcher';
 
 const PORTION_OPTIONS = [1, 1.5, 2] as const;
+const DEFAULT_RECIPE_GRAMS = 300;
+
+/** Извлекает слова-теги из свободного текста состава для мгновенного офлайн-матчинга */
+function extractFreeTextTags(raw: string): string[] {
+  return raw
+    .toLowerCase()
+    .split(/[,;+\n/]+|\s+и\s+|\s+с\s+|\s+в\s+|\s+на\s+/)
+    .map((s) => s.replace(/\d+\s*(г|гр|мл|кг|л|шт)\b/gi, '').trim())
+    .filter((s) => s.length >= 2);
+}
 
 const MatchRecipeCard = memo(function MatchRecipeCard({
   match,
@@ -31,10 +45,17 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
   isFavorite: boolean;
   onToggleFavorite: (id: string) => void;
   onStartTimer: (sec: number, label: string) => void;
-  onLogRecipe: (recipe: Recipe, multiplier: number, e: React.MouseEvent<HTMLButtonElement>) => void;
+  onLogRecipe: (
+    recipe: Recipe,
+    grams: number,
+    multiplier: number,
+    e: React.MouseEvent<HTMLButtonElement>,
+  ) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [multiplier, setMultiplier] = useState<number>(1);
+  const [gramsOverride, setGramsOverride] = useState<number | null>(null);
+  const [gramsText, setGramsText] = useState(String(DEFAULT_RECIPE_GRAMS));
   const [loggedJustNow, setLoggedJustNow] = useState(false);
   const { recipe, matchPercent, missingTags, dislikedHits } = match;
 
@@ -45,10 +66,29 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
         ? 'bg-accent-soft text-accent-bright'
         : 'bg-surface-raised text-ink-muted';
 
-  const scaledKcal = Math.round(recipe.kcal * multiplier);
-  const scaledProtein = Math.round(recipe.protein * multiplier);
-  const scaledFat = Math.round(recipe.fat * multiplier);
-  const scaledCarbs = Math.round(recipe.carbs * multiplier);
+  const effectiveGrams =
+    gramsOverride !== null ? gramsOverride : Math.round(DEFAULT_RECIPE_GRAMS * multiplier);
+  const effectiveRatio = effectiveGrams / DEFAULT_RECIPE_GRAMS;
+
+  const scaledKcal = Math.round(recipe.kcal * effectiveRatio);
+  const scaledProtein = Math.round(recipe.protein * effectiveRatio);
+  const scaledFat = Math.round(recipe.fat * effectiveRatio);
+  const scaledCarbs = Math.round(recipe.carbs * effectiveRatio);
+
+  const handleManualGrams = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+    setGramsText(digits);
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setGramsOverride(Math.max(20, Math.min(2500, parsed)));
+    }
+  };
+
+  const handleSelectMultiplier = (m: number) => {
+    setGramsOverride(null);
+    setMultiplier(m);
+    setGramsText(String(Math.round(DEFAULT_RECIPE_GRAMS * m)));
+  };
 
   return (
     <article className="card-contain py-3.5">
@@ -140,21 +180,36 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
                 <span className="rounded-full bg-surface-raised px-2 py-0.5">У {scaledCarbs}</span>
               </div>
 
-              <div className="inline-flex rounded-full bg-surface-raised p-0.5">
-                {PORTION_OPTIONS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMultiplier(m)}
-                    className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums ${
-                      multiplier === m
-                        ? 'bg-accent text-accent-on'
-                        : 'text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    ×{String(m).replace('.', ',')}
-                  </button>
-                ))}
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex rounded-full bg-surface-raised p-0.5">
+                  {PORTION_OPTIONS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => handleSelectMultiplier(m)}
+                      className={`rounded-full px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums ${
+                        gramsOverride === null && multiplier === m
+                          ? 'bg-accent text-accent-on'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      ×{String(m).replace('.', ',')}
+                    </button>
+                  ))}
+                </div>
+                <label className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-subtle">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={gramsText}
+                    onChange={(e) => handleManualGrams(e.target.value)}
+                    onBlur={() => setGramsText(String(effectiveGrams))}
+                    aria-label="Вес порции рецепта в граммах"
+                    className="w-11 bg-transparent text-center font-mono text-[11px] font-extrabold text-ink tabular-nums focus:outline-none"
+                  />
+                  <span>г</span>
+                </label>
               </div>
             </div>
 
@@ -164,7 +219,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
                 {recipe.ingredients.map((ing) => (
                   <li key={ing} className="flex gap-2 text-xs text-ink-muted">
                     <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent-bright" />
-                    <span>{scaleIngredientLine(ing, multiplier)}</span>
+                    <span>{scaleIngredientLine(ing, effectiveRatio)}</span>
                   </li>
                 ))}
               </ul>
@@ -188,7 +243,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
               <button
                 type="button"
                 onClick={(e) => {
-                  onLogRecipe(recipe, multiplier, e);
+                  onLogRecipe(recipe, effectiveGrams, effectiveRatio, e);
                   setLoggedJustNow(true);
                   window.setTimeout(() => setLoggedJustNow(false), 1800);
                 }}
@@ -204,7 +259,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
                 ) : (
                   <>
                     <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
-                    Приготовил → в дневник
+                    Приготовил · {effectiveGrams} г
                   </>
                 )}
               </button>
@@ -233,10 +288,18 @@ export function RecipeMatcherSection() {
   const { state, toggleFavoriteRecipe, addFreeFoodEntries } = useApp();
   const { startTimer } = useTimerActions();
 
+  const [compositionInput, setCompositionInput] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>(['курица', 'сыр']);
-  const [searchQuery, setSearchQuery] = useState('');
   const [hideDisliked, setHideDisliked] = useState(true);
   const [showAllChips, setShowAllChips] = useState(false);
+
+  // Состояние генерации блюда по текстовому составу
+  const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiDish, setAiDish] = useState<GeneratedDishResult | null>(null);
+  const [aiGramsText, setAiGramsText] = useState('');
+  const [aiGramsOverride, setAiGramsOverride] = useState<number | null>(null);
+  const [aiLoggedJustNow, setAiLoggedJustNow] = useState(false);
 
   const favSet = useMemo(() => new Set(state.favoriteRecipeIds), [state.favoriteRecipeIds]);
 
@@ -246,88 +309,179 @@ export function RecipeMatcherSection() {
     );
   };
 
+  // Объединяем выбранные чипсы и слова из свободного поля состава для мгновенного офлайн-подбора
+  const combinedTags = useMemo(() => {
+    const freeTags = extractFreeTextTags(compositionInput);
+    return Array.from(new Set([...selectedTags, ...freeTags]));
+  }, [selectedTags, compositionInput]);
+
   const matches = useMemo(
     () =>
       matchRecipesByIngredients(
         RECIPES,
-        selectedTags,
-        searchQuery,
+        combinedTags,
+        compositionInput,
         state.dislikedFoods,
         hideDisliked,
       ),
-    [selectedTags, searchQuery, state.dislikedFoods, hideDisliked],
+    [combinedTags, compositionInput, state.dislikedFoods, hideDisliked],
   );
 
   const handleLogRecipe = (
     recipe: Recipe,
-    multiplier: number,
+    grams: number,
+    ratio: number,
     e: React.MouseEvent<HTMLButtonElement>,
   ) => {
-    const multLabel =
-      multiplier === 1 ? '1 порц.' : `×${String(multiplier).replace('.', ',')} порц.`;
     addFreeFoodEntries([
       {
         name: recipe.title,
-        grams: Math.round(300 * multiplier),
-        unitSummary: multLabel,
-        kcal: Math.round(recipe.kcal * multiplier),
-        protein: Math.round(recipe.protein * multiplier),
-        fat: Math.round(recipe.fat * multiplier),
-        carbs: Math.round(recipe.carbs * multiplier),
+        grams,
+        unitSummary: `${grams} г`,
+        kcal: Math.round(recipe.kcal * ratio),
+        protein: Math.round(recipe.protein * ratio),
+        fat: Math.round(recipe.fat * ratio),
+        carbs: Math.round(recipe.carbs * ratio),
         source: 'recipe',
       },
     ]);
     emitParticlesFromEvent(e, 'meal');
   };
 
+  const handleGenerateFromComposition = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const query = compositionInput.trim() || selectedTags.join(', ');
+    if (!query) return;
+
+    setAiError(null);
+    setAiDish(null);
+    setAiGramsOverride(null);
+    setAiLoggedJustNow(false);
+    setAiStatus('loading');
+    try {
+      const generated = await generateDishFromIngredients(query, state.dislikedFoods);
+      setAiDish(generated);
+      if (generated.isEdible) {
+        setAiGramsText(String(generated.grams));
+      }
+      setAiStatus('ready');
+    } catch (err) {
+      setAiStatus('error');
+      setAiError(err instanceof Error ? err.message : 'Не удалось собрать блюдо.');
+    }
+  };
+
+  const aiBaseGrams = aiDish?.isEdible ? Math.max(20, aiDish.grams) : 0;
+  const aiGrams = aiDish?.isEdible
+    ? Math.max(10, Math.min(3000, aiGramsOverride ?? aiBaseGrams))
+    : 0;
+  const aiRatio = aiBaseGrams > 0 ? aiGrams / aiBaseGrams : 1;
+  const aiKcal = aiDish?.isEdible ? Math.round(aiDish.kcal * aiRatio) : 0;
+  const aiProtein = aiDish?.isEdible ? Math.round(aiDish.protein * aiRatio) : 0;
+  const aiFat = aiDish?.isEdible ? Math.round(aiDish.fat * aiRatio) : 0;
+  const aiCarbs = aiDish?.isEdible ? Math.round(aiDish.carbs * aiRatio) : 0;
+
+  const handleAiManualGrams = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+    setAiGramsText(digits);
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setAiGramsOverride(Math.max(10, Math.min(3000, parsed)));
+    }
+  };
+
+  const nudgeAiGrams = (delta: number) => {
+    const next = Math.max(10, Math.min(3000, aiGrams + delta));
+    setAiGramsOverride(next);
+    setAiGramsText(String(next));
+  };
+
+  const handleLogAiDish = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!aiDish?.isEdible) return;
+    addFreeFoodEntries([
+      {
+        name: aiDish.dishName,
+        grams: aiGrams,
+        unitSummary: `${aiGrams} г`,
+        kcal: aiKcal,
+        protein: aiProtein,
+        fat: aiFat,
+        carbs: aiCarbs,
+        source: 'recipe',
+        components: aiDish.ingredients.slice(0, 6),
+      },
+    ]);
+    emitParticlesFromEvent(e, 'meal');
+    setAiLoggedJustNow(true);
+    window.setTimeout(() => setAiLoggedJustNow(false), 2000);
+  };
+
   const visibleChips = showAllChips ? INGREDIENT_CHIPS : INGREDIENT_CHIPS.slice(0, 14);
+  const canGenerate = Boolean(compositionInput.trim() || selectedTags.length > 0);
 
   return (
     <div className="space-y-4">
-      <section className="card-contain space-y-3">
+      {/* ==================== 1. СВОБОДНЫЙ ВВОД СОСТАВА + КНОПКА СБОРКИ БЛЮДА ==================== */}
+      <form
+        onSubmit={(e) => void handleGenerateFromComposition(e)}
+        className="space-y-3 rounded-[24px] bg-surface p-3.5"
+      >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-extrabold text-ink">Что есть дома</h2>
-          {(selectedTags.length > 0 || searchQuery.trim()) && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+            <ChefHat className="h-4 w-4 text-accent-bright" />
+            Блюдо из моих продуктов
+          </span>
+          {(compositionInput || selectedTags.length > 0) && (
             <button
               type="button"
               onClick={() => {
+                setCompositionInput('');
                 setSelectedTags([]);
-                setSearchQuery('');
+                setAiDish(null);
+                setAiStatus('idle');
+                setAiError(null);
               }}
-              className="btn-subtle flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-ink-muted hover:text-ink"
+              className="text-[11px] font-bold text-ink-subtle hover:text-ink"
             >
-              <X className="h-3 w-3" />
-              Сброс
+              Сбросить
             </button>
           )}
         </div>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Впиши продукты через запятую..."
-            className="min-h-11 w-full rounded-2xl bg-surface py-2 pr-3 pl-10 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+          <textarea
+            rows={2}
+            value={compositionInput}
+            onChange={(e) => setCompositionInput(e.target.value)}
+            placeholder="Напиши продукты или состав: напр. курица, рис, сметана, чеснок, сыр…"
+            aria-label="Состав блюда или продукты под рукой"
+            className="w-full resize-y rounded-2xl bg-surface-raised py-2.5 pr-9 pl-3.5 text-xs leading-relaxed text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
           />
+          {compositionInput && (
+            <button
+              type="button"
+              onClick={() => setCompositionInput('')}
+              className="absolute top-2.5 right-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
+              aria-label="Очистить состав"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
+        {/* Быстрые чипсы продуктов */}
         <div className="flex flex-wrap gap-1.5">
           {visibleChips.map((chip) => {
             const active = selectedTags.includes(chip);
-            const isDisliked = state.dislikedFoods.includes(chip.toLowerCase());
             return (
               <button
                 key={chip}
                 type="button"
                 onClick={() => toggleTag(chip)}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition-transform duration-100 active:scale-[0.95] ${
                   active
                     ? 'btn-primary bg-accent text-accent-on'
-                    : isDisliked
-                      ? 'bg-surface/50 text-ink-subtle line-through'
-                      : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                    : 'btn-subtle bg-surface-raised text-ink-muted hover:text-ink'
                 }`}
               >
                 {chip}
@@ -338,16 +492,35 @@ export function RecipeMatcherSection() {
             <button
               type="button"
               onClick={() => setShowAllChips((v) => !v)}
-              className="rounded-full bg-surface-raised px-3 py-1.5 text-xs font-bold text-accent-bright"
+              className="rounded-full bg-surface-raised/60 px-3 py-1 text-xs font-bold text-accent-bright"
             >
               {showAllChips ? 'Свернуть' : `Ещё +${INGREDIENT_CHIPS.length - 14}`}
             </button>
           )}
         </div>
 
+        {/* Главная кнопка генерации/разбора блюда через встроенный ИИ */}
+        <button
+          type="submit"
+          disabled={!canGenerate || aiStatus === 'loading'}
+          className="btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on disabled:opacity-45"
+        >
+          {aiStatus === 'loading' ? (
+            <>
+              <RefreshCw className="h-4 w-4 animate-spin" />
+              Собираю рецепт и считаю КБЖУ…
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              Собрать рецепт / разобрать блюдо
+            </>
+          )}
+        </button>
+
         <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
-          <span className="text-xs font-semibold text-ink-muted">
-            Скрывать нелюбимое ({state.dislikedFoods.length})
+          <span className="text-[11px] font-semibold text-ink-muted">
+            Скрывать нелюбимые ({state.dislikedFoods.length})
           </span>
           <ToggleSwitch
             checked={hideDisliked}
@@ -355,33 +528,202 @@ export function RecipeMatcherSection() {
             label="Скрывать рецепты с нелюбимыми продуктами"
           />
         </div>
-      </section>
+      </form>
 
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-bold text-ink-muted">
-          Подобрано из {RECIPES.length}:{' '}
-          <span className="font-mono text-ink tabular-nums">{matches.length}</span>
-        </p>
-      </div>
-
-      {matches.length > 0 ? (
-        <div className="divide-y divide-line border-y border-line">
-          {matches.slice(0, 35).map((match) => (
-            <MatchRecipeCard
-              key={match.recipe.id}
-              match={match}
-              isFavorite={favSet.has(match.recipe.id)}
-              onToggleFavorite={toggleFavoriteRecipe}
-              onStartTimer={(sec, label) => startTimer('cook', label, sec)}
-              onLogRecipe={handleLogRecipe}
-            />
-          ))}
+      {/* Ошибка генерации */}
+      {aiStatus === 'error' && aiError && (
+        <div className="animate-reveal flex items-start gap-2 rounded-2xl bg-terracotta-soft p-3.5 text-xs text-terracotta">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p className="font-bold">{aiError}</p>
         </div>
-      ) : (
-        <p className="py-4 text-center text-xs text-ink-muted">
-          Ничего не подошло — убери пару тегов или выключи фильтр.
-        </p>
       )}
+
+      {/* Отказ по несъедобному тексту */}
+      {aiStatus === 'ready' && aiDish && !aiDish.isEdible && (
+        <div className="animate-reveal flex items-start gap-2.5 rounded-2xl bg-terracotta-soft p-3.5 text-xs text-terracotta">
+          <Ban className="mt-0.5 h-4 w-4 shrink-0" />
+          <p className="font-bold">
+            {aiDish.rejectionReason ?? 'Не похоже на съедобные продукты — уточни состав.'}
+          </p>
+        </div>
+      )}
+
+      {/* ==================== 2. КАРТОЧКА СОБРАННОГО РЕЦЕПТА С ТОЧНЫМИ ГРАММАМИ ==================== */}
+      {aiStatus === 'ready' && aiDish && aiDish.isEdible && (
+        <section className="animate-reveal space-y-3.5 rounded-[24px] bg-surface p-4 ring-1 ring-accent/35">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-extrabold text-accent-bright">
+                  <Sparkles className="h-3 w-3" />
+                  Собрано под тебя
+                </span>
+                <span className="inline-flex items-center gap-1 font-mono text-ink-muted tabular-nums">
+                  <Clock className="h-3 w-3" />~{aiDish.prepMinutes} мин
+                </span>
+              </div>
+              <h3 className="font-display mt-1.5 text-base leading-snug font-extrabold text-ink">
+                {aiDish.dishName}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAiDish(null);
+                setAiStatus('idle');
+              }}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
+              aria-label="Скрыть собранный рецепт"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* КБЖУ с мгновенным пересчётом от граммов */}
+          <div className="grid grid-cols-4 divide-x divide-line rounded-2xl bg-surface-raised/70 py-2.5 text-center font-mono tabular-nums">
+            <div>
+              <p className="text-base font-extrabold text-accent-bright">{aiKcal}</p>
+              <p className="text-[10px] text-ink-subtle">ккал</p>
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-ink">{aiProtein} г</p>
+              <p className="text-[10px] text-ink-subtle">белки</p>
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-ink">{aiFat} г</p>
+              <p className="text-[10px] text-ink-subtle">жиры</p>
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-ink">{aiCarbs} г</p>
+              <p className="text-[10px] text-ink-subtle">углев.</p>
+            </div>
+          </div>
+
+          {/* Ручной ввод граммовки */}
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-raised/55 px-3 py-2">
+            <span className="text-xs font-bold text-ink">Порция (г)</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => nudgeAiGrams(-50)}
+                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+              >
+                -50
+              </button>
+              <button
+                type="button"
+                onClick={() => nudgeAiGrams(-25)}
+                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+              >
+                -25
+              </button>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={aiGramsText}
+                onChange={(e) => handleAiManualGrams(e.target.value)}
+                onBlur={() => setAiGramsText(String(aiGrams))}
+                aria-label="Точный вес собранного блюда в граммах"
+                className="h-8 w-16 rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+              />
+              <button
+                type="button"
+                onClick={() => nudgeAiGrams(25)}
+                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+              >
+                +25
+              </button>
+              <button
+                type="button"
+                onClick={() => nudgeAiGrams(50)}
+                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+              >
+                +50
+              </button>
+            </div>
+          </div>
+
+          {aiDish.ingredients.length > 0 && (
+            <div>
+              <p className="text-xs font-extrabold text-ink">Ингредиенты</p>
+              <ul className="mt-1.5 space-y-1">
+                {aiDish.ingredients.map((ing) => (
+                  <li key={ing} className="flex gap-2 text-xs text-ink-muted">
+                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent-bright" />
+                    <span>{ing}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {aiDish.steps.length > 0 && (
+            <div>
+              <p className="text-xs font-extrabold text-ink">Как приготовить</p>
+              <ol className="mt-1.5 space-y-1.5">
+                {aiDish.steps.map((step, i) => (
+                  <li key={step} className="flex gap-2 text-xs leading-relaxed text-ink">
+                    <span className="font-mono text-[11px] font-bold text-accent-bright">
+                      {i + 1}.
+                    </span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {aiDish.tip && <p className="text-[11px] text-ink-subtle">{aiDish.tip}</p>}
+
+          <button
+            type="button"
+            onClick={handleLogAiDish}
+            className={`btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-xs font-extrabold ${
+              aiLoggedJustNow ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
+            }`}
+          >
+            {aiLoggedJustNow ? (
+              <>
+                <Check className="h-4 w-4 stroke-[3]" />
+                Добавлено в дневник
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4 stroke-[2.5]" />
+                Добавить в дневник · +{aiKcal} ккал
+              </>
+            )}
+          </button>
+        </section>
+      )}
+
+      {/* ==================== 3. МГНОВЕННЫЕ СОВПАДЕНИЯ ИЗ ОФЛАЙН-БАЗЫ (80 РЕЦЕПТОВ) ==================== */}
+      <div className="space-y-1">
+        <p className="text-[11px] font-bold text-ink-muted">
+          Из офлайн-базы: <span className="font-mono text-ink tabular-nums">{matches.length}</span>{' '}
+          совпадений
+        </p>
+
+        {matches.length > 0 ? (
+          <div className="divide-y divide-line border-y border-line">
+            {matches.slice(0, 20).map((m) => (
+              <MatchRecipeCard
+                key={m.recipe.id}
+                match={m}
+                isFavorite={favSet.has(m.recipe.id)}
+                onToggleFavorite={toggleFavoriteRecipe}
+                onStartTimer={(sec, label) => startTimer('cook', label, sec)}
+                onLogRecipe={handleLogRecipe}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-surface p-4 text-center text-xs text-ink-muted">
+            В локальной базе точных совпадений нет — нажми «Собрать рецепт / разобрать блюдо» выше.
+          </div>
+        )}
+      </div>
     </div>
   );
 }

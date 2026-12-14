@@ -25,9 +25,7 @@ import {
   createEmptyDailyLog,
   createInitialState,
   loadState,
-  loadVisionSettings,
   saveState,
-  saveVisionSettings,
 } from '../storage/storage';
 import type {
   AccentId,
@@ -47,10 +45,12 @@ import type {
   RestTimerSettings,
   SavedFoodTemplate,
   SetLog,
+  SupplementColor,
+  SupplementItem,
+  SupplementTiming,
   ThemeId,
   TipPreferences,
   UserProfile,
-  VisionScannerSettings,
   WorkoutId,
   WorkoutSummaryData,
 } from '../types/app';
@@ -58,6 +58,7 @@ import { applyCustomAccentCss, normalizeHex } from '../utils/colorMath';
 import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
 import { computeFoodMacros } from '../utils/foodParser';
+import { buildSleepLog } from '../utils/sleep';
 import {
   buildWorkoutSummary,
   getEffectiveSetCount,
@@ -67,14 +68,24 @@ import {
 
 interface AppContextValue {
   state: AppState;
-  visionSettings: VisionScannerSettings;
   todayKey: string;
   todayLog: DailyLog;
-  // Чек-лист дня и заметки
+  // Чек-лист дня, добавки, сон и заметки
   toggleCreatine: () => void;
+  toggleSupplementDone: (supplementId: string) => boolean;
+  toggleSupplementEnabled: (supplementId: string) => void;
+  addCustomSupplement: (draft: {
+    name: string;
+    dose: string;
+    timing: SupplementTiming;
+    color: SupplementColor;
+  }) => SupplementItem | null;
+  removeCustomSupplement: (supplementId: string) => void;
   addWater: (ml: number) => void;
   resetWater: () => void;
   toggleSleep: () => void;
+  setTodaySleep: (bedTime: string, wakeTime: string) => void;
+  clearTodaySleep: () => void;
   togglePlanB: () => void;
   setDayNote: (dateKey: string, note: string) => void;
   // Режим болезни и мягкое вкатывание
@@ -92,7 +103,6 @@ interface AppContextValue {
   addDislikedFood: (food: string) => void;
   removeDislikedFood: (food: string) => void;
   resetDislikedFoods: () => void;
-  updateVisionSettings: (patch: Partial<VisionScannerSettings>) => void;
   // Тренировка, конструктор шаблонов, замены и таймер отдыха
   startWorkout: (workoutId: WorkoutId, forceRampUp?: boolean) => void;
   startCustomWorkout: (templateId: string) => void;
@@ -172,9 +182,6 @@ function makeInitialSetsForExercises(
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(() => loadState());
-  const [visionSettings, setVisionSettings] = useState<VisionScannerSettings>(() =>
-    loadVisionSettings(),
-  );
   const stateRef = useRef<AppState>(state);
   stateRef.current = state;
 
@@ -262,11 +269,80 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [todayKey, updateDayLog],
   );
 
+  const toggleSupplementDone = useCallback(
+    (supplementId: string): boolean => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      const currentLog = stateRef.current.dailyLogs[todayKey] ?? createEmptyDailyLog();
+      const wasDone =
+        supplementId === 'creatine'
+          ? Boolean(currentLog.creatineDone || currentLog.supplementsDone?.creatine)
+          : Boolean(currentLog.supplementsDone?.[supplementId]);
+      const nextDone = !wasDone;
+      updateTodayLog((log) => {
+        const nextMap = { ...(log.supplementsDone ?? {}), [supplementId]: nextDone };
+        if (!nextDone) delete nextMap[supplementId];
+        return {
+          ...log,
+          supplementsDone: nextMap,
+          creatineDone: supplementId === 'creatine' ? nextDone : log.creatineDone,
+        };
+      });
+      return nextDone;
+    },
+    [todayKey, updateTodayLog],
+  );
+
   const toggleCreatine = useCallback(() => {
+    toggleSupplementDone('creatine');
+  }, [toggleSupplementDone]);
+
+  const toggleSupplementEnabled = useCallback((supplementId: string) => {
     const { soundEnabled, vibrationEnabled } = stateRef.current;
     playSoftTick(soundEnabled, vibrationEnabled);
-    updateTodayLog((log) => ({ ...log, creatineDone: !log.creatineDone }));
-  }, [updateTodayLog]);
+    setState((prev) => ({
+      ...prev,
+      supplements: prev.supplements.map((item) =>
+        item.id === supplementId ? { ...item, enabled: !item.enabled } : item,
+      ),
+    }));
+  }, []);
+
+  const addCustomSupplement = useCallback(
+    (draft: {
+      name: string;
+      dose: string;
+      timing: SupplementTiming;
+      color: SupplementColor;
+    }): SupplementItem | null => {
+      const name = draft.name.trim().slice(0, 36);
+      if (!name) return null;
+      const created: SupplementItem = {
+        id: `supp-custom-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        name,
+        dose: draft.dose.trim().slice(0, 24) || '1 порц.',
+        timing: draft.timing,
+        color: draft.color,
+        enabled: true,
+        isCustom: true,
+      };
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      setState((prev) => ({
+        ...prev,
+        supplements: [...prev.supplements, created],
+      }));
+      return created;
+    },
+    [],
+  );
+
+  const removeCustomSupplement = useCallback((supplementId: string) => {
+    setState((prev) => ({
+      ...prev,
+      supplements: prev.supplements.filter((item) => item.id !== supplementId || !item.isCustom),
+    }));
+  }, []);
 
   const addWater = useCallback(
     (ml: number) => {
@@ -288,6 +364,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { soundEnabled, vibrationEnabled } = stateRef.current;
     playSoftTick(soundEnabled, vibrationEnabled);
     updateTodayLog((log) => ({ ...log, sleepChecked: !log.sleepChecked }));
+  }, [updateTodayLog]);
+
+  const setTodaySleep = useCallback(
+    (bedTime: string, wakeTime: string) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      const sleep = buildSleepLog(bedTime, wakeTime);
+      updateTodayLog((log) => ({
+        ...log,
+        sleep,
+        sleepChecked: true,
+      }));
+    },
+    [updateTodayLog],
+  );
+
+  const clearTodaySleep = useCallback(() => {
+    updateTodayLog((log) => ({
+      ...log,
+      sleep: null,
+      sleepChecked: false,
+    }));
   }, [updateTodayLog]);
 
   const togglePlanB = useCallback(() => {
@@ -514,17 +612,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...prev,
       dislikedFoods: [...DEFAULT_DISLIKED_FOODS],
     }));
-  }, []);
-
-  const updateVisionSettings = useCallback((patch: Partial<VisionScannerSettings>) => {
-    setVisionSettings((prev) => {
-      const next: VisionScannerSettings = {
-        ...prev,
-        ...patch,
-      };
-      saveVisionSettings(next);
-      return next;
-    });
   }, []);
 
   const startWorkout = useCallback(
@@ -1150,13 +1237,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       state,
-      visionSettings,
       todayKey,
       todayLog,
       toggleCreatine,
+      toggleSupplementDone,
+      toggleSupplementEnabled,
+      addCustomSupplement,
+      removeCustomSupplement,
       addWater,
       resetWater,
       toggleSleep,
+      setTodaySleep,
+      clearTodaySleep,
       togglePlanB,
       setDayNote,
       toggleSickMode,
@@ -1172,7 +1264,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
-      updateVisionSettings,
       startWorkout,
       startCustomWorkout,
       saveCustomWorkout,
@@ -1212,13 +1303,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
-      visionSettings,
       todayKey,
       todayLog,
       toggleCreatine,
+      toggleSupplementDone,
+      toggleSupplementEnabled,
+      addCustomSupplement,
+      removeCustomSupplement,
       addWater,
       resetWater,
       toggleSleep,
+      setTodaySleep,
+      clearTodaySleep,
       togglePlanB,
       setDayNote,
       toggleSickMode,
@@ -1234,7 +1330,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
-      updateVisionSettings,
       startWorkout,
       startCustomWorkout,
       saveCustomWorkout,

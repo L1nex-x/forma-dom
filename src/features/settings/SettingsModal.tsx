@@ -1,12 +1,9 @@
 import {
-  Camera,
   Check,
   ChevronDown,
   Database,
   Download,
   Dumbbell,
-  Eye,
-  EyeOff,
   HeartPulse,
   Palette,
   RefreshCw,
@@ -32,13 +29,8 @@ import { ACCENTS, getThemeMeta, THEMES } from '../../design-system/themes';
 import { isNativeApp } from '../../storage/native';
 import { parseBackupJson } from '../../storage/storage';
 import { type AppUpdateInfo, checkForAppUpdate } from '../../storage/updater';
-import type { ColorMode, MotionIntensity, RestTimerPreset, VisionProvider } from '../../types/app';
+import type { ColorMode, MotionIntensity, RestTimerPreset } from '../../types/app';
 import { toDateKey } from '../../utils/dates';
-import {
-  GEMINI_MODEL_PRESETS,
-  hasVisionCredentials,
-  OPENAI_MODEL_PRESETS,
-} from '../../utils/foodVision';
 import { DislikesEditor } from '../nutrition/DislikesEditor';
 
 interface SettingsModalProps {
@@ -52,12 +44,11 @@ interface SettingsModalProps {
   onInstallPwa: () => void;
 }
 
-type SettingsSection = 'appearance' | 'training' | 'vision' | 'data';
+type SettingsSection = 'appearance' | 'training' | 'data';
 
 const SETTINGS_TABS: SegmentOption<SettingsSection>[] = [
   { id: 'appearance', label: 'Вид', icon: Palette },
   { id: 'training', label: 'Режим', icon: Dumbbell },
-  { id: 'vision', label: 'ИИ', icon: Camera },
   { id: 'data', label: 'Данные', icon: Database },
 ];
 
@@ -86,8 +77,6 @@ export const SettingsModal = memo(function SettingsModal({
 }: SettingsModalProps) {
   const {
     state,
-    visionSettings,
-    updateVisionSettings,
     updateRestTimerSettings,
     updateProfile,
     resetProfile,
@@ -112,7 +101,6 @@ export const SettingsModal = memo(function SettingsModal({
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [profileOpen, setProfileOpen] = useState(initialExpandProfile);
-  const [showApiKey, setShowApiKey] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
 
@@ -129,7 +117,6 @@ export const SettingsModal = memo(function SettingsModal({
   const isLightTheme = !getThemeMeta(state.appearance.theme).isDark;
   const fallbackAccentHex =
     ACCENTS.find((a) => a.id === state.appearance.accent)?.swatchHex ?? '#de9e3c';
-  const visionConnected = hasVisionCredentials(visionSettings);
 
   const numPatch = (raw: string, fallback: number): number => {
     const parsed = Number.parseFloat(raw.replace(',', '.'));
@@ -159,7 +146,7 @@ export const SettingsModal = memo(function SettingsModal({
     a.download = `forma-backup-${toDateKey()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMsg({ kind: 'ok', text: 'Бэкап JSON сохранён (API-ключи не экспортируются).' });
+    setStatusMsg({ kind: 'ok', text: 'Бэкап JSON сохранён.' });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -183,14 +170,6 @@ export const SettingsModal = memo(function SettingsModal({
     e.target.value = '';
   };
 
-  const handleProviderChange = (provider: VisionProvider) => {
-    const defaultModel = provider === 'gemini' ? GEMINI_MODEL_PRESETS[0] : OPENAI_MODEL_PRESETS[0];
-    updateVisionSettings({ provider, model: defaultModel });
-  };
-
-  const activeModelPresets =
-    visionSettings.provider === 'gemini' ? GEMINI_MODEL_PRESETS : OPENAI_MODEL_PRESETS;
-
   return (
     <ModalDialog
       open={open}
@@ -203,7 +182,7 @@ export const SettingsModal = memo(function SettingsModal({
     >
       {() => (
         <div className="space-y-4">
-          {/* Липкий переключатель 4 разделов настроек (всегда под пальцем при прокрутке) */}
+          {/* Липкий переключатель 3 разделов настроек (всегда под пальцем при прокрутке) */}
           <div className="sticky top-0 z-20 -mx-5 border-b border-line/70 bg-surface px-5 pt-0.5 pb-2.5">
             <SegmentedControl
               options={SETTINGS_TABS}
@@ -857,136 +836,6 @@ export const SettingsModal = memo(function SettingsModal({
                   )}
                 </details>
               </section>
-            </div>
-          )}
-
-          {/* ==================== 3. ИИ-СКАНЕР ЕДЫ И НЕЛЮБИМЫЕ ПРОДУКТЫ ==================== */}
-          {section === 'vision' && (
-            <div key="vision" className="animate-reveal space-y-4">
-              <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Camera className="h-4 w-4 text-accent-bright" />
-                    <h3 className="text-xs font-extrabold text-ink">ИИ-сканер еды по фото</h3>
-                  </div>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                      visionConnected ? 'bg-sage-soft text-sage' : 'bg-surface text-ink-subtle'
-                    }`}
-                  >
-                    {visionConnected ? 'Подключён' : 'Не задан'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleProviderChange('gemini')}
-                    className={`min-h-9 rounded-xl text-xs font-extrabold ${
-                      visionSettings.provider === 'gemini'
-                        ? 'btn-primary bg-accent text-accent-on'
-                        : 'btn-subtle bg-surface text-ink-muted'
-                    }`}
-                  >
-                    Google Gemini
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleProviderChange('openai-compatible')}
-                    className={`min-h-9 rounded-xl text-xs font-extrabold ${
-                      visionSettings.provider === 'openai-compatible'
-                        ? 'btn-primary bg-accent text-accent-on'
-                        : 'btn-subtle bg-surface text-ink-muted'
-                    }`}
-                  >
-                    OpenRouter / OpenAI
-                  </button>
-                </div>
-
-                <label className="block text-[11px] font-semibold text-ink-muted">
-                  API-ключ (хранится только локально)
-                  <div className="relative mt-1">
-                    <input
-                      type={showApiKey ? 'text' : 'password'}
-                      value={visionSettings.apiKey}
-                      onChange={(e) => updateVisionSettings({ apiKey: e.target.value.trim() })}
-                      placeholder={
-                        visionSettings.provider === 'gemini' ? 'AIzaSy...' : 'sk-or-v1-...'
-                      }
-                      className="min-h-10 w-full rounded-xl bg-surface py-2 pr-10 pl-3 font-mono text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowApiKey((v) => !v)}
-                      className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:text-ink"
-                      aria-label={showApiKey ? 'Скрыть ключ' : 'Показать ключ'}
-                    >
-                      {showApiKey ? (
-                        <EyeOff className="h-3.5 w-3.5" />
-                      ) : (
-                        <Eye className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </label>
-
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold text-ink-muted">
-                    Модель
-                    <input
-                      type="text"
-                      value={visionSettings.model}
-                      onChange={(e) => updateVisionSettings({ model: e.target.value })}
-                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-1">
-                    {activeModelPresets.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => updateVisionSettings({ model: preset })}
-                        className={`rounded-full px-2.5 py-1 font-mono text-[10px] font-bold ${
-                          visionSettings.model === preset
-                            ? 'bg-accent-soft text-accent-bright'
-                            : 'bg-surface text-ink-muted hover:text-ink'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {visionSettings.provider === 'openai-compatible' && (
-                  <label className="block text-[11px] font-semibold text-ink-muted">
-                    Base URL (OpenRouter / OpenAI-совместимый)
-                    <input
-                      type="url"
-                      value={visionSettings.openaiBaseUrl}
-                      onChange={(e) => updateVisionSettings({ openaiBaseUrl: e.target.value })}
-                      placeholder="https://openrouter.ai/api/v1"
-                      className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
-                    />
-                  </label>
-                )}
-
-                <label className="block text-[11px] font-semibold text-ink-muted">
-                  Свой прокси-эндпоинт (необязательно)
-                  <input
-                    type="url"
-                    value={visionSettings.proxyUrl}
-                    onChange={(e) => updateVisionSettings({ proxyUrl: e.target.value })}
-                    placeholder="https://my-worker.example.com/analyze-food"
-                    className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
-                  />
-                </label>
-
-                <p className="text-[10.5px] leading-relaxed text-ink-subtle">
-                  Фото сжимается на телефоне до ~150 КБ и отправляется напрямую провайдеру. Ключ
-                  никогда не попадает в JSON-бэкап.
-                </p>
-              </section>
 
               <section className="rounded-[22px] bg-surface-raised/65 p-3.5">
                 <DislikesEditor compact />
@@ -994,7 +843,7 @@ export const SettingsModal = memo(function SettingsModal({
             </div>
           )}
 
-          {/* ==================== 4. ОБНОВЛЕНИЯ И ДАННЫЕ ==================== */}
+          {/* ==================== 3. ОБНОВЛЕНИЯ И ДАННЫЕ ==================== */}
           {section === 'data' && (
             <div key="data" className="animate-reveal space-y-4">
               <section className="rounded-[22px] bg-surface-raised/65 p-3.5">

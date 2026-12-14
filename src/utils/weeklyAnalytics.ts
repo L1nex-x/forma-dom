@@ -27,6 +27,8 @@ export interface WeeklyRecapStats {
   trackedNutritionDays: number;
   waterGoalDays: number;
   creatineDays: number;
+  avgSleepMinutes: number | null;
+  trackedSleepDays: number;
   weightDeltaKg: number | null;
 }
 
@@ -147,13 +149,19 @@ export function computeWeeklyRecap(state: AppState): WeeklyRecapStats {
   let trackedNutritionDays = 0;
   let waterGoalDays = 0;
   let creatineDays = 0;
+  let sleepMinutesSum = 0;
+  let trackedSleepDays = 0;
   const waterGoalMl = Math.round(state.profile.waterLiters * 1000 * 0.85);
 
   for (const dateKey of last7Keys) {
     const dayLog = state.dailyLogs[dateKey];
     if (!dayLog) continue;
-    if (dayLog.creatineDone) creatineDays += 1;
+    if (dayLog.creatineDone || dayLog.supplementsDone?.creatine) creatineDays += 1;
     if (dayLog.waterMl >= waterGoalMl) waterGoalDays += 1;
+    if (dayLog.sleep && dayLog.sleep.durationMinutes > 0) {
+      sleepMinutesSum += dayLog.sleep.durationMinutes;
+      trackedSleepDays += 1;
+    }
 
     const totals = calculateDailyNutritionTotals(
       dayLog.selectedMealPlanId,
@@ -189,6 +197,8 @@ export function computeWeeklyRecap(state: AppState): WeeklyRecapStats {
     trackedNutritionDays,
     waterGoalDays,
     creatineDays,
+    avgSleepMinutes: trackedSleepDays > 0 ? Math.round(sleepMinutesSum / trackedSleepDays) : null,
+    trackedSleepDays,
     weightDeltaKg,
   };
 }

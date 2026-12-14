@@ -35,6 +35,7 @@ type RecipeSmartFilter =
 type RecipeSortMode = 'default' | 'time' | 'kcal' | 'protein';
 
 const PORTION_OPTIONS = [1, 1.5, 2] as const;
+const DEFAULT_RECIPE_GRAMS = 300;
 
 const SORT_LABELS: Record<RecipeSortMode, string> = {
   default: 'По порядку',
@@ -56,19 +57,45 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
   dislikedHits: string[];
   onToggleFavorite: (id: string) => void;
   onStartTimer: (sec: number, label: string) => void;
-  onLogRecipe: (recipe: Recipe, multiplier: number, e: React.MouseEvent<HTMLButtonElement>) => void;
+  onLogRecipe: (
+    recipe: Recipe,
+    grams: number,
+    ratio: number,
+    e: React.MouseEvent<HTMLButtonElement>,
+  ) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [multiplier, setMultiplier] = useState<number>(1);
+  const [gramsOverride, setGramsOverride] = useState<number | null>(null);
+  const [gramsText, setGramsText] = useState(String(DEFAULT_RECIPE_GRAMS));
   const [loggedJustNow, setLoggedJustNow] = useState(false);
 
-  const scaledKcal = Math.round(recipe.kcal * multiplier);
-  const scaledProtein = Math.round(recipe.protein * multiplier);
-  const scaledFat = Math.round(recipe.fat * multiplier);
-  const scaledCarbs = Math.round(recipe.carbs * multiplier);
+  const effectiveGrams =
+    gramsOverride !== null ? gramsOverride : Math.round(DEFAULT_RECIPE_GRAMS * multiplier);
+  const effectiveRatio = effectiveGrams / DEFAULT_RECIPE_GRAMS;
+
+  const scaledKcal = Math.round(recipe.kcal * effectiveRatio);
+  const scaledProtein = Math.round(recipe.protein * effectiveRatio);
+  const scaledFat = Math.round(recipe.fat * effectiveRatio);
+  const scaledCarbs = Math.round(recipe.carbs * effectiveRatio);
+
+  const handleManualGrams = (raw: string) => {
+    const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+    setGramsText(digits);
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setGramsOverride(Math.max(20, Math.min(2500, parsed)));
+    }
+  };
+
+  const handleSelectMultiplier = (m: number) => {
+    setGramsOverride(null);
+    setMultiplier(m);
+    setGramsText(String(Math.round(DEFAULT_RECIPE_GRAMS * m)));
+  };
 
   const handleLogClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    onLogRecipe(recipe, multiplier, e);
+    onLogRecipe(recipe, effectiveGrams, effectiveRatio, e);
     setLoggedJustNow(true);
     window.setTimeout(() => setLoggedJustNow(false), 1800);
   };
@@ -140,22 +167,37 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
                 <span className="rounded-full bg-surface-raised px-2 py-0.5">У {scaledCarbs}</span>
               </div>
 
-              <div className="inline-flex rounded-full bg-surface-raised p-0.5">
-                {PORTION_OPTIONS.map((m) => {
-                  const active = multiplier === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMultiplier(m)}
-                      className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.94] ${
-                        active ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
-                      }`}
-                    >
-                      ×{String(m).replace('.', ',')}
-                    </button>
-                  );
-                })}
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex rounded-full bg-surface-raised p-0.5">
+                  {PORTION_OPTIONS.map((m) => {
+                    const active = gramsOverride === null && multiplier === m;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => handleSelectMultiplier(m)}
+                        className={`rounded-full px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.94] ${
+                          active ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        ×{String(m).replace('.', ',')}
+                      </button>
+                    );
+                  })}
+                </div>
+                <label className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-subtle">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={gramsText}
+                    onChange={(e) => handleManualGrams(e.target.value)}
+                    onBlur={() => setGramsText(String(effectiveGrams))}
+                    aria-label={`Вес порции для ${recipe.title}`}
+                    className="w-11 bg-transparent text-center font-mono text-[11px] font-extrabold text-ink tabular-nums focus:outline-none"
+                  />
+                  <span>г</span>
+                </label>
               </div>
             </div>
 
@@ -163,13 +205,18 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
 
             <div>
               <p className="text-xs font-extrabold text-ink">
-                Ингредиенты{multiplier !== 1 ? ` (×${String(multiplier).replace('.', ',')})` : ''}
+                Ингредиенты
+                {gramsOverride !== null
+                  ? ` (${effectiveGrams} г)`
+                  : multiplier !== 1
+                    ? ` (×${String(multiplier).replace('.', ',')})`
+                    : ''}
               </p>
               <ul className="mt-1.5 space-y-1">
                 {recipe.ingredients.map((ing) => (
                   <li key={ing} className="flex gap-2 text-xs text-ink-muted">
                     <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent-bright" />
-                    <span>{scaleIngredientLine(ing, multiplier)}</span>
+                    <span>{scaleIngredientLine(ing, effectiveRatio)}</span>
                   </li>
                 ))}
               </ul>
@@ -301,18 +348,16 @@ export function RecipesSection() {
   );
 
   const handleLogRecipe = useCallback(
-    (recipe: Recipe, multiplier: number, e: React.MouseEvent<HTMLButtonElement>) => {
-      const multLabel =
-        multiplier === 1 ? '1 порц.' : `×${String(multiplier).replace('.', ',')} порц.`;
+    (recipe: Recipe, grams: number, ratio: number, e: React.MouseEvent<HTMLButtonElement>) => {
       addFreeFoodEntries([
         {
           name: recipe.title,
-          grams: Math.round(300 * multiplier),
-          unitSummary: multLabel,
-          kcal: Math.round(recipe.kcal * multiplier),
-          protein: Math.round(recipe.protein * multiplier),
-          fat: Math.round(recipe.fat * multiplier),
-          carbs: Math.round(recipe.carbs * multiplier),
+          grams,
+          unitSummary: `${grams} г`,
+          kcal: Math.round(recipe.kcal * ratio),
+          protein: Math.round(recipe.protein * ratio),
+          fat: Math.round(recipe.fat * ratio),
+          carbs: Math.round(recipe.carbs * ratio),
           source: 'recipe',
         },
       ]);

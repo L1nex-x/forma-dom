@@ -34,6 +34,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build Capacitor OTA bundle (base='/') & generate ota/manifest.json
+        env:
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
@@ -86,6 +88,8 @@ jobs:
           '
 
       - name: Build Web PWA bundle (base='/forma-dom/')
+        env:
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
         run: pnpm build
 
       - name: Attach OTA channel files to dist/ota/
