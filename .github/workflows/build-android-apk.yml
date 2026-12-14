@@ -98,10 +98,11 @@ jobs:
         working-directory: android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease -PandroidVersionCode=${{ steps.version.outputs.version_code }}
+          ./gradlew clean assembleRelease -PandroidVersionCode=${{ steps.version.outputs.version_code }}
 
       - name: Package named APK
         run: |
+          set -euo pipefail
           APK_SOURCE="android/app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SOURCE" ]; then
             echo "Release APK not found at $APK_SOURCE"
@@ -110,6 +111,78 @@ jobs:
           fi
           cp "$APK_SOURCE" "release-artifacts/Forma-v${{ steps.version.outputs.app_version }}.apk"
           ls -lh release-artifacts/
+
+      - name: Validate APK integrity, zipalign, v1/v2/v3 signature & manifest
+        run: |
+          set -euo pipefail
+          APK_PATH="release-artifacts/Forma-v${{ steps.version.outputs.app_version }}.apk"
+          EXPECTED_VERSION="${{ steps.version.outputs.app_version }}"
+          EXPECTED_VCODE="${{ steps.version.outputs.version_code }}"
+          EXPECTED_CERT_SHA256="6dd7727c0dce04048d578c32e0c367df6cc92e0bc1e205b27592f98f8a7ca750"
+
+          echo "=== 1. File size, SHA-256 & ZIP integrity ==="
+          ls -lh "$APK_PATH"
+          sha256sum "$APK_PATH"
+          unzip -t -q "$APK_PATH"
+          echo "ZIP integrity OK"
+
+          echo "=== Locate latest Android SDK build-tools ==="
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          AAPT2="$BUILD_TOOLS/aapt2"
+
+          echo "=== 2. Verify 4-byte & page alignment (zipalign -c -p -v 4) ==="
+          ZIPALIGN_OUT=$("$ZIPALIGN" -c -p -v 4 "$APK_PATH")
+          printf '%s\n' "$ZIPALIGN_OUT" | tail -n 25
+          echo "zipalign verification OK"
+
+          echo "=== 3. Verify resources.arsc uncompressed & 4-byte aligned ==="
+          python3 - "$APK_PATH" <<'PY'
+          import struct, sys, zipfile
+          p = sys.argv[1]
+          with open(p, "rb") as f:
+              raw = f.read()
+          with zipfile.ZipFile(p, "r") as zf:
+              info = zf.getinfo("resources.arsc")
+              lh = info.header_offset
+              nlen, elen = struct.unpack_from("<HH", raw, lh + 26)
+              data_off = lh + 30 + nlen + elen
+              print(f"resources.arsc: compress_type={info.compress_type}, data_offset={data_off}, mod4={data_off % 4}")
+              assert info.compress_type == 0, "resources.arsc MUST be uncompressed (STORED)"
+              assert data_off % 4 == 0, "resources.arsc MUST be 4-byte aligned"
+          PY
+
+          echo "=== 4. Verify APK signature (apksigner verify --verbose --print-certs) ==="
+          VERIFY_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")
+          printf '%s\n' "$VERIFY_OUT"
+          printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v1 scheme (JAR signing): true" || {
+            echo "ERROR: APK Signature Scheme v1 verification failed!"
+            exit 1
+          }
+          printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" || {
+            echo "ERROR: APK Signature Scheme v2 verification failed!"
+            exit 1
+          }
+          printf '%s\n' "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" || {
+            echo "ERROR: APK Signature Scheme v3 verification failed!"
+            exit 1
+          }
+          printf '%s\n' "$VERIFY_OUT" | grep -qi "$EXPECTED_CERT_SHA256" || {
+            echo "ERROR: Signing certificate SHA-256 does not match permanent keystore ($EXPECTED_CERT_SHA256)!"
+            exit 1
+          }
+          echo "apksigner v1+v2+v3 & permanent cert SHA-256 OK"
+
+          echo "=== 5. Verify AndroidManifest badging (aapt2 dump badging) ==="
+          BADGING_OUT=$("$AAPT2" dump badging "$APK_PATH")
+          printf '%s\n' "$BADGING_OUT" | sed -n '1,40p'
+          printf '%s\n' "$BADGING_OUT" | grep -q "package: name='app.forma.dom' versionCode='$EXPECTED_VCODE' versionName='$EXPECTED_VERSION'" || {
+            echo "ERROR: Package / versionCode / versionName mismatch in AndroidManifest!"
+            exit 1
+          }
+          echo "aapt2 badging verification OK"
 
       - name: Upload APK & OTA bundle workflow artifacts
         uses: actions/upload-artifact@v4
