@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   Eye,
+  Gauge,
   History,
   Minus,
   Plus,
@@ -21,6 +22,7 @@ import { formatShortDate } from '../../utils/dates';
 import type { ExerciseProgressionAdvice } from '../../utils/progressionEngine';
 import type { ExerciseHistoryEntry } from '../../utils/workoutStats';
 import { ExerciseDiagram } from './ExerciseDiagram';
+import { StaticHoldTimer, TempoMetronome } from './TempoStaticTimer';
 
 interface ExerciseCardProps {
   exercise: Exercise;
@@ -38,8 +40,11 @@ interface ExerciseCardProps {
   canRevertLevelUp?: { fromExerciseId: string; fromExerciseName: string } | null;
   showProgressionHints: boolean;
   showEyeSafetyHint: boolean;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
   onStartWorkout: () => void;
   onOpenSwap: () => void;
+  onOpenHistory: (exercise: Exercise) => void;
   onUpdateSet: (exerciseId: string, setIndex: number, patch: Partial<SetLog>) => void;
   onToggleSetComplete: (
     exerciseId: string,
@@ -53,7 +58,6 @@ interface ExerciseCardProps {
   onRevertLevelUp?: (prevExerciseId: string) => void;
   onAcceptStepDown?: (prevExerciseId: string) => void;
   onCopyLast: (exerciseId: string) => void;
-  onStartPlankTimer: (seconds: number, label: string) => void;
   onStartRestTimer?: (seconds: number) => void;
   onJumpNext: () => void;
 }
@@ -129,8 +133,11 @@ export const ExerciseCard = memo(function ExerciseCard({
   canRevertLevelUp,
   showProgressionHints,
   showEyeSafetyHint,
+  soundEnabled,
+  vibrationEnabled,
   onStartWorkout,
   onOpenSwap,
+  onOpenHistory,
   onUpdateSet,
   onToggleSetComplete,
   onSetEffort,
@@ -138,7 +145,6 @@ export const ExerciseCard = memo(function ExerciseCard({
   onRevertLevelUp,
   onAcceptStepDown,
   onCopyLast,
-  onStartPlankTimer,
   onStartRestTimer,
   onJumpNext,
 }: ExerciseCardProps) {
@@ -146,6 +152,10 @@ export const ExerciseCard = memo(function ExerciseCard({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [expandedDone, setExpandedDone] = useState(false);
+  const hasTempoCue = /темп|пауза/i.test(
+    `${progression.targetLoad} ${sets[0]?.load ?? ''} ${exercise.shortCue}`,
+  );
+  const [tempoOpen, setTempoOpen] = useState(false);
 
   const completedCount = sets.filter((s) => s.completed).length;
   const allDone = sets.length > 0 && completedCount === sets.length;
@@ -234,7 +244,15 @@ export const ExerciseCard = memo(function ExerciseCard({
           </div>
 
           <h3 className="font-display mt-1 text-[19px] leading-snug font-extrabold tracking-[-0.02em] text-ink">
-            {exercise.name}
+            <button
+              type="button"
+              onClick={() => onOpenHistory(exercise)}
+              className="group inline-flex max-w-full items-center gap-1.5 text-left hover:text-accent-bright active:opacity-80"
+              title="Открыть историю и рекорды упражнения"
+            >
+              <span>{exercise.name}</span>
+              <History className="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-colors group-hover:text-accent-bright" />
+            </button>
           </h3>
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs font-semibold text-ink-muted tabular-nums">
@@ -281,6 +299,22 @@ export const ExerciseCard = memo(function ExerciseCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {isSessionActive && !exercise.isTimed && (
+            <button
+              type="button"
+              onClick={() => setTempoOpen((v) => !v)}
+              aria-pressed={tempoOpen}
+              aria-label="Метроном темпа"
+              className={`btn-subtle flex h-9 w-9 items-center justify-center rounded-full ${
+                tempoOpen || hasTempoCue
+                  ? 'bg-accent-soft text-accent-bright'
+                  : 'bg-surface-raised text-ink-muted hover:text-ink'
+              }`}
+              title="Метроном темпа (Вниз · Пауза · Вверх)"
+            >
+              <Gauge className="h-3.5 w-3.5" />
+            </button>
+          )}
           {isSessionActive && onStartRestTimer && (
             <button
               type="button"
@@ -304,11 +338,14 @@ export const ExerciseCard = memo(function ExerciseCard({
           <button
             type="button"
             onClick={onOpenSwap}
-            className="btn-subtle flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3 text-[11px] font-bold text-ink-muted hover:text-ink"
+            className={`btn-subtle flex h-9 items-center justify-center gap-1.5 rounded-full bg-surface-raised text-[11px] font-bold text-ink-muted hover:text-ink ${
+              isSessionActive ? 'w-9' : 'px-3'
+            }`}
             aria-label={`Заменить упражнение ${exercise.name}`}
+            title="Заменить упражнение"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
-            <span className="hidden min-[360px]:inline">Заменить</span>
+            {!isSessionActive && <span className="hidden min-[360px]:inline">Заменить</span>}
           </button>
         </div>
       </div>
@@ -422,24 +459,31 @@ export const ExerciseCard = memo(function ExerciseCard({
       {isSessionActive ? (
         <div className="mt-3">
           {exercise.isTimed && (
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-sage-soft px-3.5 py-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sage">
-                <Timer className="h-3.5 w-3.5" />
-                Таймер подхода
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {[30, 45, 60].map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => onStartPlankTimer(sec, `${exercise.name} · ${sec}с`)}
-                    className="rounded-full bg-sage px-3 py-1 font-mono text-xs font-extrabold text-sage-on tabular-nums active:scale-[0.94]"
-                  >
-                    {sec}с
-                  </button>
-                ))}
-              </div>
-            </div>
+            <StaticHoldTimer
+              targetSeconds={
+                sets[Math.max(currentActiveSetIdx, 0)]?.reps ??
+                progression.targetReps ??
+                exercise.defaultReps
+              }
+              soundEnabled={soundEnabled}
+              vibrationEnabled={vibrationEnabled}
+              onApplySeconds={(actualSec) => {
+                const targetIdx = Math.max(currentActiveSetIdx, 0);
+                onUpdateSet(exercise.id, targetIdx, { reps: actualSec });
+              }}
+            />
+          )}
+
+          {!exercise.isTimed && tempoOpen && (
+            <TempoMetronome
+              defaultPreset={/пауза\s*2|2с/i.test(progression.targetLoad) ? '3-2-1' : '3-1-1'}
+              soundEnabled={soundEnabled}
+              vibrationEnabled={vibrationEnabled}
+              onApplyReps={(reps) => {
+                const targetIdx = Math.max(currentActiveSetIdx, 0);
+                onUpdateSet(exercise.id, targetIdx, { reps });
+              }}
+            />
           )}
 
           {/* Заголовок таблицы подходов */}

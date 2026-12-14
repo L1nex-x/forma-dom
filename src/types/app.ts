@@ -160,6 +160,44 @@ export interface SavedFoodTemplate {
   carbs: number;
 }
 
+export interface MealComboItem {
+  id: string;
+  foodId?: string;
+  name: string;
+  grams: number;
+  isLiquid?: boolean;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
+export interface MealCombo {
+  id: string;
+  name: string;
+  items: MealComboItem[];
+  totalGrams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+export type ProgressPhotoPose = 'front' | 'side' | 'back';
+
+export interface ProgressPhotoMeta {
+  id: string;
+  dateKey: string;
+  pose: ProgressPhotoPose;
+  weightKg?: number;
+  createdAt: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+}
+
 export type EffortRating = 'easy' | 'normal' | 'hard' | 'limit';
 export type SessionEffortRating = 'easy' | 'normal' | 'hard' | 'too-hard';
 
@@ -341,8 +379,16 @@ export interface FreeFoodEntry {
   protein: number;
   fat: number;
   carbs: number;
-  /** Источник записи: текст, онлайн-поиск, фото-сканер ИИ, рецепт, повтор или старая столовая */
-  source?: 'text' | 'online' | 'photo' | 'recipe' | 'favorite' | 'legacy-cafeteria';
+  /** Источник записи: текст, онлайн-поиск, фото-сканер ИИ, рецепт, комбо, добор, повтор или старая столовая */
+  source?:
+    | 'text'
+    | 'online'
+    | 'photo'
+    | 'recipe'
+    | 'combo'
+    | 'topup'
+    | 'favorite'
+    | 'legacy-cafeteria';
   /** Распознанные компоненты блюда (для фото-сканера) */
   components?: string[];
   /** Уровень уверенности модели */
@@ -434,6 +480,7 @@ export interface BodyMeasurementEntry {
   bicepsCm?: number;
   waistCm?: number;
   thighCm?: number;
+  calfCm?: number;
   note?: string;
 }
 
@@ -498,6 +545,8 @@ export interface AppState {
   favoriteRecipeIds: string[];
   /** Избранные/закреплённые блюда для быстрого повтора в 1 тап */
   favoriteFoods: SavedFoodTemplate[];
+  /** Пользовательские «комбо-блюда» из 2+ позиций для добавления в 1 тап */
+  mealCombos: MealCombo[];
   /** Настройки умного таймера отдыха */
   restTimerSettings: RestTimerSettings;
   /** Ежедневный список добавок (встроенный каталог + пользовательские) */

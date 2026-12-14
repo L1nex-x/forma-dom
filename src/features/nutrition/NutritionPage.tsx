@@ -3,11 +3,14 @@ import {
   BookOpen,
   Camera,
   Check,
+  CheckCircle2,
   ChefHat,
   ChevronDown,
+  Layers,
   Pencil,
   PenLine,
   Pill,
+  Plus,
   Repeat2,
   Sparkles,
 } from 'lucide-react';
@@ -25,10 +28,13 @@ import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
+import type { FreeFoodEntry, MealCombo } from '../../types/app';
 import { computeCalorieCoach } from '../../utils/calorieCoach';
 import { CalorieCoachBanner } from './CalorieCoachBanner';
 import { DislikesEditor } from './DislikesEditor';
+import { EveningTopUpSheet } from './EveningTopUpSheet';
 import { FreeFoodSection } from './FreeFoodSection';
+import { MealComboBuilderModal, MealComboPreviewModal } from './MealComboModal';
 import { QuickRepeatFoodModal } from './QuickRepeatFoodModal';
 import { RecipeMatcherSection } from './RecipeMatcherSection';
 import { RecipesSection } from './RecipesSection';
@@ -84,6 +90,15 @@ export function NutritionPage({
   const [goalProtMin, setGoalProtMin] = useState('');
   const [goalProtMax, setGoalProtMax] = useState('');
   const [localFocusTick, setLocalFocusTick] = useState(0);
+  // Комбо-блюда и Добор дня (ленивый mount — 0 нагрузки на переключение вкладки)
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [topUpMounted, setTopUpMounted] = useState(false);
+  const [previewCombo, setPreviewCombo] = useState<MealCombo | null>(null);
+  const [previewComboMounted, setPreviewComboMounted] = useState(false);
+  const [builderComboOpen, setBuilderComboOpen] = useState(false);
+  const [builderComboMounted, setBuilderComboMounted] = useState(false);
+  const [editingCombo, setEditingCombo] = useState<MealCombo | null>(null);
+  const [prefillComboEntries, setPrefillComboEntries] = useState<FreeFoodEntry[] | null>(null);
 
   const profile = state.profile;
   const calorieCoach = useMemo(() => computeCalorieCoach(state, todayKey), [state, todayKey]);
@@ -128,6 +143,8 @@ export function NutritionPage({
   );
   const kcalMid = Math.round((profile.kcalMin + profile.kcalMax) / 2);
   const kcalRemaining = Math.max(0, profile.kcalMin - totals.kcal);
+  const proteinRemaining = Math.max(0, profile.proteinMin - totals.protein);
+  const isDailyGoalClosed = kcalRemaining <= 90 && proteinRemaining <= 10;
   const kcalRatio = Math.min(1, totals.kcal / Math.max(1, kcalMid));
   const proteinRatio = Math.min(1, totals.protein / Math.max(1, profile.proteinMax));
   const fatRatio = Math.min(1, totals.fat / Math.max(1, profile.fatMax));
@@ -325,15 +342,111 @@ export function NutritionPage({
       {/* ==================== 2. КОНТЕНТ ПОДРАЗДЕЛА ==================== */}
       <div key={subTab} className="animate-reveal mt-3">
         {subTab === 'log' && (
-          <FreeFoodSection
-            autoFocus={focusSignal + localFocusTick > 0}
-            focusKey={focusSignal + localFocusTick}
-            onOpenPhotoScanner={onOpenPhotoScanner}
-            onOpenRepeat={() => {
-              setRepeatMounted(true);
-              setRepeatOpen(true);
-            }}
-          />
+          <div className="space-y-4">
+            {/* Компактная плашка «Добор дня» (0 тяжёлых расчётов до открытия шторки) */}
+            {isDailyGoalClosed ? (
+              <div className="flex items-center justify-between gap-2 rounded-2xl bg-sage-soft/75 px-3.5 py-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-extrabold text-sage">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  Цель дня закрыта
+                </span>
+                <span className="font-mono text-[11px] font-bold text-ink-muted tabular-nums">
+                  {totals.kcal} ккал · Б {totals.protein} г
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-surface px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-ink-muted">Добор дня</p>
+                  <p className="mt-0.5 truncate font-mono text-xs font-extrabold text-ink tabular-nums">
+                    {kcalRemaining > 0 && proteinRemaining > 0
+                      ? `Осталось ${kcalRemaining} ккал · ${proteinRemaining} г белка`
+                      : kcalRemaining > 0
+                        ? `Осталось ${kcalRemaining} ккал`
+                        : `Добрать ${proteinRemaining} г белка`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTopUpMounted(true);
+                    setTopUpOpen(true);
+                  }}
+                  className="btn-subtle inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-xs font-extrabold text-accent-bright"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Подобрать
+                </button>
+              </div>
+            )}
+
+            {/* Полоса «Мои комбо» в 1 тап + быстрое создание */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink-muted">
+                  <Layers className="h-3.5 w-3.5 text-accent-bright" />
+                  Мои комбо
+                  {state.mealCombos.length > 0 && (
+                    <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                      ({state.mealCombos.length})
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCombo(null);
+                    setPrefillComboEntries(null);
+                    setBuilderComboMounted(true);
+                    setBuilderComboOpen(true);
+                  }}
+                  className="btn-subtle inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-3 text-[11px] font-extrabold text-accent-bright"
+                >
+                  <Plus className="h-3 w-3 stroke-[2.75]" />
+                  Комбо
+                </button>
+              </div>
+
+              {state.mealCombos.length > 0 && (
+                <div className="no-scrollbar -mx-4 flex snap-x snap-proximity gap-2 overflow-x-auto px-4 pb-0.5">
+                  {state.mealCombos.map((combo) => (
+                    <button
+                      key={combo.id}
+                      type="button"
+                      onClick={() => {
+                        setPreviewComboMounted(true);
+                        setPreviewCombo(combo);
+                      }}
+                      className="btn-subtle flex max-w-[14rem] shrink-0 snap-start flex-col rounded-2xl bg-surface px-3.5 py-2.5 text-left"
+                    >
+                      <span className="w-full truncate text-xs font-extrabold text-ink">
+                        {combo.name}
+                      </span>
+                      <span className="mt-0.5 font-mono text-[10.5px] font-bold text-accent-bright tabular-nums">
+                        {combo.kcal} ккал · Б {combo.protein} · {combo.totalGrams}г
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <FreeFoodSection
+              autoFocus={focusSignal + localFocusTick > 0}
+              focusKey={focusSignal + localFocusTick}
+              onOpenPhotoScanner={onOpenPhotoScanner}
+              onOpenRepeat={() => {
+                setRepeatMounted(true);
+                setRepeatOpen(true);
+              }}
+              onSaveTodayAsCombo={(entries) => {
+                setEditingCombo(null);
+                setPrefillComboEntries(entries);
+                setBuilderComboMounted(true);
+                setBuilderComboOpen(true);
+              }}
+            />
+          </div>
         )}
 
         {subTab === 'plans' && (
@@ -599,6 +712,33 @@ export function NutritionPage({
             </button>
           </form>
         </ModalDialog>
+      )}
+
+      {/* Умный офлайн-подбор «Добор дня» */}
+      {topUpMounted && <EveningTopUpSheet open={topUpOpen} onClose={() => setTopUpOpen(false)} />}
+
+      {/* 1-тап предпросмотр и запись комбо-блюда */}
+      {previewComboMounted && (
+        <MealComboPreviewModal
+          combo={previewCombo}
+          onClose={() => setPreviewCombo(null)}
+          onEdit={(c) => {
+            setEditingCombo(c);
+            setPrefillComboEntries(null);
+            setBuilderComboMounted(true);
+            setBuilderComboOpen(true);
+          }}
+        />
+      )}
+
+      {/* Конструктор / редактирование комбо-блюда */}
+      {builderComboMounted && (
+        <MealComboBuilderModal
+          open={builderComboOpen}
+          editingCombo={editingCombo}
+          prefillFromToday={prefillComboEntries}
+          onClose={() => setBuilderComboOpen(false)}
+        />
       )}
     </div>
   );

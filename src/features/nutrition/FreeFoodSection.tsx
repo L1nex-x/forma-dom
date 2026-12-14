@@ -4,6 +4,7 @@ import {
   Globe,
   Heart,
   ImagePlus,
+  Layers,
   Minus,
   Plus,
   RefreshCw,
@@ -57,6 +58,7 @@ interface FreeFoodSectionProps {
   focusKey?: number;
   onOpenPhotoScanner: (file?: File) => void;
   onOpenRepeat?: () => void;
+  onSaveTodayAsCombo?: (entries: FreeFoodEntry[]) => void;
 }
 
 function toEditableDraft(d: ParsedFoodDraft, idx: number): EditableDraft {
@@ -144,6 +146,18 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
                 Интернет
               </span>
             )}
+            {entry.source === 'combo' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-bright">
+                <Layers className="h-2.5 w-2.5" />
+                Комбо
+              </span>
+            )}
+            {entry.source === 'topup' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
+                <Sparkles className="h-2.5 w-2.5" />
+                Добор
+              </span>
+            )}
           </div>
           <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
             {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
@@ -217,6 +231,7 @@ export function FreeFoodSection({
   focusKey = 0,
   onOpenPhotoScanner,
   onOpenRepeat,
+  onSaveTodayAsCombo,
 }: FreeFoodSectionProps) {
   const {
     state,
@@ -1144,7 +1159,17 @@ export function FreeFoodSection({
               </p>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {onSaveTodayAsCombo && todayEntries.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => onSaveTodayAsCombo(todayEntries)}
+                className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-[11px] font-extrabold text-accent-bright"
+              >
+                <Layers className="h-3 w-3" />
+                Сохранить как комбо
+              </button>
+            )}
             {onOpenRepeat && (
               <button
                 type="button"

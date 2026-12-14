@@ -9,6 +9,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Обязательно регистрируем кастомные Capacitor-плагины ДО super.onCreate(...)
+        registerPlugin(RestTimerPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }
@@ -22,5 +24,12 @@ public class MainActivity extends BridgeActivity {
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setJavaScriptCanOpenWindowsAutomatically(true);
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Когда пользователь вернулся в «Форму», автоматически убираем уведомление «Отдых завершён»
+        RestTimerService.clearDoneNotification(this);
     }
 }

@@ -28,7 +28,9 @@ import { RollingNumber } from '../../design-system/RollingNumber';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
 import type { SupplementItem, TabId, WorkoutId } from '../../types/app';
 import { calculateWeekStreak, formatRussianDateLong, toDateKey } from '../../utils/dates';
+import { computeDailyReadiness } from '../../utils/readinessEngine';
 import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
+import { ReadinessSheet } from './ReadinessSheet';
 import { SickModeSheet } from './SickModeSheet';
 import { SleepTrackerModal } from './SleepTrackerModal';
 import { SupplementsCatalogModal } from './SupplementsCatalogModal';
@@ -74,6 +76,8 @@ export function TodayPage({
   const [sickSheetOpen, setSickSheetOpen] = useState(false);
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [supplementsModalOpen, setSupplementsModalOpen] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
+  const [readinessMounted, setReadinessMounted] = useState(false);
   // 2-кадровый mount нижней полосы питания (ниже первого экрана) для 0 Long Tasks на 4× CPU throttling
   const [belowFoldReady, setBelowFoldReady] = useState(false);
 
@@ -161,6 +165,7 @@ export function TodayPage({
 
   const sleepLog = todayLog.sleep ?? null;
   const sleepQuality = sleepLog ? getSleepQualityMeta(sleepLog.durationMinutes) : null;
+  const readiness = useMemo(() => computeDailyReadiness(state, todayKey), [state, todayKey]);
 
   const outerRingProgress = sickActive
     ? todayLog.sleepChecked
@@ -227,26 +232,52 @@ export function TodayPage({
       {/* ==================== 1. FULL-BLEED АТМОСФЕРНЫЙ HERO ==================== */}
       <section className={`-mx-4 -mt-2 px-4 pt-3 pb-5 ${heroAuraClass}`}>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] font-semibold text-ink-muted">{formatRussianDateLong(today)}</p>
-          <button
-            type="button"
-            onClick={() => onGoToTab('progress')}
-            className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold ${
-              sickActive
-                ? 'bg-pause-soft text-pause-bright'
-                : weekStreak > 0
-                  ? 'bg-accent-soft text-accent-bright'
-                  : 'bg-surface text-ink-muted'
-            }`}
-          >
-            {sickActive ? (
-              <ShieldCheck className="h-3.5 w-3.5" />
-            ) : (
-              <Flame className="h-3.5 w-3.5 text-accent-bright" />
-            )}
-            <span className="font-mono tabular-nums">{weekStreak}</span>
-            <span>{sickActive ? 'пауза' : 'нед.'}</span>
-          </button>
+          <p className="min-w-0 truncate text-[13px] font-semibold text-ink-muted">
+            {formatRussianDateLong(today)}
+          </p>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setReadinessMounted(true);
+                setReadinessOpen(true);
+              }}
+              aria-label={`Готовность дня: ${readiness.score} — ${readiness.statusLabel}`}
+              className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-extrabold ${
+                readiness.tier === 'peak'
+                  ? 'bg-sage-soft text-sage'
+                  : readiness.tier === 'steady'
+                    ? 'bg-accent-soft text-accent-bright'
+                    : readiness.tier === 'gentle'
+                      ? 'bg-pause-soft text-pause-bright'
+                      : 'bg-water-soft text-water-bright'
+              }`}
+            >
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+              <span className="font-mono tabular-nums">{readiness.score}</span>
+              <span className="hidden min-[380px]:inline">{readiness.shortLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onGoToTab('progress')}
+              className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold ${
+                sickActive
+                  ? 'bg-pause-soft text-pause-bright'
+                  : weekStreak > 0
+                    ? 'bg-accent-soft text-accent-bright'
+                    : 'bg-surface text-ink-muted'
+              }`}
+            >
+              {sickActive ? (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              ) : (
+                <Flame className="h-3.5 w-3.5 text-accent-bright" />
+              )}
+              <span className="font-mono tabular-nums">{weekStreak}</span>
+              <span>{sickActive ? 'пауза' : 'нед.'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-3">
@@ -1068,6 +1099,15 @@ export function TodayPage({
             onClose={() => setSupplementsModalOpen(false)}
           />
         </>
+      )}
+
+      {/* Шторка расшифровки индекса готовности дня (ленивый mount) */}
+      {readinessMounted && (
+        <ReadinessSheet
+          open={readinessOpen}
+          report={readiness}
+          onClose={() => setReadinessOpen(false)}
+        />
       )}
     </div>
   );

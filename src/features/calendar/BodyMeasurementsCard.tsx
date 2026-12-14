@@ -1,38 +1,122 @@
 import { Plus, Ruler, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { BodyMeasurementEntry } from '../../types/app';
 import { formatShortDate } from '../../utils/dates';
 
+type MetricKey = keyof Pick<
+  BodyMeasurementEntry,
+  'chestCm' | 'shouldersCm' | 'bicepsCm' | 'waistCm' | 'thighCm' | 'calfCm'
+>;
+
 interface MetricDef {
-  key: keyof Pick<
-    BodyMeasurementEntry,
-    'chestCm' | 'shouldersCm' | 'bicepsCm' | 'waistCm' | 'thighCm'
-  >;
+  key: MetricKey;
   label: string;
+  shortLabel: string;
+  placeholder: string;
 }
 
 const METRICS: MetricDef[] = [
-  { key: 'chestCm', label: 'Грудь' },
-  { key: 'shouldersCm', label: 'Плечи' },
-  { key: 'bicepsCm', label: 'Бицепс' },
-  { key: 'waistCm', label: 'Талия' },
-  { key: 'thighCm', label: 'Бедро' },
+  { key: 'chestCm', label: 'Грудь', shortLabel: 'Грд', placeholder: '92' },
+  { key: 'shouldersCm', label: 'Плечи', shortLabel: 'Плч', placeholder: '112' },
+  { key: 'bicepsCm', label: 'Бицепс', shortLabel: 'Биц', placeholder: '32.5' },
+  { key: 'waistCm', label: 'Талия', shortLabel: 'Тал', placeholder: '74' },
+  { key: 'thighCm', label: 'Бедро', shortLabel: 'Бед', placeholder: '53' },
+  { key: 'calfCm', label: 'Икра', shortLabel: 'Икр', placeholder: '36' },
 ];
 
-export function BodyMeasurementsCard() {
+/**
+ * Замеры тела v4.5:
+ * — 6 зон: Грудь, Плечи, Бицепс, Талия, Бедро, Икра (можно заполнять выборочно);
+ * — дельта к прошлому замеру по каждой зоне;
+ * — переключаемый векторный мини-график динамики по выбранной зоне (120 Гц, 0 библиотек).
+ */
+export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
   const { state, todayKey, addBodyMeasurement, removeBodyMeasurement } = useApp();
   const [formOpen, setFormOpen] = useState(false);
+  const [selectedMetric, setSelectedMetric] = useState<MetricKey>('bicepsCm');
 
-  const [chest, setChest] = useState('');
-  const [shoulders, setShoulders] = useState('');
-  const [biceps, setBiceps] = useState('');
-  const [waist, setWaist] = useState('');
-  const [thigh, setThigh] = useState('');
+  const [values, setValues] = useState<Record<MetricKey, string>>({
+    chestCm: '',
+    shouldersCm: '',
+    bicepsCm: '',
+    waistCm: '',
+    thighCm: '',
+    calfCm: '',
+  });
 
   const list = state.bodyMeasurements;
-  const first = list[0] ?? null;
-  const latest = list[list.length - 1] ?? null;
+
+  // Для каждой зоны находим последний и предпоследний замер (независимо от того, были ли пропуски полей)
+  const metricStats = useMemo(() => {
+    const map = {} as Record<
+      MetricKey,
+      {
+        latest?: number;
+        latestDate?: string;
+        prev?: number;
+        delta: number | null;
+        series: { dateKey: string; val: number }[];
+      }
+    >;
+
+    for (const m of METRICS) {
+      const series: { dateKey: string; val: number }[] = [];
+      for (const entry of list) {
+        const v = entry[m.key];
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          series.push({ dateKey: entry.dateKey, val: v });
+        }
+      }
+      const last = series[series.length - 1];
+      const prev = series.length >= 2 ? series[series.length - 2] : undefined;
+      map[m.key] = {
+        latest: last?.val,
+        latestDate: last?.dateKey,
+        prev: prev?.val,
+        delta: last && prev ? Math.round((last.val - prev.val) * 10) / 10 : null,
+        series,
+      };
+    }
+    return map;
+  }, [list]);
+
+  // Автовыбор первой зоны с данными, если текущая пуста
+  const activeMetric: MetricKey = useMemo(() => {
+    if (metricStats[selectedMetric].series.length > 0) return selectedMetric;
+    const withData = METRICS.find((m) => metricStats[m.key].series.length > 0);
+    return withData ? withData.key : selectedMetric;
+  }, [selectedMetric, metricStats]);
+
+  const activeSeries = metricStats[activeMetric].series;
+  const activeDef = METRICS.find((m) => m.key === activeMetric) ?? METRICS[0];
+
+  const miniChart = useMemo(() => {
+    if (activeSeries.length < 2) return null;
+    const pts = activeSeries.slice(-10);
+    const W = 280;
+    const H = 82;
+    const padX = 14;
+    const padY = 14;
+    const vals = pts.map((p) => p.val);
+    const minV = Math.min(...vals);
+    const maxV = Math.max(...vals);
+    const span = Math.max(0.5, maxV - minV);
+
+    const coords = pts.map((p, idx) => ({
+      x: padX + (idx / (pts.length - 1)) * (W - padX * 2),
+      y: H - padY - ((p.val - minV) / span) * (H - padY * 2),
+      val: p.val,
+      dateKey: p.dateKey,
+    }));
+
+    const line = coords
+      .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+      .join(' ');
+    const area = `${line} L ${coords[coords.length - 1].x.toFixed(1)} ${(H - 4).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(H - 4).toFixed(1)} Z`;
+
+    return { W, H, coords, line, area, minV, maxV, first: pts[0], last: pts[pts.length - 1] };
+  }, [activeSeries]);
 
   const parseOpt = (raw: string): number | undefined => {
     const val = Number.parseFloat(raw.replace(',', '.'));
@@ -44,32 +128,39 @@ export function BodyMeasurementsCard() {
     e.preventDefault();
     const entry: Omit<BodyMeasurementEntry, 'id'> = {
       dateKey: todayKey,
-      chestCm: parseOpt(chest),
-      shouldersCm: parseOpt(shoulders),
-      bicepsCm: parseOpt(biceps),
-      waistCm: parseOpt(waist),
-      thighCm: parseOpt(thigh),
+      chestCm: parseOpt(values.chestCm),
+      shouldersCm: parseOpt(values.shouldersCm),
+      bicepsCm: parseOpt(values.bicepsCm),
+      waistCm: parseOpt(values.waistCm),
+      thighCm: parseOpt(values.thighCm),
+      calfCm: parseOpt(values.calfCm),
     };
     if (
       !entry.chestCm &&
       !entry.shouldersCm &&
       !entry.bicepsCm &&
       !entry.waistCm &&
-      !entry.thighCm
+      !entry.thighCm &&
+      !entry.calfCm
     ) {
       return;
     }
     addBodyMeasurement(entry);
-    setChest('');
-    setShoulders('');
-    setBiceps('');
-    setWaist('');
-    setThigh('');
+    setValues({
+      chestCm: '',
+      shouldersCm: '',
+      bicepsCm: '',
+      waistCm: '',
+      thighCm: '',
+      calfCm: '',
+    });
     setFormOpen(false);
   };
 
+  const hasAnyMeasurement = METRICS.some((m) => metricStats[m.key].latest !== undefined);
+
   return (
-    <section className="card-contain card-pad space-y-3 rounded-[24px] bg-surface">
+    <section className="card-contain card-pad space-y-3.5 rounded-[24px] bg-surface">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Ruler className="h-4 w-4 shrink-0 text-accent-bright" />
@@ -87,72 +178,127 @@ export function BodyMeasurementsCard() {
         </button>
       </div>
 
-      {/* Сравнение «было → стало» */}
-      {latest ? (
+      {/* Текущие обхваты с дельтой к прошлому замеру + тап для мини-графика */}
+      {hasAnyMeasurement ? (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {METRICS.map((m) => {
-            const currentVal = latest[m.key];
-            if (currentVal === undefined) return null;
-            const firstVal = first?.[m.key];
-            const delta =
-              first && first.id !== latest.id && firstVal !== undefined
-                ? Math.round((currentVal - firstVal) * 10) / 10
-                : null;
+            const st = metricStats[m.key];
+            if (st.latest === undefined) return null;
+            const isSelected = activeMetric === m.key;
             return (
-              <div key={m.key} className="rounded-2xl bg-surface-raised/65 p-3">
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setSelectedMetric(m.key)}
+                className={`rounded-2xl p-3 text-left transition-transform duration-100 active:scale-[0.97] ${
+                  isSelected
+                    ? 'bg-accent-soft ring-1 ring-accent'
+                    : 'bg-surface-raised/65 hover:bg-surface-raised'
+                }`}
+              >
                 <span className="block text-[11px] font-semibold text-ink-subtle">{m.label}</span>
-                <div className="mt-1 flex items-baseline gap-1.5 font-mono tabular-nums">
+                <div className="mt-1 flex items-baseline gap-1 font-mono tabular-nums">
                   <span className="text-base font-extrabold text-ink">
-                    {currentVal.toFixed(1).replace('.', ',')}
+                    {st.latest.toFixed(1).replace('.', ',')}
                   </span>
                   <span className="text-[10px] text-ink-muted">см</span>
                 </div>
-                {delta !== null && (
+                {st.delta !== null && (
                   <span
                     className={`mt-1 inline-block font-mono text-[10.5px] font-bold tabular-nums ${
-                      delta > 0 ? 'text-sage' : delta < 0 ? 'text-steel' : 'text-ink-subtle'
+                      st.delta > 0
+                        ? m.key === 'waistCm'
+                          ? 'text-accent-bright'
+                          : 'text-sage'
+                        : st.delta < 0
+                          ? 'text-water-bright'
+                          : 'text-ink-subtle'
                     }`}
                   >
-                    {firstVal?.toFixed(1).replace('.', ',')} →{' '}
-                    {delta >= 0
-                      ? `+${delta.toFixed(1).replace('.', ',')}`
-                      : delta.toFixed(1).replace('.', ',')}
+                    {st.delta > 0
+                      ? `+${st.delta.toFixed(1).replace('.', ',')}`
+                      : st.delta.toFixed(1).replace('.', ',')}{' '}
+                    см
                   </span>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>
       ) : (
         !formOpen && (
           <p className="text-xs text-ink-muted">
-            Пока пусто — можно фиксировать обхваты раз в месяц.
+            Пока пусто — фиксируй грудь, плечи, бицепс, талию, бедро или икру раз в 2–4 недели.
           </p>
         )
       )}
 
-      {/* Форма добавления замеров */}
+      {/* Мини-график динамики выбранной зоны (появляется при ≥ 2 замерах этой зоны) */}
+      {miniChart && (
+        <div className="rounded-2xl bg-surface-raised/55 p-3">
+          <div className="flex items-baseline justify-between gap-2 text-[11px]">
+            <span className="font-extrabold text-ink">{activeDef.label} · динамика</span>
+            <span className="font-mono font-bold text-accent-bright tabular-nums">
+              {miniChart.first.val.toFixed(1).replace('.', ',')} →{' '}
+              {miniChart.last.val.toFixed(1).replace('.', ',')} см
+            </span>
+          </div>
+          <svg
+            viewBox={`0 0 ${miniChart.W} ${miniChart.H}`}
+            className="mt-1 h-20 w-full overflow-visible"
+            role="img"
+            aria-label={`Динамика обхвата: ${activeDef.label}`}
+          >
+            <defs>
+              <linearGradient id="bm-area-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.25" />
+                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={miniChart.area} fill="url(#bm-area-grad)" />
+            <path
+              d={miniChart.line}
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {miniChart.coords.map((pt) => (
+              <circle
+                key={`${activeMetric}-${pt.dateKey}`}
+                cx={pt.x}
+                cy={pt.y}
+                r="3.2"
+                fill="var(--bg-surface)"
+                stroke="var(--accent)"
+                strokeWidth="2"
+              />
+            ))}
+          </svg>
+          <div className="mt-0.5 flex justify-between font-mono text-[10px] text-ink-subtle tabular-nums">
+            <span>{formatShortDate(miniChart.first.dateKey)}</span>
+            <span>{formatShortDate(miniChart.last.dateKey)}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Форма добавления замеров (6 зон, можно заполнить только нужные) */}
       {formOpen && (
         <form
           onSubmit={handleSubmit}
           className="animate-reveal space-y-2.5 rounded-2xl bg-surface-raised/70 p-3.5"
         >
           <div className="grid grid-cols-2 gap-2">
-            {[
-              { label: 'Грудь (см)', val: chest, set: setChest, ph: '90' },
-              { label: 'Плечи (см)', val: shoulders, set: setShoulders, ph: '112' },
-              { label: 'Бицепс (см)', val: biceps, set: setBiceps, ph: '31' },
-              { label: 'Талия (см)', val: waist, set: setWaist, ph: '72' },
-              { label: 'Бедро (см)', val: thigh, set: setThigh, ph: '52' },
-            ].map((field) => (
-              <label key={field.label} className="text-[11px] font-semibold text-ink-muted">
-                {field.label}
+            {METRICS.map((m) => (
+              <label key={m.key} className="text-[11px] font-semibold text-ink-muted">
+                {m.label} (см)
                 <input
                   type="text"
                   inputMode="decimal"
-                  value={field.val}
-                  onChange={(e) => field.set(e.target.value)}
-                  placeholder={field.ph}
+                  value={values[m.key]}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [m.key]: e.target.value }))}
+                  placeholder={m.placeholder}
                   className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </label>
@@ -175,7 +321,7 @@ export function BodyMeasurementsCard() {
             .slice(0, 4)
             .map((entry) => {
               const summaryParts = METRICS.filter((m) => entry[m.key] !== undefined).map(
-                (m) => `${m.label.slice(0, 3)} ${entry[m.key]?.toFixed(1).replace('.', ',')}`,
+                (m) => `${m.shortLabel} ${entry[m.key]?.toFixed(1).replace('.', ',')}`,
               );
               return (
                 <li
@@ -205,4 +351,4 @@ export function BodyMeasurementsCard() {
       )}
     </section>
   );
-}
+});

@@ -45,6 +45,7 @@ import {
 } from '../../utils/workoutStats';
 import { CustomWorkoutModal } from './CustomWorkoutModal';
 import { ExerciseCard } from './ExerciseCard';
+import { ExerciseHistorySheet } from './ExerciseHistorySheet';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { ProgressionModal } from './ProgressionModal';
 import { WorkoutSummaryModal } from './WorkoutSummaryModal';
@@ -110,6 +111,8 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const [progressionMounted, setProgressionMounted] = useState(false);
   const [swapMounted, setSwapMounted] = useState(false);
   const [builderMounted, setBuilderMounted] = useState(false);
+  const [historyExercise, setHistoryExercise] = useState<Exercise | null>(null);
+  const [historyMounted, setHistoryMounted] = useState(false);
   // Поэтапный рендер нижних упражнений (0 Long Tasks при 4× CPU throttling)
   const [mountStage, setMountStage] = useState(0);
 
@@ -390,7 +393,17 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
           const duration = restCfg.overrideExerciseRest
             ? restCfg.defaultSeconds
             : exerciseRestSeconds;
-          startTimer('rest', 'Отдых между подходами', duration);
+          const exObj = exercises.find((item) => item.id === exerciseId);
+          const totalSetsForEx = activeSession?.sets[exerciseId]?.length ?? exObj?.sets ?? 3;
+          const nextSetNum = setIndex + 2;
+          const nextSetLabel =
+            nextSetNum <= totalSetsForEx
+              ? `Следующий подход: ${nextSetNum} из ${totalSetsForEx}`
+              : 'Упражнение закрыто — переход к следующему';
+          startTimer('rest', exObj ? `Отдых · ${exObj.name}` : 'Отдых между подходами', duration, {
+            exerciseName: exObj?.name,
+            nextSetLabel,
+          });
         }
         if (meta.willBeatPr) {
           emitParticlesFromEvent(event, 'pr');
@@ -402,7 +415,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         }
       }
     },
-    [toggleSetComplete, startTimer, restCfg],
+    [toggleSetComplete, startTimer, restCfg, exercises, activeSession?.sets],
   );
 
   const handleStartPlankTimer = useCallback(
@@ -1170,10 +1183,16 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                   }
                   showProgressionHints={state.tips.showProgressionHints}
                   showEyeSafetyHint={state.tips.showEyeSafetyHint}
+                  soundEnabled={state.soundEnabled}
+                  vibrationEnabled={state.vibrationEnabled}
                   onStartWorkout={handleStartCurrent}
                   onOpenSwap={() => {
                     setSwapMounted(true);
                     setSwapSlotIndex(idx);
+                  }}
+                  onOpenHistory={(ex) => {
+                    setHistoryMounted(true);
+                    setHistoryExercise(ex);
                   }}
                   onUpdateSet={updateSet}
                   onToggleSetComplete={handleToggleSet}
@@ -1204,7 +1223,6 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                     )
                   }
                   onCopyLast={copyLastWorkoutForExercise}
-                  onStartPlankTimer={handleStartPlankTimer}
                   onStartRestTimer={handleQuickRestTimer}
                   onJumpNext={() => {
                     if (nextEx) handleJumpToExercise(nextEx.id);
@@ -1219,6 +1237,9 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
       {/* Шторки Bottom Sheet (монтируются только при первом открытии — 0 нагрузки на переключение вкладки) */}
       {progressionMounted && (
         <ProgressionModal open={progressionOpen} onClose={() => setProgressionOpen(false)} />
+      )}
+      {historyMounted && (
+        <ExerciseHistorySheet exercise={historyExercise} onClose={() => setHistoryExercise(null)} />
       )}
       {summaryData !== null && (
         <WorkoutSummaryModal summary={summaryData} onClose={() => setSummaryData(null)} />

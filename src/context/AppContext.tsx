@@ -42,6 +42,8 @@ import type {
   FontSizeMode,
   FreeFoodEntry,
   LevelUpRecord,
+  MealCombo,
+  MealComboItem,
   MealPlanId,
   MotionIntensity,
   PlannedExerciseTarget,
@@ -110,6 +112,13 @@ interface AppContextValue {
   clearTodayFreeFood: () => void;
   toggleFavoriteRecipe: (recipeId: string) => void;
   toggleFavoriteFood: (item: Omit<SavedFoodTemplate, 'id'>) => void;
+  saveMealCombo: (draft: {
+    id?: string;
+    name: string;
+    items: Omit<MealComboItem, 'id'>[];
+  }) => MealCombo | null;
+  deleteMealCombo: (comboId: string) => void;
+  logMealCombo: (comboId: string, targetTotalGrams?: number) => boolean;
   addDislikedFood: (food: string) => void;
   removeDislikedFood: (food: string) => void;
   resetDislikedFoods: () => void;
@@ -671,6 +680,128 @@ export function AppProvider({ children }: { children: ReactNode }) {
         favoriteFoods: [next, ...prev.favoriteFoods].slice(0, 24),
       };
     });
+  }, []);
+
+  const saveMealCombo = useCallback(
+    (draft: {
+      id?: string;
+      name: string;
+      items: Omit<MealComboItem, 'id'>[];
+    }): MealCombo | null => {
+      const cleanName = draft.name.trim().slice(0, 64);
+      if (!cleanName || draft.items.length < 2) return null;
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+
+      const nowIso = new Date().toISOString();
+      const normalizedItems: MealComboItem[] = draft.items.map((item, idx) => ({
+        id: `ci-${Date.now()}-${idx}`,
+        foodId: item.foodId,
+        name: item.name.trim().slice(0, 80),
+        grams: Math.max(1, Math.round(item.grams)),
+        isLiquid: Boolean(item.isLiquid),
+        kcal: Math.max(0, Math.round(item.kcal)),
+        protein: Math.max(0, Math.round(item.protein)),
+        fat: Math.max(0, Math.round(item.fat)),
+        carbs: Math.max(0, Math.round(item.carbs)),
+      }));
+
+      const totalGrams = normalizedItems.reduce((s, x) => s + x.grams, 0);
+      const kcal = normalizedItems.reduce((s, x) => s + x.kcal, 0);
+      const protein = normalizedItems.reduce((s, x) => s + x.protein, 0);
+      const fat = normalizedItems.reduce((s, x) => s + x.fat, 0);
+      const carbs = normalizedItems.reduce((s, x) => s + x.carbs, 0);
+
+      const existing = draft.id
+        ? stateRef.current.mealCombos.find((c) => c.id === draft.id)
+        : undefined;
+      const combo: MealCombo = {
+        id: existing?.id ?? `combo-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        name: cleanName,
+        items: normalizedItems,
+        totalGrams,
+        kcal,
+        protein,
+        fat,
+        carbs,
+        createdAt: existing?.createdAt ?? nowIso,
+        lastUsedAt: existing?.lastUsedAt,
+      };
+
+      setState((prev) => {
+        const has = prev.mealCombos.some((c) => c.id === combo.id);
+        const nextList = has
+          ? prev.mealCombos.map((c) => (c.id === combo.id ? combo : c))
+          : [combo, ...prev.mealCombos];
+        return {
+          ...prev,
+          mealCombos: nextList.slice(0, 40),
+        };
+      });
+
+      return combo;
+    },
+    [],
+  );
+
+  const deleteMealCombo = useCallback((comboId: string) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => ({
+      ...prev,
+      mealCombos: prev.mealCombos.filter((c) => c.id !== comboId),
+    }));
+  }, []);
+
+  const logMealCombo = useCallback((comboId: string, targetTotalGrams?: number): boolean => {
+    const combo = stateRef.current.mealCombos.find((c) => c.id === comboId);
+    if (!combo) return false;
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+
+    const safeTargetGrams =
+      typeof targetTotalGrams === 'number' &&
+      Number.isFinite(targetTotalGrams) &&
+      targetTotalGrams >= 10
+        ? Math.min(4000, Math.round(targetTotalGrams))
+        : combo.totalGrams;
+    const ratio = safeTargetGrams / Math.max(1, combo.totalGrams);
+    const nowIso = new Date().toISOString();
+
+    const entry: FreeFoodEntry = {
+      id: `ff-combo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: combo.name,
+      grams: safeTargetGrams,
+      unitSummary: `${safeTargetGrams} г`,
+      kcal: Math.round(combo.kcal * ratio),
+      protein: Math.round(combo.protein * ratio),
+      fat: Math.round(combo.fat * ratio),
+      carbs: Math.round(combo.carbs * ratio),
+      source: 'combo',
+      components: combo.items.map(
+        (it) =>
+          `${it.name} ${Math.max(1, Math.round(it.grams * ratio))}${it.isLiquid ? ' мл' : ' г'}`,
+      ),
+    };
+
+    const currentDayKey = toDateKey();
+    setState((prev) => {
+      const current = prev.dailyLogs[currentDayKey] ?? createEmptyDailyLog();
+      return {
+        ...prev,
+        mealCombos: prev.mealCombos.map((c) =>
+          c.id === comboId ? { ...c, lastUsedAt: nowIso } : c,
+        ),
+        dailyLogs: {
+          ...prev.dailyLogs,
+          [currentDayKey]: {
+            ...current,
+            freeFoodEntries: [...current.freeFoodEntries, entry],
+          },
+        },
+      };
+    });
+    return true;
   }, []);
 
   const addDislikedFood = useCallback((food: string) => {
@@ -1836,6 +1967,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearTodayFreeFood,
       toggleFavoriteRecipe,
       toggleFavoriteFood,
+      saveMealCombo,
+      deleteMealCombo,
+      logMealCombo,
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,
@@ -1912,6 +2046,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearTodayFreeFood,
       toggleFavoriteRecipe,
       toggleFavoriteFood,
+      saveMealCombo,
+      deleteMealCombo,
+      logMealCombo,
       addDislikedFood,
       removeDislikedFood,
       resetDislikedFoods,

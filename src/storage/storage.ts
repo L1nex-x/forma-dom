@@ -17,6 +17,8 @@ import type {
   FontSizeMode,
   FreeFoodEntry,
   LevelUpRecord,
+  MealCombo,
+  MealComboItem,
   MealPlanId,
   MotionIntensity,
   PlannedExerciseTarget,
@@ -38,7 +40,7 @@ import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 13;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -170,6 +172,7 @@ export function createInitialState(): AppState {
     customWorkouts: [],
     favoriteRecipeIds: [],
     favoriteFoods: [],
+    mealCombos: [],
     restTimerSettings: createDefaultRestTimerSettings(),
     supplements: createDefaultSupplements(5),
     levelUpHistory: [],
@@ -411,6 +414,8 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
         obj.source === 'photo' ||
         obj.source === 'online' ||
         obj.source === 'recipe' ||
+        obj.source === 'combo' ||
+        obj.source === 'topup' ||
         obj.source === 'favorite' ||
         obj.source === 'legacy-cafeteria' ||
         obj.source === 'text'
@@ -522,6 +527,7 @@ function normalizeBodyMeasurements(raw: unknown): BodyMeasurementEntry[] {
       bicepsCm: optNum(obj.bicepsCm),
       waistCm: optNum(obj.waistCm),
       thighCm: optNum(obj.thighCm),
+      calfCm: optNum(obj.calfCm),
       note: typeof obj.note === 'string' ? obj.note.trim() || undefined : undefined,
     });
   }
@@ -731,10 +737,78 @@ function normalizeCalorieCoachHistory(raw: unknown): CalorieCoachAdjustment[] {
   return result.slice(0, 30);
 }
 
+function normalizeMealCombos(raw: unknown): MealCombo[] {
+  if (!Array.isArray(raw)) return [];
+  const result: MealCombo[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<MealCombo>;
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 64) : '';
+    if (!name || !Array.isArray(obj.items)) continue;
+    const items: MealComboItem[] = [];
+    for (const rawSub of obj.items) {
+      if (!rawSub || typeof rawSub !== 'object') continue;
+      const sub = rawSub as Partial<MealComboItem>;
+      const subName = typeof sub.name === 'string' ? sub.name.trim().slice(0, 80) : '';
+      if (!subName) continue;
+      items.push({
+        id:
+          typeof sub.id === 'string' && sub.id.trim()
+            ? sub.id
+            : `ci-${result.length}-${items.length + 1}`,
+        foodId: typeof sub.foodId === 'string' ? sub.foodId : undefined,
+        name: subName,
+        grams:
+          typeof sub.grams === 'number' && Number.isFinite(sub.grams)
+            ? Math.max(1, Math.round(sub.grams))
+            : 100,
+        isLiquid: Boolean(sub.isLiquid),
+        kcal:
+          typeof sub.kcal === 'number' && Number.isFinite(sub.kcal)
+            ? Math.max(0, Math.round(sub.kcal))
+            : 0,
+        protein:
+          typeof sub.protein === 'number' && Number.isFinite(sub.protein)
+            ? Math.max(0, Math.round(sub.protein))
+            : 0,
+        fat:
+          typeof sub.fat === 'number' && Number.isFinite(sub.fat)
+            ? Math.max(0, Math.round(sub.fat))
+            : 0,
+        carbs:
+          typeof sub.carbs === 'number' && Number.isFinite(sub.carbs)
+            ? Math.max(0, Math.round(sub.carbs))
+            : 0,
+      });
+    }
+    if (items.length < 2) continue;
+    const totalGrams = items.reduce((s, x) => s + x.grams, 0);
+    const kcal = items.reduce((s, x) => s + x.kcal, 0);
+    const protein = items.reduce((s, x) => s + x.protein, 0);
+    const fat = items.reduce((s, x) => s + x.fat, 0);
+    const carbs = items.reduce((s, x) => s + x.carbs, 0);
+    result.push({
+      id:
+        typeof obj.id === 'string' && obj.id.trim()
+          ? obj.id
+          : `combo-${Date.now()}-${result.length + 1}`,
+      name,
+      items,
+      totalGrams,
+      kcal,
+      protein,
+      fat,
+      carbs,
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
+      lastUsedAt: typeof obj.lastUsedAt === 'string' ? obj.lastUsedAt : undefined,
+    });
+  }
+  return result.slice(0, 40);
+}
+
 /**
- * Безопасная миграция сохранённого состояния (v1–v10 → schemaVersion 11)
- * и старых JSON-бэкапов без потери истории тренировок, весов, сна, добавок и питания.
- * Записи старой вкладки «Столовая» бережно переносятся в `freeFoodEntries`.
+ * Безопасная миграция сохранённого состояния (v1–v12 → schemaVersion 13)
+ * и старых JSON-бэкапов без потери истории тренировок, весов, сна, добавок, комбо и замеров.
  */
 export function migrateState(parsed: Partial<AppState>): AppState {
   const fallback = createInitialState();
@@ -823,6 +897,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     customWorkouts: normalizeCustomWorkouts(parsed.customWorkouts),
     favoriteRecipeIds: normalizeFavoriteRecipeIds(parsed.favoriteRecipeIds),
     favoriteFoods: normalizeFavoriteFoods(parsed.favoriteFoods),
+    mealCombos: normalizeMealCombos(parsed.mealCombos),
     restTimerSettings: normalizeRestTimerSettings(parsed.restTimerSettings),
     supplements: normalizeSupplements(parsed.supplements, normalizedProfile.creatineGrams),
     levelUpHistory: normalizeLevelUpHistory(parsed.levelUpHistory),

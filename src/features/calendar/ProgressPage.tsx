@@ -1,8 +1,10 @@
 import {
   BarChart3,
   CalendarDays,
+  Camera,
   ChevronLeft,
   ChevronRight,
+  Lock,
   Plus,
   Scale,
   Trash2,
@@ -12,6 +14,7 @@ import { useApp } from '../../context/AppContext';
 import { WORKOUT_PLANS } from '../../data/workouts';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
+import { getProgressPhotoCount } from '../../storage/photoDb';
 import type { CalendarDayStatus, CompletedWorkoutLog } from '../../types/app';
 import { computeCalorieCoach } from '../../utils/calorieCoach';
 import {
@@ -21,6 +24,7 @@ import {
   toDateKey,
 } from '../../utils/dates';
 import { computeMilestones } from '../../utils/milestones';
+import { computeAnatomyMuscleMap } from '../../utils/muscleMapStats';
 import { computeBodyDevelopmentReport } from '../../utils/progressionEngine';
 import {
   computeTopExercisePrs,
@@ -33,8 +37,10 @@ import { BodyDevelopmentCard } from './BodyDevelopmentCard';
 import { BodyMeasurementsCard } from './BodyMeasurementsCard';
 import { DayDetailModal } from './DayDetailModal';
 import { MilestonesCard } from './MilestonesCard';
+import { MuscleMapCard } from './MuscleMapCard';
 import { MuscleVolumeCard } from './MuscleVolumeCard';
 import { ProfilePassportCard } from './ProfilePassportCard';
+import { ProgressPhotosSheet } from './ProgressPhotosSheet';
 import { WeeklyRecapCard } from './WeeklyRecapCard';
 import { WeightChart } from './WeightChart';
 
@@ -77,6 +83,9 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const [viewMonth, setViewMonth] = useState(now.getMonth());
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [dayModalMounted, setDayModalMounted] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
+  const [photosMounted, setPhotosMounted] = useState(false);
+  const [photoCount, setPhotoCount] = useState<number>(0);
 
   const [weightInput, setWeightInput] = useState('');
   const [weightNote, setWeightNote] = useState('');
@@ -84,11 +93,11 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const [belowFoldStage, setBelowFoldStage] = useState(0);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setBelowFoldStage(1), 25);
-    const t2 = window.setTimeout(() => setBelowFoldStage(2), 80);
-    const t3 = window.setTimeout(() => setBelowFoldStage(3), 140);
-    const t4 = window.setTimeout(() => setBelowFoldStage(4), 200);
-    const t5 = window.setTimeout(() => setBelowFoldStage(5), 260);
+    const t1 = window.setTimeout(() => setBelowFoldStage(1), 40);
+    const t2 = window.setTimeout(() => setBelowFoldStage(2), 120);
+    const t3 = window.setTimeout(() => setBelowFoldStage(3), 210);
+    const t4 = window.setTimeout(() => setBelowFoldStage(4), 300);
+    const t5 = window.setTimeout(() => setBelowFoldStage(5), 390);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -97,6 +106,18 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
       window.clearTimeout(t5);
     };
   }, []);
+
+  // Подсчитываем локальные фото из IndexedDB только при открытии подвкладки «Динамика»
+  useEffect(() => {
+    if (subTab !== 'body') return;
+    let alive = true;
+    void getProgressPhotoCount().then((n) => {
+      if (alive) setPhotoCount(n);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [subTab]);
 
   const s1 = belowFoldStage >= 1;
   const s2 = belowFoldStage >= 2;
@@ -115,20 +136,28 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
     [subTab, s1, state],
   );
 
-  const muscleVolume = useMemo(
+  const anatomyMap = useMemo(
     () =>
       subTab === 'overview' && s2
+        ? computeAnatomyMuscleMap(state.workoutHistory, state.customExercises, todayKey)
+        : null,
+    [subTab, s2, state.workoutHistory, state.customExercises, todayKey],
+  );
+
+  const muscleVolume = useMemo(
+    () =>
+      subTab === 'overview' && s3
         ? computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7)
         : [],
-    [subTab, s2, state.workoutHistory, state.customExercises],
+    [subTab, s3, state.workoutHistory, state.customExercises],
   );
 
   const devReport = useMemo(
     () =>
-      subTab === 'overview' && s3
+      subTab === 'overview' && s4
         ? computeBodyDevelopmentReport(state, todayKey, muscleVolume)
         : null,
-    [subTab, s3, state, todayKey, muscleVolume],
+    [subTab, s4, state, todayKey, muscleVolume],
   );
 
   const calorieCoach = useMemo(
@@ -138,10 +167,10 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
 
   const topPrs = useMemo(
     () =>
-      subTab === 'overview' && s4
+      subTab === 'overview' && s3
         ? computeTopExercisePrs(state.workoutHistory, state.customExercises, 6)
         : [],
-    [subTab, s4, state.workoutHistory, state.customExercises],
+    [subTab, s3, state.workoutHistory, state.customExercises],
   );
 
   const milestones = useMemo(
@@ -268,15 +297,16 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
             weekStreak={weekStreak}
             sickActive={state.sickMode.active}
           />
-          {belowFoldStage >= 3 && devReport && (
+          {s2 && anatomyMap && <MuscleMapCard stats={anatomyMap} />}
+          {s3 && <MuscleVolumeCard rows={muscleVolume} prs={topPrs} />}
+          {s4 && devReport && (
             <BodyDevelopmentCard
               report={devReport}
               onToggleDeload={setDeloadActive}
               onDismissDeload={dismissDeloadSuggestion}
             />
           )}
-          {belowFoldStage >= 4 && <MuscleVolumeCard rows={muscleVolume} prs={topPrs} />}
-          {belowFoldStage >= 5 && <MilestonesCard milestones={milestones} />}
+          {s5 && <MilestonesCard milestones={milestones} />}
         </div>
       )}
 
@@ -370,6 +400,36 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
 
           <div className="border-t border-line pt-4">
             <BodyMeasurementsCard />
+          </div>
+
+          {/* Приватное «До / После» на базе IndexedDB */}
+          <div className="border-t border-line pt-4">
+            <section className="card-contain card-pad flex items-center justify-between gap-3 rounded-[24px] bg-surface">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Camera className="h-4 w-4 shrink-0 text-accent-bright" />
+                  <h2 className="text-sm font-extrabold text-ink">Приватное «До / После»</h2>
+                </div>
+                <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-muted">
+                  <Lock className="h-3 w-3 shrink-0 text-sage" />
+                  <span>
+                    {photoCount > 0
+                      ? `Сохранено снимков: ${photoCount} · только на телефоне`
+                      : 'Силуэт, автоспуск и слайдер · только на телефоне'}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotosMounted(true);
+                  setPhotosOpen(true);
+                }}
+                className="btn-primary inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-3.5 text-xs font-extrabold text-accent-on"
+              >
+                Открыть
+              </button>
+            </section>
           </div>
         </div>
       )}
@@ -543,6 +603,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
           status={selectedStatus}
           workouts={selectedWorkouts}
           onClose={() => setSelectedDateKey(null)}
+        />
+      )}
+
+      {/* Шторка приватного «До / После» (монтируется лениво) */}
+      {photosMounted && (
+        <ProgressPhotosSheet
+          open={photosOpen}
+          onClose={() => setPhotosOpen(false)}
+          onCountChanged={setPhotoCount}
         />
       )}
     </div>
