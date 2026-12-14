@@ -6,6 +6,7 @@ import type {
   CalendarDayStatus,
   CompletedWorkoutLog,
   Exercise,
+  SessionEffortRating,
   SetLog,
   WorkoutId,
   WorkoutPlan,
@@ -156,6 +157,8 @@ export function buildWorkoutSummary(
   plan: WorkoutPlan,
   exercises: Exercise[],
   previousHistory: CompletedWorkoutLog[],
+  logId: string,
+  initialSessionEffort: SessionEffortRating,
 ): WorkoutSummaryData {
   const startedMs = Date.parse(session.startedAt);
   const elapsedMin = Number.isFinite(startedMs)
@@ -194,13 +197,19 @@ export function buildWorkoutSummary(
   }
 
   return {
+    logId,
+    workoutId: session.workoutId,
+    customWorkoutId: session.customWorkoutId,
     workoutTitle: plan.title,
     durationMinutes: elapsedMin,
     totalSetsDone,
     totalReps,
     totalPlankSeconds,
     isRampUp: Boolean(session.isRampUp),
-    isPlanB: session.workoutId === 'planB',
+    isDeload: Boolean(session.isDeload),
+    isPlanB: session.workoutId === 'planB' && !session.customWorkoutId,
+    exerciseIds: exercises.map((ex) => ex.id),
+    initialSessionEffort,
     newPrs,
   };
 }

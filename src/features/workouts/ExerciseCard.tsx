@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Sparkles,
   Timer,
+  TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import { memo, useState } from 'react';
@@ -50,6 +51,7 @@ interface ExerciseCardProps {
   onSetEffort: (exerciseId: string, effort: EffortRating) => void;
   onAcceptLevelUp?: (nextExerciseId: string) => void;
   onRevertLevelUp?: (prevExerciseId: string) => void;
+  onAcceptStepDown?: (prevExerciseId: string) => void;
   onCopyLast: (exerciseId: string) => void;
   onStartPlankTimer: (seconds: number, label: string) => void;
   onStartRestTimer?: (seconds: number) => void;
@@ -75,9 +77,34 @@ function getProgressionBadgeCls(action: ExerciseProgressionAdvice['action']): st
   if (action === 'reps-up' || action === 'sets-up' || action === 'load-up') {
     return 'bg-accent-soft text-accent-bright';
   }
+  if (
+    action === 'reps-down' ||
+    action === 'sets-down' ||
+    action === 'load-down' ||
+    action === 'level-down' ||
+    action === 'deload'
+  ) {
+    return 'bg-water-soft text-water-bright';
+  }
   if (action === 'soft-return') return 'bg-pause-soft text-pause-bright';
-  if (action === 'deload') return 'bg-water-soft text-water-bright';
   return 'bg-surface-raised text-ink-muted';
+}
+
+function isDownwardAction(action: ExerciseProgressionAdvice['action']): boolean {
+  return (
+    action === 'reps-down' ||
+    action === 'sets-down' ||
+    action === 'load-down' ||
+    action === 'level-down' ||
+    action === 'deload' ||
+    action === 'soft-return'
+  );
+}
+
+function isUpwardAction(action: ExerciseProgressionAdvice['action']): boolean {
+  return (
+    action === 'reps-up' || action === 'sets-up' || action === 'load-up' || action === 'level-up'
+  );
 }
 
 /**
@@ -109,6 +136,7 @@ export const ExerciseCard = memo(function ExerciseCard({
   onSetEffort,
   onAcceptLevelUp,
   onRevertLevelUp,
+  onAcceptStepDown,
   onCopyLast,
   onStartPlankTimer,
   onStartRestTimer,
@@ -131,6 +159,12 @@ export const ExerciseCard = memo(function ExerciseCard({
     : null;
 
   const activeEffort: EffortRating = effort ?? 'normal';
+  const effectiveRestSeconds = progression.targetRestSeconds || exercise.restSeconds;
+  const restDelta = effectiveRestSeconds - exercise.restSeconds;
+  const isAdaptedTarget =
+    showProgressionHints && progression.action !== 'baseline' && progression.deltaSummary !== null;
+  const isDown = isDownwardAction(progression.action);
+  const isUp = isUpwardAction(progression.action);
 
   // Завершённые упражнения во время активной сессии компактно сворачиваются в чистую зелёную строку
   if (isSessionActive && allDone && !expandedDone) {
@@ -205,10 +239,20 @@ export const ExerciseCard = memo(function ExerciseCard({
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs font-semibold text-ink-muted tabular-nums">
             <span>
-              {sets.length} × {exercise.repsLabel}
+              {sets.length} ×{' '}
+              {isAdaptedTarget
+                ? `${progression.targetReps}${exercise.isTimed ? 'с' : ''}`
+                : exercise.repsLabel}
             </span>
             <span className="text-ink-subtle">·</span>
-            <span>отдых {exercise.restSeconds}с</span>
+            <span
+              className={
+                restDelta > 0 ? 'text-water-bright' : restDelta < 0 ? 'text-sage' : undefined
+              }
+            >
+              отдых {effectiveRestSeconds}с
+              {restDelta > 0 ? ` (+${restDelta})` : restDelta < 0 ? ` (${restDelta})` : ''}
+            </span>
 
             {showProgressionHints && progression.action !== 'baseline' && (
               <button
@@ -218,22 +262,32 @@ export const ExerciseCard = memo(function ExerciseCard({
                   progression.action,
                 )}`}
                 aria-expanded={reasonOpen}
-                title="Показать причину рекомендации"
+                title="Показать причину адаптации"
               >
                 {progression.badge}
               </button>
             )}
           </div>
+
+          {showProgressionHints && progression.deltaSummary && (
+            <p
+              className={`mt-1.5 font-mono text-[11.5px] leading-snug font-bold tabular-nums ${
+                isDown ? 'text-water-bright' : isUp ? 'text-sage' : 'text-ink-muted'
+              }`}
+            >
+              {progression.deltaSummary}
+            </p>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
           {isSessionActive && onStartRestTimer && (
             <button
               type="button"
-              onClick={() => onStartRestTimer(exercise.restSeconds)}
+              onClick={() => onStartRestTimer(effectiveRestSeconds)}
               className="btn-subtle flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-accent-bright"
-              aria-label={`Запустить отдых ${exercise.restSeconds} сек`}
-              title={`Отдых ${exercise.restSeconds}с`}
+              aria-label={`Запустить отдых ${effectiveRestSeconds} сек`}
+              title={`Отдых ${effectiveRestSeconds}с`}
             >
               <Timer className="h-3.5 w-3.5" />
             </button>
@@ -293,6 +347,35 @@ export const ExerciseCard = memo(function ExerciseCard({
               className="btn-primary shrink-0 rounded-xl bg-accent px-3 py-1.5 text-[11px] font-extrabold text-accent-on"
             >
               Новый уровень
+            </button>
+          </div>
+        )}
+
+      {/* 1-тап временное упрощение вариации при 2× «Предел» подряд */}
+      {showProgressionHints &&
+        progression.action === 'level-down' &&
+        progression.prevExerciseId &&
+        progression.prevExerciseName &&
+        onAcceptStepDown &&
+        !isRampUp && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-water-soft px-3 py-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <TrendingDown className="h-4 w-4 shrink-0 text-water-bright" />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-ink">
+                  {progression.prevExerciseName}
+                </p>
+                <p className="text-[10.5px] text-ink-muted">
+                  Временно проще · старт с {progression.prevExerciseStartReps ?? 8} повт.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onAcceptStepDown(progression.prevExerciseId as string)}
+              className="btn-subtle shrink-0 rounded-xl bg-surface px-3 py-1.5 text-[11px] font-extrabold text-water-bright"
+            >
+              Упростить сегодня
             </button>
           </div>
         )}
@@ -461,7 +544,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                           bestTotal > 0 &&
                           currentSum <= bestTotal &&
                           nextSum > bestTotal;
-                        onToggleSetComplete(exercise.id, setIdx, exercise.restSeconds, e, {
+                        onToggleSetComplete(exercise.id, setIdx, effectiveRestSeconds, e, {
                           willCompleteExercise: !set.completed && remainingAfter === 0,
                           willBeatPr,
                         });

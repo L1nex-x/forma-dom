@@ -84,45 +84,51 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const [belowFoldStage, setBelowFoldStage] = useState(0);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setBelowFoldStage(1), 20);
-    const t2 = window.setTimeout(() => setBelowFoldStage(2), 75);
-    const t3 = window.setTimeout(() => setBelowFoldStage(3), 130);
-    const t4 = window.setTimeout(() => setBelowFoldStage(4), 185);
+    const t1 = window.setTimeout(() => setBelowFoldStage(1), 25);
+    const t2 = window.setTimeout(() => setBelowFoldStage(2), 80);
+    const t3 = window.setTimeout(() => setBelowFoldStage(3), 140);
+    const t4 = window.setTimeout(() => setBelowFoldStage(4), 200);
+    const t5 = window.setTimeout(() => setBelowFoldStage(5), 260);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
       window.clearTimeout(t4);
+      window.clearTimeout(t5);
     };
   }, []);
 
+  const s1 = belowFoldStage >= 1;
+  const s2 = belowFoldStage >= 2;
+  const s3 = belowFoldStage >= 3;
+  const s4 = belowFoldStage >= 4;
+  const s5 = belowFoldStage >= 5;
+
   const weekStreak = useMemo(
     () =>
-      subTab === 'overview' && belowFoldStage >= 1
-        ? calculateWeekStreak(state.workoutHistory, state.sickMode)
-        : 0,
-    [subTab, belowFoldStage, state.workoutHistory, state.sickMode],
+      subTab === 'overview' && s1 ? calculateWeekStreak(state.workoutHistory, state.sickMode) : 0,
+    [subTab, s1, state.workoutHistory, state.sickMode],
   );
 
   const weeklyRecap = useMemo(
-    () => (subTab === 'overview' && belowFoldStage >= 1 ? computeWeeklyRecap(state) : null),
-    [subTab, belowFoldStage, state],
+    () => (subTab === 'overview' && s1 ? computeWeeklyRecap(state) : null),
+    [subTab, s1, state],
   );
 
   const muscleVolume = useMemo(
     () =>
-      subTab === 'overview' && belowFoldStage >= 2
+      subTab === 'overview' && s2
         ? computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7)
         : [],
-    [subTab, belowFoldStage, state.workoutHistory, state.customExercises],
+    [subTab, s2, state.workoutHistory, state.customExercises],
   );
 
   const devReport = useMemo(
     () =>
-      subTab === 'overview' && belowFoldStage >= 2
+      subTab === 'overview' && s3
         ? computeBodyDevelopmentReport(state, todayKey, muscleVolume)
         : null,
-    [subTab, belowFoldStage, state, todayKey, muscleVolume],
+    [subTab, s3, state, todayKey, muscleVolume],
   );
 
   const calorieCoach = useMemo(
@@ -132,15 +138,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
 
   const topPrs = useMemo(
     () =>
-      subTab === 'overview' && belowFoldStage >= 3
+      subTab === 'overview' && s4
         ? computeTopExercisePrs(state.workoutHistory, state.customExercises, 6)
         : [],
-    [subTab, belowFoldStage, state.workoutHistory, state.customExercises],
+    [subTab, s4, state.workoutHistory, state.customExercises],
   );
 
   const milestones = useMemo(
-    () => (subTab === 'overview' && belowFoldStage >= 4 ? computeMilestones(state, 10) : []),
-    [subTab, belowFoldStage, state],
+    () => (subTab === 'overview' && s5 ? computeMilestones(state, 10) : []),
+    [subTab, s5, state],
   );
 
   const workoutsByDate = useMemo(() => {
@@ -262,15 +268,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
             weekStreak={weekStreak}
             sickActive={state.sickMode.active}
           />
-          {belowFoldStage >= 2 && devReport && (
+          {belowFoldStage >= 3 && devReport && (
             <BodyDevelopmentCard
               report={devReport}
               onToggleDeload={setDeloadActive}
               onDismissDeload={dismissDeloadSuggestion}
             />
           )}
-          {belowFoldStage >= 3 && <MuscleVolumeCard rows={muscleVolume} prs={topPrs} />}
-          {belowFoldStage >= 4 && <MilestonesCard milestones={milestones} />}
+          {belowFoldStage >= 4 && <MuscleVolumeCard rows={muscleVolume} prs={topPrs} />}
+          {belowFoldStage >= 5 && <MilestonesCard milestones={milestones} />}
         </div>
       )}
 

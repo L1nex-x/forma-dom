@@ -19,9 +19,11 @@ import type {
   LevelUpRecord,
   MealPlanId,
   MotionIntensity,
+  PlannedExerciseTarget,
   RestTimerPreset,
   RestTimerSettings,
   SavedFoodTemplate,
+  SessionEffortRating,
   SickModeState,
   SleepLog,
   SupplementColor,
@@ -36,7 +38,7 @@ import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -383,8 +385,6 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
       foodId: typeof obj.foodId === 'string' ? obj.foodId : undefined,
       name: obj.name.trim(),
       brand: typeof obj.brand === 'string' && obj.brand.trim() ? obj.brand.trim() : undefined,
-      barcode:
-        typeof obj.barcode === 'string' && obj.barcode.trim() ? obj.barcode.trim() : undefined,
       grams:
         typeof obj.grams === 'number' && Number.isFinite(obj.grams)
           ? Math.max(1, Math.round(obj.grams))
@@ -410,7 +410,6 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
       source:
         obj.source === 'photo' ||
         obj.source === 'online' ||
-        obj.source === 'barcode' ||
         obj.source === 'recipe' ||
         obj.source === 'favorite' ||
         obj.source === 'legacy-cafeteria' ||
@@ -630,6 +629,7 @@ function normalizeRestTimerSettings(raw: unknown): RestTimerSettings {
 }
 
 const VALID_EFFORT_RATINGS: EffortRating[] = ['easy', 'normal', 'hard', 'limit'];
+const VALID_SESSION_EFFORT_RATINGS: SessionEffortRating[] = ['easy', 'normal', 'hard', 'too-hard'];
 
 function normalizeEffortMap(raw: unknown): Record<string, EffortRating> | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
@@ -637,6 +637,27 @@ function normalizeEffortMap(raw: unknown): Record<string, EffortRating> | undefi
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof k === 'string' && VALID_EFFORT_RATINGS.includes(v as EffortRating)) {
       out[k] = v as EffortRating;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function normalizePlannedTargets(raw: unknown): Record<string, PlannedExerciseTarget> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, PlannedExerciseTarget> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object') continue;
+    const obj = v as Partial<PlannedExerciseTarget>;
+    if (typeof obj.targetSets === 'number' && typeof obj.targetReps === 'number') {
+      out[k] = {
+        targetSets: Math.max(1, Math.min(8, Math.round(obj.targetSets))),
+        targetReps: Math.max(1, Math.min(200, Math.round(obj.targetReps))),
+        targetLoad: typeof obj.targetLoad === 'string' ? obj.targetLoad : '',
+        targetRestSeconds:
+          typeof obj.targetRestSeconds === 'number' && Number.isFinite(obj.targetRestSeconds)
+            ? Math.max(30, Math.min(300, Math.round(obj.targetRestSeconds)))
+            : 90,
+      };
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -650,6 +671,10 @@ function normalizeWorkoutHistory(raw: unknown): CompletedWorkoutLog[] {
       ...log,
       isDeload: Boolean(log.isDeload),
       exerciseEffort: normalizeEffortMap(log.exerciseEffort),
+      sessionEffort: VALID_SESSION_EFFORT_RATINGS.includes(log.sessionEffort as SessionEffortRating)
+        ? (log.sessionEffort as SessionEffortRating)
+        : undefined,
+      plannedTargets: normalizePlannedTargets(log.plannedTargets),
     }));
 }
 

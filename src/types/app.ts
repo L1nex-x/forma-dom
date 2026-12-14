@@ -161,6 +161,14 @@ export interface SavedFoodTemplate {
 }
 
 export type EffortRating = 'easy' | 'normal' | 'hard' | 'limit';
+export type SessionEffortRating = 'easy' | 'normal' | 'hard' | 'too-hard';
+
+export interface PlannedExerciseTarget {
+  targetSets: number;
+  targetReps: number;
+  targetLoad: string;
+  targetRestSeconds: number;
+}
 
 export interface LevelUpRecord {
   id: string;
@@ -193,6 +201,10 @@ export interface ActiveWorkoutSession {
   sets: Record<string, SetLog[]>;
   /** Оценка усилия (RPE) по каждому упражнению в сессии */
   exerciseEffort?: Record<string, EffortRating>;
+  /** Если пользователь нажал «Вернуть базовый план» на текущую сессию */
+  useBaselinePlan?: boolean;
+  /** Запланированные цели движка на старт сессии (для сравнения «цель vs факт») */
+  plannedTargets?: Record<string, PlannedExerciseTarget>;
   startedAt: string;
   isRampUp?: boolean;
   /** Разгрузочная сессия (−30% объёма для суперкомпенсации) */
@@ -214,6 +226,10 @@ export interface CompletedWorkoutLog {
   exerciseIds?: string[];
   exercises: Record<string, SetLog[]>;
   exerciseEffort?: Record<string, EffortRating>;
+  /** Общее ощущение тяжести всей тренировки (выбирается на экране итогов) */
+  sessionEffort?: SessionEffortRating;
+  /** Цели, с которыми начиналась тренировка (для сравнения «цель vs факт») */
+  plannedTargets?: Record<string, PlannedExerciseTarget>;
 }
 
 export interface WorkoutPrItem {
@@ -225,13 +241,19 @@ export interface WorkoutPrItem {
 }
 
 export interface WorkoutSummaryData {
+  logId: string;
+  workoutId: WorkoutId;
+  customWorkoutId?: string;
   workoutTitle: string;
   durationMinutes: number;
   totalSetsDone: number;
   totalReps: number;
   totalPlankSeconds: number;
   isRampUp: boolean;
+  isDeload?: boolean;
   isPlanB: boolean;
+  exerciseIds: string[];
+  initialSessionEffort: SessionEffortRating;
   newPrs: WorkoutPrItem[];
 }
 
@@ -312,7 +334,6 @@ export interface FreeFoodEntry {
   foodId?: string;
   name: string;
   brand?: string;
-  barcode?: string;
   grams: number;
   isLiquid?: boolean;
   unitSummary?: string;
@@ -320,8 +341,8 @@ export interface FreeFoodEntry {
   protein: number;
   fat: number;
   carbs: number;
-  /** Источник записи: текст, онлайн-поиск, штрихкод, фото-сканер ИИ, рецепт, повтор или старая столовая */
-  source?: 'text' | 'online' | 'barcode' | 'photo' | 'recipe' | 'favorite' | 'legacy-cafeteria';
+  /** Источник записи: текст, онлайн-поиск, фото-сканер ИИ, рецепт, повтор или старая столовая */
+  source?: 'text' | 'online' | 'photo' | 'recipe' | 'favorite' | 'legacy-cafeteria';
   /** Распознанные компоненты блюда (для фото-сканера) */
   components?: string[];
   /** Уровень уверенности модели */

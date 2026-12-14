@@ -44,8 +44,10 @@ import type {
   LevelUpRecord,
   MealPlanId,
   MotionIntensity,
+  PlannedExerciseTarget,
   RestTimerSettings,
   SavedFoodTemplate,
+  SessionEffortRating,
   SetLog,
   SupplementColor,
   SupplementItem,
@@ -60,7 +62,12 @@ import { applyCustomAccentCss, normalizeHex } from '../utils/colorMath';
 import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
 import { computeFoodMacros } from '../utils/foodParser';
-import { computeAdaptationStatus, computeExerciseProgression } from '../utils/progressionEngine';
+import {
+  computeAdaptationStatus,
+  computeExerciseProgression,
+  computeWorkoutSessionDirective,
+  inferSessionEffortFromExercises,
+} from '../utils/progressionEngine';
 import { buildSleepLog } from '../utils/sleep';
 import { computeWeeklyMuscleVolume } from '../utils/weeklyAnalytics';
 import {
@@ -107,8 +114,10 @@ interface AppContextValue {
   removeDislikedFood: (food: string) => void;
   resetDislikedFoods: () => void;
   // Тренировка, конструктор шаблонов, замены и таймер отдыха
-  startWorkout: (workoutId: WorkoutId, forceRampUp?: boolean) => void;
-  startCustomWorkout: (templateId: string) => void;
+  startWorkout: (workoutId: WorkoutId, forceRampUp?: boolean, forceBaseline?: boolean) => void;
+  startCustomWorkout: (templateId: string, forceBaseline?: boolean) => void;
+  toggleSessionBaselinePlan: (useBaseline: boolean) => void;
+  setCompletedWorkoutEffort: (logId: string, effort: SessionEffortRating) => void;
   saveCustomWorkout: (
     draft: Omit<CustomWorkoutTemplate, 'id' | 'createdAt'> & { id?: string },
   ) => CustomWorkoutTemplate;
@@ -147,6 +156,12 @@ interface AppContextValue {
     toPrevExerciseId: string,
     customWorkoutId?: string,
   ) => void;
+  acceptTemporaryStepDown: (
+    workoutId: WorkoutId,
+    slotIndex: number,
+    easierExerciseId: string,
+    customWorkoutId?: string,
+  ) => void;
   copyLastWorkoutForExercise: (exerciseId: string) => boolean;
   finishWorkout: () => WorkoutSummaryData | null;
   cancelActiveWorkout: () => void;
@@ -179,13 +194,28 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function makeInitialSetsForExercises(
+function makeInitialPlanForExercises(
   exercises: Exercise[],
   stateSnapshot: AppState,
-  isRampUp: boolean,
-  isDeload = false,
-): Record<string, SetLog[]> {
+  workoutId: WorkoutId,
+  options: {
+    customWorkoutId?: string;
+    isRampUp?: boolean;
+    isDeload?: boolean;
+    forceBaseline?: boolean;
+  } = {},
+): {
+  sets: Record<string, SetLog[]>;
+  plannedTargets: Record<string, PlannedExerciseTarget>;
+} {
   const adaptation = computeAdaptationStatus(stateSnapshot);
+  const directive = computeWorkoutSessionDirective(workoutId, stateSnapshot, {
+    customWorkoutId: options.customWorkoutId,
+    isRampUp: options.isRampUp,
+    isDeload: options.isDeload,
+    forceBaseline: options.forceBaseline,
+    adaptation,
+  });
   const weeklyVol = computeWeeklyMuscleVolume(
     stateSnapshot.workoutHistory,
     stateSnapshot.customExercises,
@@ -193,12 +223,15 @@ function makeInitialSetsForExercises(
   );
   const weeklyMap = new Map(weeklyVol.map((row) => [row.group, row]));
   const sets: Record<string, SetLog[]> = {};
+  const plannedTargets: Record<string, PlannedExerciseTarget> = {};
 
   for (const ex of exercises) {
     const vol = weeklyMap.get(ex.muscleGroup);
     const advice = computeExerciseProgression(ex, stateSnapshot, {
-      isRampUp,
-      isDeload,
+      isRampUp: options.isRampUp,
+      isDeload: options.isDeload,
+      forceBaseline: options.forceBaseline,
+      sessionDirective: directive,
       weeklyMuscleSets: vol?.sets ?? 0,
       weeklyTargetMax: vol?.targetMax ?? 14,
       adaptation,
@@ -208,8 +241,29 @@ function makeInitialSetsForExercises(
       load: advice.targetLoad || ex.defaultLoad,
       completed: false,
     }));
+    plannedTargets[ex.id] = {
+      targetSets: advice.targetSets,
+      targetReps: advice.targetReps,
+      targetLoad: advice.targetLoad || ex.defaultLoad,
+      targetRestSeconds: advice.targetRestSeconds,
+    };
   }
-  return sets;
+  return { sets, plannedTargets };
+}
+
+function makeInitialSetsForExercises(
+  exercises: Exercise[],
+  stateSnapshot: AppState,
+  isRampUp: boolean,
+  isDeload = false,
+  workoutId: WorkoutId = 'upper1',
+  forceBaseline = false,
+): Record<string, SetLog[]> {
+  return makeInitialPlanForExercises(exercises, stateSnapshot, workoutId, {
+    isRampUp,
+    isDeload,
+    forceBaseline,
+  }).sets;
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -647,7 +701,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startWorkout = useCallback(
-    (workoutId: WorkoutId, forceRampUp?: boolean) => {
+    (workoutId: WorkoutId, forceRampUp?: boolean, forceBaseline = false) => {
       setState((prev) => {
         if (
           prev.activeSession &&
@@ -657,9 +711,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return prev;
         }
         const adaptation = computeAdaptationStatus(prev, todayKey);
-        const isDeload = Boolean(prev.deloadActive) && workoutId !== 'planB';
-        const isRampUp =
-          forceRampUp !== undefined
+        const isDeload = !forceBaseline && Boolean(prev.deloadActive) && workoutId !== 'planB';
+        const isRampUp = forceBaseline
+          ? false
+          : forceRampUp !== undefined
             ? forceRampUp
             : !isDeload && adaptation.autoSoftReturn && workoutId !== 'planB';
 
@@ -668,14 +723,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
           prev.workoutOverrides,
           prev.customExercises,
         );
+        const initialPlan = makeInitialPlanForExercises(exercises, prev, workoutId, {
+          isRampUp,
+          isDeload,
+          forceBaseline,
+        });
 
         const session: ActiveWorkoutSession = {
           dateKey: todayKey,
           workoutId,
           warmupDone: [],
           exerciseIds: exercises.map((ex) => ex.id),
-          sets: makeInitialSetsForExercises(exercises, prev, isRampUp, isDeload),
+          sets: initialPlan.sets,
+          plannedTargets: initialPlan.plannedTargets,
           exerciseEffort: {},
+          useBaselinePlan: forceBaseline,
           startedAt: new Date().toISOString(),
           isRampUp,
           isDeload,
@@ -687,21 +749,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const startCustomWorkout = useCallback(
-    (templateId: string) => {
+    (templateId: string, forceBaseline = false) => {
       setState((prev) => {
         const tpl = prev.customWorkouts.find((w) => w.id === templateId);
         if (!tpl) return prev;
         if (prev.activeSession?.customWorkoutId === templateId) return prev;
 
         const adaptation = computeAdaptationStatus(prev, todayKey);
-        const isDeload = Boolean(prev.deloadActive);
-        const isRampUp = !isDeload && adaptation.autoSoftReturn;
+        const isDeload = !forceBaseline && Boolean(prev.deloadActive);
+        const isRampUp = !forceBaseline && !isDeload && adaptation.autoSoftReturn;
         const exercises: Exercise[] = [];
         for (const exId of tpl.exerciseIds) {
           const ex = getExerciseById(exId, prev.customExercises);
           if (ex) exercises.push(ex);
         }
         if (exercises.length === 0) return prev;
+
+        const initialPlan = makeInitialPlanForExercises(exercises, prev, 'bonus', {
+          customWorkoutId: tpl.id,
+          isRampUp,
+          isDeload,
+          forceBaseline,
+        });
 
         const session: ActiveWorkoutSession = {
           dateKey: todayKey,
@@ -710,13 +779,159 @@ export function AppProvider({ children }: { children: ReactNode }) {
           customTitle: tpl.title,
           warmupDone: [],
           exerciseIds: exercises.map((e) => e.id),
-          sets: makeInitialSetsForExercises(exercises, prev, isRampUp, isDeload),
+          sets: initialPlan.sets,
+          plannedTargets: initialPlan.plannedTargets,
           exerciseEffort: {},
+          useBaselinePlan: forceBaseline,
           startedAt: new Date().toISOString(),
           isRampUp,
           isDeload,
         };
         return { ...prev, activeSession: session };
+      });
+    },
+    [todayKey],
+  );
+
+  const toggleSessionBaselinePlan = useCallback((useBaseline: boolean) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      const session = prev.activeSession;
+      if (!session) return prev;
+
+      const exercises = session.customWorkoutId
+        ? (session.exerciseIds ?? [])
+            .map((id) => getExerciseById(id, prev.customExercises))
+            .filter((x): x is Exercise => Boolean(x))
+        : resolveWorkoutExercises(
+            session.workoutId,
+            prev.workoutOverrides,
+            prev.customExercises,
+            session.exerciseIds,
+          );
+
+      const nextPlan = makeInitialPlanForExercises(exercises, prev, session.workoutId, {
+        customWorkoutId: session.customWorkoutId,
+        isRampUp: useBaseline ? false : Boolean(session.isRampUp),
+        isDeload: useBaseline ? false : Boolean(session.isDeload),
+        forceBaseline: useBaseline,
+      });
+
+      // Сохраняем уже выполненные подходы нетронутыми, обновляя только ещё не начатые упражнения
+      const mergedSets: Record<string, SetLog[]> = { ...session.sets };
+      for (const ex of exercises) {
+        const current = session.sets[ex.id] ?? [];
+        const hasAnyCompleted = current.some((s) => s.completed);
+        if (!hasAnyCompleted && nextPlan.sets[ex.id]) {
+          mergedSets[ex.id] = nextPlan.sets[ex.id];
+        }
+      }
+
+      return {
+        ...prev,
+        activeSession: {
+          ...session,
+          useBaselinePlan: useBaseline,
+          sets: mergedSets,
+          plannedTargets: nextPlan.plannedTargets,
+        },
+      };
+    });
+  }, []);
+
+  const setCompletedWorkoutEffort = useCallback((logId: string, effort: SessionEffortRating) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => ({
+      ...prev,
+      workoutHistory: prev.workoutHistory.map((log) =>
+        log.id === logId ? { ...log, sessionEffort: effort } : log,
+      ),
+    }));
+  }, []);
+
+  const acceptTemporaryStepDown = useCallback(
+    (
+      workoutId: WorkoutId,
+      slotIndex: number,
+      easierExerciseId: string,
+      customWorkoutId?: string,
+    ) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      setState((prev) => {
+        const easierEx = getExerciseById(easierExerciseId, prev.customExercises);
+        if (!easierEx) return prev;
+
+        // Если тренировка ещё не запущена — запускаем её сразу с временно упрощённым слотом (не перезаписывая базовый план навсегда)
+        let session = prev.activeSession;
+        const matchesSession =
+          session &&
+          (customWorkoutId
+            ? session.customWorkoutId === customWorkoutId
+            : session.workoutId === workoutId && !session.customWorkoutId);
+
+        if (!matchesSession) {
+          const tpl = customWorkoutId
+            ? prev.customWorkouts.find((w) => w.id === customWorkoutId)
+            : null;
+          const baseExercises = tpl
+            ? tpl.exerciseIds
+                .map((id) => getExerciseById(id, prev.customExercises))
+                .filter((x): x is Exercise => Boolean(x))
+            : resolveWorkoutExercises(workoutId, prev.workoutOverrides, prev.customExercises);
+          if (baseExercises.length === 0) return prev;
+
+          const updatedExercises = baseExercises.map((ex, i) => (i === slotIndex ? easierEx : ex));
+          const initialPlan = makeInitialPlanForExercises(updatedExercises, prev, workoutId, {
+            customWorkoutId,
+          });
+          session = {
+            dateKey: todayKey,
+            workoutId: tpl ? 'bonus' : workoutId,
+            customWorkoutId: tpl?.id,
+            customTitle: tpl?.title,
+            warmupDone: [],
+            exerciseIds: updatedExercises.map((e) => e.id),
+            sets: initialPlan.sets,
+            plannedTargets: initialPlan.plannedTargets,
+            exerciseEffort: {},
+            startedAt: new Date().toISOString(),
+            isRampUp: false,
+            isDeload: Boolean(prev.deloadActive),
+          };
+          return { ...prev, activeSession: session };
+        }
+
+        if (!session) return prev;
+        const currentIds =
+          session.exerciseIds ??
+          resolveWorkoutExercises(workoutId, prev.workoutOverrides, prev.customExercises).map(
+            (e) => e.id,
+          );
+        const updatedIds = [...currentIds];
+        updatedIds[slotIndex] = easierExerciseId;
+
+        const nextSets = { ...session.sets };
+        const generated = makeInitialSetsForExercises(
+          [easierEx],
+          prev,
+          Boolean(session.isRampUp),
+          Boolean(session.isDeload),
+          workoutId,
+          Boolean(session.useBaselinePlan),
+        );
+        nextSets[easierExerciseId] = generated[easierExerciseId];
+
+        return {
+          ...prev,
+          activeSession: {
+            ...session,
+            exerciseIds: updatedIds,
+            sets: nextSets,
+          },
+        };
       });
     },
     [todayKey],
@@ -1287,10 +1502,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       snap.customExercises,
       session.exerciseIds,
     );
-    const summary = buildWorkoutSummary(session, effectivePlan, exercises, snap.workoutHistory);
+    const logId = `${session.dateKey}-${session.customWorkoutId ?? session.workoutId}-${Date.now()}`;
+    const initialSessionEffort = inferSessionEffortFromExercises(session.exerciseEffort);
+    const summary = buildWorkoutSummary(
+      session,
+      effectivePlan,
+      exercises,
+      snap.workoutHistory,
+      logId,
+      initialSessionEffort,
+    );
 
     const log: CompletedWorkoutLog = {
-      id: `${session.dateKey}-${session.customWorkoutId ?? session.workoutId}-${Date.now()}`,
+      id: logId,
       dateKey: session.dateKey,
       workoutId: session.workoutId,
       customWorkoutId: session.customWorkoutId,
@@ -1307,6 +1531,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         session.exerciseEffort && Object.keys(session.exerciseEffort).length > 0
           ? session.exerciseEffort
           : undefined,
+      sessionEffort: initialSessionEffort,
+      plannedTargets: session.plannedTargets,
     };
 
     playMilestoneFeedback(snap.soundEnabled, snap.vibrationEnabled);
@@ -1615,6 +1841,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetDislikedFoods,
       startWorkout,
       startCustomWorkout,
+      toggleSessionBaselinePlan,
+      setCompletedWorkoutEffort,
       saveCustomWorkout,
       deleteCustomWorkout,
       swapExerciseInWorkout,
@@ -1630,6 +1858,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissDeloadSuggestion,
       acceptExerciseLevelUp,
       revertExerciseLevelUp,
+      acceptTemporaryStepDown,
       copyLastWorkoutForExercise,
       finishWorkout,
       cancelActiveWorkout,
@@ -1688,6 +1917,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetDislikedFoods,
       startWorkout,
       startCustomWorkout,
+      toggleSessionBaselinePlan,
+      setCompletedWorkoutEffort,
       saveCustomWorkout,
       deleteCustomWorkout,
       swapExerciseInWorkout,
@@ -1703,6 +1934,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissDeloadSuggestion,
       acceptExerciseLevelUp,
       revertExerciseLevelUp,
+      acceptTemporaryStepDown,
       copyLastWorkoutForExercise,
       finishWorkout,
       cancelActiveWorkout,

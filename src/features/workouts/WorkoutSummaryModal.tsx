@@ -1,22 +1,45 @@
-import { CheckCircle2, Clock, Flame, PenLine, Repeat, Trophy } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Flame,
+  PenLine,
+  Repeat,
+  SlidersHorizontal,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { RollingNumber } from '../../design-system/RollingNumber';
-import type { WorkoutSummaryData } from '../../types/app';
+import type { SessionEffortRating, WorkoutSummaryData } from '../../types/app';
+import { computeNextSessionPreview } from '../../utils/progressionEngine';
 
 interface WorkoutSummaryModalProps {
   summary: WorkoutSummaryData | null;
   onClose: () => void;
 }
 
+const SESSION_EFFORT_OPTIONS: {
+  id: SessionEffortRating;
+  label: string;
+  activeCls: string;
+}[] = [
+  { id: 'easy', label: 'Легко', activeCls: 'bg-sage text-sage-on' },
+  { id: 'normal', label: 'Норм', activeCls: 'bg-accent text-accent-on' },
+  { id: 'hard', label: 'Тяжело', activeCls: 'bg-water text-water-on' },
+  { id: 'too-hard', label: 'Слишком тяжело', activeCls: 'bg-terracotta text-white' },
+];
+
 /**
- * Экран итогов завершённой тренировки v3.0:
- * живой одометр цифр, шиммер новых PR, тактильная 3D-кнопка и заметка дня.
- * Основной 2-волновой салют-конфетти рендерится на 120 Гц Canvas (ParticleLayer).
+ * Экран итогов завершённой тренировки v4.4:
+ * — живой одометр цифр, шиммер новых PR;
+ * — 1-тап оценка ощущения всей тренировки («Легко · Норм · Тяжело · Слишком тяжело»);
+ * — живое превью «Что изменится в следующий раз» (вверх / вниз), обновляемое сразу по клику.
  */
 export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalProps) {
-  const { todayKey, todayLog, setDayNote } = useApp();
+  const { state, todayKey, todayLog, setDayNote, setCompletedWorkoutEffort } = useApp();
   const [note, setNote] = useState(todayLog.note);
 
   const lastSummaryRef = useRef<WorkoutSummaryData | null>(summary);
@@ -28,6 +51,19 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
       setNote(todayLog.note);
     }
   }, [summary, todayLog.note]);
+
+  const savedLog = useMemo(() => {
+    if (!shown) return null;
+    return state.workoutHistory.find((l) => l.id === shown.logId) ?? null;
+  }, [shown, state.workoutHistory]);
+
+  const currentEffort: SessionEffortRating =
+    savedLog?.sessionEffort ?? shown?.initialSessionEffort ?? 'normal';
+
+  const nextPreview = useMemo(() => {
+    if (!savedLog || savedLog.isPlanB || savedLog.isDeload || savedLog.isRampUp) return null;
+    return computeNextSessionPreview(savedLog, state);
+  }, [savedLog, state]);
 
   const handleDone = () => {
     if (note.trim() !== todayLog.note.trim()) {
@@ -51,11 +87,13 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
             </span>
             <div className="min-w-0">
               <p className="font-display text-base font-extrabold text-ink">
-                {shown.isRampUp
-                  ? 'Мягкое вкатывание'
-                  : shown.isPlanB
-                    ? 'План Б закрыт'
-                    : 'Тренировка выполнена'}
+                {shown.isDeload
+                  ? 'Разгрузка выполнена'
+                  : shown.isRampUp
+                    ? 'Мягкое вкатывание'
+                    : shown.isPlanB
+                      ? 'План Б закрыт'
+                      : 'Тренировка выполнена'}
               </p>
               <p className="mt-0.5 text-xs text-ink-muted">Добавлено в календарь</p>
             </div>
@@ -93,6 +131,97 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
               </p>
             </div>
           </div>
+
+          {/* 1-тап общая оценка тяжести всей тренировки для автоматической адаптации следующей */}
+          {savedLog && !shown.isPlanB && (
+            <div className="rounded-3xl bg-surface-raised/70 p-3.5">
+              <p className="text-xs font-extrabold text-ink">Как далась тренировка?</p>
+              <fieldset
+                className="mt-2.5 grid grid-cols-2 gap-1.5 border-0 p-0"
+                aria-label="Общее ощущение от тренировки"
+              >
+                {SESSION_EFFORT_OPTIONS.map((opt) => {
+                  const active = currentEffort === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setCompletedWorkoutEffort(shown.logId, opt.id)}
+                      className={`min-h-10 rounded-2xl px-3 py-2 text-xs font-extrabold transition-transform duration-100 active:scale-[0.96] ${
+                        active ? opt.activeCls : 'bg-surface text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </fieldset>
+            </div>
+          )}
+
+          {/* Живое превью изменений на следующую тренировку */}
+          {nextPreview && nextPreview.items.length > 0 && (
+            <div
+              className={`rounded-3xl p-3.5 ${
+                nextPreview.tone === 'down'
+                  ? 'bg-water-soft'
+                  : nextPreview.tone === 'up'
+                    ? 'bg-sage-soft'
+                    : 'bg-surface-raised/70'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {nextPreview.tone === 'down' ? (
+                  <TrendingDown className="h-4 w-4 shrink-0 text-water-bright" />
+                ) : nextPreview.tone === 'up' ? (
+                  <TrendingUp className="h-4 w-4 shrink-0 text-sage" />
+                ) : (
+                  <SlidersHorizontal className="h-4 w-4 shrink-0 text-ink-muted" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-[10.5px] font-bold text-ink-muted">
+                    Что изменится в следующий раз
+                  </p>
+                  <p className="text-xs font-extrabold text-ink">{nextPreview.headline}</p>
+                </div>
+              </div>
+
+              <ul className="mt-2.5 divide-y divide-line">
+                {nextPreview.items.map((item) => (
+                  <li key={item.exerciseId} className="py-2 first:pt-1 last:pb-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-xs font-bold text-ink">
+                        {item.exerciseName}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                          item.direction === 'down'
+                            ? 'bg-surface text-water-bright'
+                            : item.direction === 'up'
+                              ? 'bg-surface text-sage'
+                              : 'bg-surface text-ink-muted'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    </div>
+                    <p
+                      className={`mt-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                        item.direction === 'down'
+                          ? 'text-water-bright'
+                          : item.direction === 'up'
+                            ? 'text-sage'
+                            : 'text-ink-muted'
+                      }`}
+                    >
+                      {item.changeText}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {shown.newPrs.length > 0 && (
             <div className="pr-shimmer animate-pr-pop rounded-3xl bg-accent-soft p-4">

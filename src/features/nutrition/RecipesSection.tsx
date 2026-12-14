@@ -10,7 +10,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
 import {
@@ -285,7 +285,17 @@ export function RecipesSection() {
   const [filter, setFilter] = useState<RecipeSmartFilter>('all');
   const [sortMode, setSortMode] = useState<RecipeSortMode>('default');
   const [search, setSearch] = useState('');
-  const [visibleCount, setVisibleCount] = useState(24);
+  // Поэтапный рендер стартовой порции карточек (0 Long Tasks при 4× CPU throttling)
+  const [visibleCount, setVisibleCount] = useState(6);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setVisibleCount((c) => Math.max(c, 14)), 45);
+    const t2 = window.setTimeout(() => setVisibleCount((c) => Math.max(c, 24)), 105);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, []);
 
   const favSet = useMemo(() => new Set(state.favoriteRecipeIds), [state.favoriteRecipeIds]);
 

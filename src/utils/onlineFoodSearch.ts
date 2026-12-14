@@ -1,7 +1,7 @@
 /**
- * Гибридный 3-уровневый онлайн-поисковик конкретных брендовых продуктов и штрихкодов:
+ * Гибридный 3-уровневый онлайн-поисковик конкретных брендовых продуктов:
  * 1) Мгновенный локальный кэш (`forma_online_food_cache_v1`, до 250 товаров, работает офлайн);
- * 2) Open Food Facts API (RU поиск + v2 штрихкоды, таймаут 3500–4000 мс);
+ * 2) Open Food Facts API (RU поиск, таймаут 3500 мс);
  * 3) Системный `gemini-3.5-flash-lite` с Google Search Grounding (`tools: [{ google_search: {} }]`)
  *    и автоматическим мгновенным фолбэком на структурированный JSON-запрос при 429/ограничении квоты.
  */
@@ -11,7 +11,6 @@ import { SYSTEM_GEMINI_MODEL } from './foodVision';
 const CACHE_KEY = 'forma_online_food_cache_v1';
 const CACHE_LIMIT = 250;
 const OFF_SEARCH_TIMEOUT_MS = 3500;
-const OFF_BARCODE_TIMEOUT_MS = 4000;
 const GEMINI_TIMEOUT_MS = 22000;
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
 
@@ -41,7 +40,6 @@ export interface OnlineFoodProduct {
   id: string;
   name: string;
   brand?: string;
-  barcode?: string;
   unit: 'g' | 'ml';
   kcalPer100: number;
   proteinPer100: number;
@@ -125,8 +123,7 @@ function parsePackageQuantity(raw?: string | null): { amount?: number; unit?: 'g
   return { amount: Math.round(val), unit: 'g' };
 }
 
-function makeProductId(name: string, brand?: string, barcode?: string): string {
-  if (barcode && /^\d{8,14}$/.test(barcode)) return `online-bc-${barcode}`;
+function makeProductId(name: string, brand?: string): string {
   const slug = normalizeQuery(`${brand ?? ''} ${name}`)
     .replace(/\s+/g, '-')
     .slice(0, 48);
@@ -324,18 +321,9 @@ export function searchOnlineFoodCache(query: string, limit = 6): OnlineFoodProdu
     .map((s) => s.item);
 }
 
-export function getCachedProductByBarcode(barcode: string): OnlineFoodProduct | null {
-  const clean = barcode.replace(/[^\d]/g, '');
-  if (!clean) return null;
-  const all = readCacheRaw();
-  const hit = all.find((item) => item.barcode === clean);
-  return hit ? { ...hit, source: 'cache', sourceBadge: hit.sourceBadge || 'Кэш' } : null;
-}
-
 // ==================== УРОВЕНЬ 2A: OPEN FOOD FACTS API ====================
 
 interface OffRawProduct {
-  code?: string;
   product_name?: string;
   product_name_ru?: string;
   brands?: string;
@@ -397,14 +385,10 @@ function mapOffProduct(raw: OffRawProduct): OnlineFoodProduct | null {
         ? `1 уп. ${servingAmount} г`
         : `Порция ${servingAmount} г`;
 
-  const barcode =
-    typeof raw.code === 'string' ? raw.code.replace(/[^\d]/g, '') || undefined : undefined;
-
   return {
-    id: makeProductId(displayName, brand, barcode),
+    id: makeProductId(displayName, brand),
     name: displayName.slice(0, 92),
     brand: brand?.slice(0, 40),
-    barcode,
     unit,
     kcalPer100: Math.round(kcalPer100),
     proteinPer100,
@@ -450,7 +434,7 @@ async function searchOpenFoodFacts(
   const url =
     `https://ru.openfoodfacts.org/cgi/search.pl?search_terms=${encoded}` +
     '&search_simple=1&action=process&json=1&page_size=8' +
-    '&fields=code,product_name,product_name_ru,brands,quantity,serving_size,nutriments';
+    '&fields=product_name,product_name_ru,brands,quantity,serving_size,nutriments';
 
   const data = await fetchJsonWithTimeout<{ products?: OffRawProduct[] }>(
     url,
@@ -535,7 +519,6 @@ function extractGeminiAnswerText(data: {
 function sanitizeGeminiProduct(
   raw: Record<string, unknown>,
   viaWebSearch: boolean,
-  fallbackBarcode?: string,
 ): OnlineFoodProduct | null {
   const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 92) : '';
   if (!name || name.length < 2) return null;
@@ -579,16 +562,10 @@ function sanitizeGeminiProduct(
   const servingLabel =
     rawLabel || (unit === 'ml' ? `Стакан ${servingAmount} мл` : `Порция ${servingAmount} г`);
 
-  const barcode =
-    typeof raw.barcode === 'string' && /^\d{8,14}$/.test(raw.barcode.trim())
-      ? raw.barcode.trim()
-      : fallbackBarcode;
-
   return {
-    id: makeProductId(name, brand, barcode),
+    id: makeProductId(name, brand),
     name,
     brand,
-    barcode,
     unit,
     kcalPer100,
     proteinPer100,
@@ -602,14 +579,7 @@ function sanitizeGeminiProduct(
   };
 }
 
-function buildGeminiSearchPrompt(query: string, barcodeMode = false): string {
-  if (barcodeMode) {
-    return `Найди реальный продукт питания/напиток в РФ/СНГ по штрихкоду EAN/UPC: "${query}".
-Если продукт найден, верни ТОЛЬКО чистый JSON-массив из 1 объекта (без markdown и пояснений). Если это не еда или товар неизвестен — верни [].
-Формат объекта:
-[{"name":"Точное название с брендом и вкусом","brand":"Бренд","barcode":"${query}","unit":"ml" или "g","kcalPer100":48,"proteinPer100":0.5,"fatPer100":0,"carbsPer100":11.5,"packageAmount":950,"servingAmount":250,"servingLabel":"Стакан 250 мл"}]`;
-  }
-
+function buildGeminiSearchPrompt(query: string): string {
   return `Найди точные данные с этикетки/упаковки (или официального меню сети РФ/СНГ) для запроса: "${query}".
 Правила:
 1. Если запрос — несъедобный предмет или мусор, верни пустой массив [].
@@ -622,12 +592,12 @@ function buildGeminiSearchPrompt(query: string, barcodeMode = false): string {
 
 async function queryGeminiFoodProducts(
   query: string,
-  options: { barcodeMode?: boolean; signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal } = {},
 ): Promise<{ items: OnlineFoodProduct[]; usedWebSearch: boolean }> {
   const apiKey = getSystemGeminiKey();
   if (!apiKey) return { items: [], usedWebSearch: false };
 
-  const prompt = buildGeminiSearchPrompt(query, options.barcodeMode);
+  const prompt = buildGeminiSearchPrompt(query);
 
   const runRequest = async (withWebSearch: boolean) => {
     const controller = new AbortController();
@@ -653,7 +623,6 @@ async function queryGeminiFoodProducts(
                       properties: {
                         name: { type: 'STRING' },
                         brand: { type: 'STRING' },
-                        barcode: { type: 'STRING' },
                         unit: { type: 'STRING', enum: ['g', 'ml'] },
                         kcalPer100: { type: 'NUMBER' },
                         proteinPer100: { type: 'NUMBER' },
@@ -705,13 +674,7 @@ async function queryGeminiFoodProducts(
       const rawText = extractGeminiAnswerText(data);
       const rows = parseJsonArrayLoose(rawText);
       const parsed = rows
-        .map((row) =>
-          sanitizeGeminiProduct(
-            row,
-            withWebSearch,
-            options.barcodeMode ? query.replace(/[^\d]/g, '') : undefined,
-          ),
-        )
+        .map((row) => sanitizeGeminiProduct(row, withWebSearch))
         .filter((x): x is OnlineFoodProduct => Boolean(x))
         .slice(0, 4);
 
@@ -820,57 +783,4 @@ export async function searchOnlineFoodProducts(
     offline: false,
     usedWebSearch,
   };
-}
-
-/**
- * Поиск товара по штрихкоду (EAN-13 / EAN-8 / UPC):
- * 1) Мгновенный кэш (работает офлайн);
- * 2) Open Food Facts v2 API;
- * 3) Gemini 3.5 Flash-Lite (веб-поиск + структурированный фолбэк).
- */
-export async function lookupProductByBarcode(
-  rawBarcode: string,
-  signal?: AbortSignal,
-): Promise<{ product: OnlineFoodProduct | null; offline: boolean }> {
-  const code = rawBarcode.replace(/[^\d]/g, '').trim();
-  if (code.length < 8 || code.length > 14) {
-    return { product: null, offline: false };
-  }
-
-  const cached = getCachedProductByBarcode(code);
-  if (cached) {
-    return { product: cached, offline: typeof navigator !== 'undefined' && !navigator.onLine };
-  }
-
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return { product: null, offline: true };
-  }
-
-  // 1. Open Food Facts v2
-  const offUrl =
-    `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json` +
-    '?fields=code,product_name,product_name_ru,brands,quantity,serving_size,nutriments';
-  const offData = await fetchJsonWithTimeout<{ status?: number; product?: OffRawProduct }>(
-    offUrl,
-    OFF_BARCODE_TIMEOUT_MS,
-    signal,
-  );
-  if (offData?.status === 1 && offData.product) {
-    const mapped = mapOffProduct({ ...offData.product, code });
-    if (mapped) {
-      saveProductsToCache([mapped]);
-      return { product: mapped, offline: false };
-    }
-  }
-
-  // 2. Фолбэк на Gemini по номеру штрихкода
-  const gemRes = await queryGeminiFoodProducts(code, { barcodeMode: true, signal });
-  const first = gemRes.items[0] ?? null;
-  if (first) {
-    const withCode = { ...first, barcode: code };
-    saveProductsToCache([withCode]);
-    return { product: withCode, offline: false };
-  }
-
-  return { product: null, offline: false };
 }

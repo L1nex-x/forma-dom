@@ -1,4 +1,5 @@
 import type { Recipe } from '../types/app';
+import { findRecipeDislikedHits, normalizeRussianText } from './dislikedFoodsMatcher';
 
 export interface RecipeMatchResult {
   recipe: Recipe;
@@ -9,32 +10,12 @@ export interface RecipeMatchResult {
 }
 
 function normalizeToken(value: string): string {
-  return value.trim().toLowerCase().replace(/ё/g, 'е');
+  return normalizeRussianText(value);
 }
 
-/** Проверяет, содержит ли рецепт какие-либо продукты из списка нелюбимых */
+/** Проверяет, содержит ли рецепт какие-либо продукты из списка нелюбимых (строго по цельным словам и омонимам) */
 export function getRecipeDislikedHits(recipe: Recipe, dislikedFoods: string[]): string[] {
-  if (dislikedFoods.length === 0) return [];
-
-  const searchableTags = recipe.ingredientTags.map(normalizeToken);
-  const searchableText = normalizeToken(
-    `${recipe.title} ${recipe.ingredients.join(' ')} ${recipe.ingredientTags.join(' ')}`,
-  );
-
-  const hits: string[] = [];
-  for (const rawDislike of dislikedFoods) {
-    const norm = normalizeToken(rawDislike);
-    if (!norm) continue;
-
-    // Не помечаем курицу при фильтре «красное мясо» — проверяем точно по тегу или подстроке
-    const tagMatch = searchableTags.some((tag) => tag.includes(norm) || norm.includes(tag));
-    const textMatch = norm.length >= 3 && searchableText.includes(norm);
-
-    if (tagMatch || textMatch) {
-      hits.push(rawDislike);
-    }
-  }
-  return hits;
+  return findRecipeDislikedHits(recipe, dislikedFoods);
 }
 
 /**

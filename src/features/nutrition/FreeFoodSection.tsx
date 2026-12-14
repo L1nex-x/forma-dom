@@ -8,7 +8,6 @@ import {
   Plus,
   RefreshCw,
   Repeat2,
-  ScanBarcode,
   Search,
   Sparkles,
   Trash2,
@@ -143,12 +142,6 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
               <span className="inline-flex items-center gap-1 rounded-full bg-water-soft px-2 py-0.5 text-[10px] font-bold text-water-bright">
                 <Globe className="h-2.5 w-2.5" />
                 Интернет
-              </span>
-            )}
-            {entry.source === 'barcode' && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
-                <ScanBarcode className="h-2.5 w-2.5" />
-                Штрихкод
               </span>
             )}
           </div>
@@ -418,7 +411,6 @@ export function FreeFoodSection({
         foodId: selectedProduct.id,
         name: selectedProduct.name,
         brand: selectedProduct.brand,
-        barcode: selectedProduct.barcode,
         grams: selectedProductMacros.amount,
         isLiquid: selectedProduct.unit === 'ml',
         unitSummary: `${selectedProductMacros.amount} ${suffix}`,
@@ -669,8 +661,8 @@ export function FreeFoodSection({
             type="button"
             onClick={() => onOpenPhotoScanner()}
             className="btn-subtle flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-accent-bright"
-            aria-label="Открыть камеру и сканер штрихкодов"
-            title="Камера и штрихкод"
+            aria-label="Открыть встроенную камеру"
+            title="Встроенная камера"
           >
             <Camera className="h-4.5 w-4.5" />
           </button>
@@ -1203,7 +1195,7 @@ export function FreeFoodSection({
           </ul>
         ) : (
           <p className="text-xs text-ink-muted">
-            Впиши продукт или бренд, отсканируй штрихкод или сними блюдо камерой.
+            Впиши продукт или бренд, нажми «Повтор» или сними блюдо камерой.
           </p>
         )}
       </section>

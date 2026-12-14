@@ -9,7 +9,9 @@ import {
   Play,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Timer,
+  TrendingDown,
   TrendingUp,
   X,
   Zap,
@@ -29,7 +31,11 @@ import type {
   WorkoutId,
   WorkoutSummaryData,
 } from '../../types/app';
-import { computeAdaptationStatus, computeExerciseProgression } from '../../utils/progressionEngine';
+import {
+  computeAdaptationStatus,
+  computeExerciseProgression,
+  computeWorkoutSessionDirective,
+} from '../../utils/progressionEngine';
 import { buildSmartWarmupForExercises } from '../../utils/smartWarmup';
 import { computeWeeklyMuscleVolume } from '../../utils/weeklyAnalytics';
 import {
@@ -68,6 +74,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     todayKey,
     startWorkout,
     startCustomWorkout,
+    toggleSessionBaselinePlan,
     swapExerciseInWorkout,
     swapExerciseInCustomWorkout,
     resetWorkoutOverrides,
@@ -79,6 +86,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     dismissDeloadSuggestion,
     acceptExerciseLevelUp,
     revertExerciseLevelUp,
+    acceptTemporaryStepDown,
     copyLastWorkoutForExercise,
     finishWorkout,
     cancelActiveWorkout,
@@ -97,6 +105,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const [swapSlotIndex, setSwapSlotIndex] = useState<number | null>(null);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<CustomWorkoutTemplate | null>(null);
+  const [previewBaselinePlan, setPreviewBaselinePlan] = useState(false);
   // Ленивые флаги шторок: не монтируем закрытые модалки, пока пользователь не открыл их впервые
   const [progressionMounted, setProgressionMounted] = useState(false);
   const [swapMounted, setSwapMounted] = useState(false);
@@ -115,6 +124,10 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     };
   }, []);
 
+  useEffect(() => {
+    setPreviewBaselinePlan(false);
+  }, [selectedWorkoutId, selectedCustomId]);
+
   const activeSession = state.activeSession;
   const activeCustomTemplate = selectedCustomId
     ? (state.customWorkouts.find((w) => w.id === selectedCustomId) ?? null)
@@ -127,6 +140,10 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     ? activeSession?.customWorkoutId === activeCustomTemplate?.id
     : activeSession?.workoutId === selectedWorkoutId && !activeSession?.customWorkoutId;
 
+  const effectiveUseBaseline = isCurrentPlanActive
+    ? Boolean(activeSession?.useBaselinePlan)
+    : previewBaselinePlan;
+
   const adaptation = useMemo(() => computeAdaptationStatus(state, todayKey), [state, todayKey]);
 
   const isDeloadView = isCurrentPlanActive
@@ -136,6 +153,37 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const isRampUpView = isCurrentPlanActive
     ? Boolean(activeSession?.isRampUp)
     : !isDeloadView && adaptation.autoSoftReturn && (isCustomView || selectedWorkoutId !== 'planB');
+
+  const naturalDirective = useMemo(
+    () =>
+      computeWorkoutSessionDirective(selectedWorkoutId, state, {
+        customWorkoutId: activeCustomTemplate?.id,
+        isRampUp: isRampUpView,
+        isDeload: isDeloadView,
+        forceBaseline: false,
+        adaptation,
+      }),
+    [selectedWorkoutId, state, activeCustomTemplate?.id, isRampUpView, isDeloadView, adaptation],
+  );
+
+  const sessionDirective = useMemo(
+    () =>
+      effectiveUseBaseline
+        ? computeWorkoutSessionDirective(selectedWorkoutId, state, {
+            customWorkoutId: activeCustomTemplate?.id,
+            forceBaseline: true,
+            adaptation,
+          })
+        : naturalDirective,
+    [
+      effectiveUseBaseline,
+      selectedWorkoutId,
+      state,
+      activeCustomTemplate?.id,
+      adaptation,
+      naturalDirective,
+    ],
+  );
 
   const exercises = useMemo(() => {
     if (activeCustomTemplate) {
@@ -173,15 +221,17 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     ? smartWarmup.movements.filter((i) => activeSession?.warmupDone.includes(i.id)).length
     : 0;
 
+  const statsReady = mountStage >= 1;
+
   const weeklyMuscleMap = useMemo(() => {
-    if (mountStage === 0) return new Map();
+    if (!statsReady) return new Map();
     const rows = computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7);
     return new Map(rows.map((r) => [r.group, r]));
-  }, [mountStage, state.workoutHistory, state.customExercises]);
+  }, [statsReady, state.workoutHistory, state.customExercises]);
 
   const progressionMap = useMemo(() => {
     const map = new Map<string, ReturnType<typeof computeExerciseProgression>>();
-    if (mountStage === 0) return map;
+    if (!statsReady) return map;
     for (const ex of exercises) {
       const vol = weeklyMuscleMap.get(ex.muscleGroup);
       map.set(
@@ -189,6 +239,8 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         computeExerciseProgression(ex, state, {
           isRampUp: isRampUpView,
           isDeload: isDeloadView,
+          forceBaseline: effectiveUseBaseline,
+          sessionDirective,
           weeklyMuscleSets: vol?.sets ?? 0,
           weeklyTargetMax: vol?.targetMax ?? 14,
           adaptation,
@@ -196,7 +248,87 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
       );
     }
     return map;
-  }, [mountStage, exercises, state, isRampUpView, isDeloadView, weeklyMuscleMap, adaptation]);
+  }, [
+    statsReady,
+    exercises,
+    state,
+    isRampUpView,
+    isDeloadView,
+    effectiveUseBaseline,
+    sessionDirective,
+    weeklyMuscleMap,
+    adaptation,
+  ]);
+
+  const adaptationBanner = useMemo(() => {
+    if (!isCustomView && selectedWorkoutId === 'planB') return null;
+    if (effectiveUseBaseline) {
+      return {
+        tone: 'neutral' as const,
+        title: 'Включён базовый план программы',
+        detail: 'Авто-адаптация временно отключена на эту тренировку',
+        actionLabel: 'Включить адаптацию',
+      };
+    }
+    if (isDeloadView) return null;
+    if (naturalDirective.bannerTitle) {
+      return {
+        tone: naturalDirective.mode === 'push-up' ? ('up' as const) : ('down' as const),
+        title: naturalDirective.bannerTitle,
+        detail: naturalDirective.bannerDetail,
+        actionLabel: 'Вернуть базовый план',
+      };
+    }
+    let downCount = 0;
+    let upCount = 0;
+    for (const advice of progressionMap.values()) {
+      if (
+        advice.action === 'reps-down' ||
+        advice.action === 'sets-down' ||
+        advice.action === 'load-down' ||
+        advice.action === 'level-down'
+      ) {
+        downCount += 1;
+      } else if (
+        advice.action === 'reps-up' ||
+        advice.action === 'sets-up' ||
+        advice.action === 'load-up' ||
+        advice.action === 'level-up'
+      ) {
+        upCount += 1;
+      }
+    }
+    if (downCount === 0 && upCount === 0) return null;
+    if (downCount > 0 && upCount === 0) {
+      return {
+        tone: 'down' as const,
+        title: `Облегчили ${downCount} упр. по прошлой тренировке`,
+        detail: 'Снизили нагрузку там, где в прошлый раз было тяжело',
+        actionLabel: 'Вернуть базовый план',
+      };
+    }
+    if (upCount > 0 && downCount === 0) {
+      return {
+        tone: 'up' as const,
+        title: `Подняли нагрузку в ${upCount} упр.`,
+        detail: 'В прошлый раз был запас — сегодня шаг вперёд',
+        actionLabel: 'Вернуть базовый план',
+      };
+    }
+    return {
+      tone: 'neutral' as const,
+      title: 'План адаптирован под прошлую сессию',
+      detail: `${upCount} упр. выше · ${downCount} упр. мягче`,
+      actionLabel: 'Вернуть базовый план',
+    };
+  }, [
+    isCustomView,
+    selectedWorkoutId,
+    effectiveUseBaseline,
+    isDeloadView,
+    naturalDirective,
+    progressionMap,
+  ]);
 
   const exerciseStatsMap = useMemo(() => {
     const map = new Map<
@@ -206,7 +338,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         bestTotal: number;
       }
     >();
-    if (mountStage === 0) return map;
+    if (!statsReady) return map;
     for (const ex of exercises) {
       map.set(ex.id, {
         historyEntries: getExerciseHistory(state.workoutHistory, ex.id, 5),
@@ -214,7 +346,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
       });
     }
     return map;
-  }, [mountStage, exercises, state.workoutHistory]);
+  }, [statsReady, exercises, state.workoutHistory]);
 
   const totalSetsCompleted = useMemo(() => {
     if (!isCurrentPlanActive || !activeSession) return 0;
@@ -289,9 +421,18 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
 
   const handleStartCurrent = () => {
     if (activeCustomTemplate) {
-      startCustomWorkout(activeCustomTemplate.id);
+      startCustomWorkout(activeCustomTemplate.id, effectiveUseBaseline);
     } else {
-      startWorkout(selectedWorkoutId);
+      startWorkout(selectedWorkoutId, undefined, effectiveUseBaseline);
+    }
+  };
+
+  const handleToggleBaselinePlan = () => {
+    const nextBaseline = !effectiveUseBaseline;
+    if (isCurrentPlanActive) {
+      toggleSessionBaselinePlan(nextBaseline);
+    } else {
+      setPreviewBaselinePlan(nextBaseline);
     }
   };
 
@@ -681,6 +822,44 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
               )}
             </div>
 
+            {/* Верхний баннер реальной двусторонней адаптации плана с откатом к базовому в 1 тап */}
+            {adaptationBanner && (
+              <div
+                className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs ${
+                  adaptationBanner.tone === 'down'
+                    ? 'bg-water-soft'
+                    : adaptationBanner.tone === 'up'
+                      ? 'bg-sage-soft'
+                      : 'bg-surface'
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  {adaptationBanner.tone === 'down' ? (
+                    <TrendingDown className="mt-0.5 h-4 w-4 shrink-0 text-water-bright" />
+                  ) : adaptationBanner.tone === 'up' ? (
+                    <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-sage" />
+                  ) : (
+                    <SlidersHorizontal className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="leading-snug font-extrabold text-ink">{adaptationBanner.title}</p>
+                    {adaptationBanner.detail && (
+                      <p className="mt-0.5 text-[11px] leading-snug text-ink-muted">
+                        {adaptationBanner.detail}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleBaselinePlan}
+                  className="btn-subtle shrink-0 rounded-full bg-surface-raised px-3 py-1.5 text-[11px] font-extrabold text-ink active:scale-[0.95]"
+                >
+                  {adaptationBanner.actionLabel}
+                </button>
+              </div>
+            )}
+
             {/* Компактная плашка авто-разгрузки (появляется только при усталости / 5+ нед. подряд или когда активна) */}
             {(adaptation.deloadSuggested || state.deloadActive) &&
               selectedWorkoutId !== 'planB' && (
@@ -938,6 +1117,8 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 computeExerciseProgression(exercise, state, {
                   isRampUp: isRampUpView,
                   isDeload: isDeloadView,
+                  forceBaseline: effectiveUseBaseline,
+                  sessionDirective,
                   adaptation,
                 });
 
@@ -1011,6 +1192,14 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                       selectedWorkoutId,
                       idx,
                       prevExerciseId,
+                      activeCustomTemplate?.id,
+                    )
+                  }
+                  onAcceptStepDown={(easierExerciseId) =>
+                    acceptTemporaryStepDown(
+                      selectedWorkoutId,
+                      idx,
+                      easierExerciseId,
                       activeCustomTemplate?.id,
                     )
                   }
