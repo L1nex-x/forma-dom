@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  AlertTriangle,
   Ban,
   Camera,
   FileText,
@@ -10,19 +11,24 @@ import {
   RotateCcw,
   Sparkles,
   SwitchCamera,
+  Utensils,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
+import { findDislikedFoodHitsInText } from '../../utils/dislikedFoodsMatcher';
 import {
+  analyzeFoodLabel,
   analyzeFoodPhoto,
   type CompressedPhoto,
   captureVideoFrameForVision,
   compressImageForVision,
+  type FoodLabelAnalysisResult,
   type FoodPhotoAnalysisResult,
 } from '../../utils/foodVision';
+import { saveProductsToCache } from '../../utils/onlineFoodSearch';
 
 interface FoodPhotoScannerModalProps {
   open: boolean;
@@ -40,14 +46,14 @@ const CONFIDENCE_LABELS: Record<'high' | 'medium' | 'low', { text: string; cls: 
 };
 
 type CameraState = 'starting' | 'live' | 'unavailable';
+type ScannerMode = 'dish' | 'label';
 
 /**
- * Встроенная камера и ИИ-сканер блюд «Формы»:
- * — чистый живой видоискатель прямо внутри приложения (getUserMedia, вспышка, поворот камеры);
- * — мгновенное освобождение MediaStream после снимка или закрытия;
- * — жёсткая блокировка несъедобных предметов (isEdible === false → кнопка добавления скрыта);
- * — связка «Фото + состав блюда» до и после съёмки + пересчёт;
- * — точный ручной ввод граммовки (inputMode="numeric") с мгновенным пересчётом КБЖУ.
+ * Встроенная камера и ИИ-сканер питания «Формы» (v5.0):
+ * — два режима прямо в шторке: «Блюдо» и «Состав / Этикетка» (OCR);
+ * — чистый живой видоискатель getUserMedia, вспышка, поворот камеры, мгновенный track.stop();
+ * — жёсткая блокировка несъедобных объектов и проверка состава через dislikedFoodsMatcher;
+ * — автосохранение отсканированных этикеток в офлайн-кэш продуктов.
  */
 export function FoodPhotoScannerModal({
   open,
@@ -55,7 +61,7 @@ export function FoodPhotoScannerModal({
   onClose,
   onSaved,
 }: FoodPhotoScannerModalProps) {
-  const { addFreeFoodEntries } = useApp();
+  const { state, addFreeFoodEntries } = useApp();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -63,6 +69,7 @@ export function FoodPhotoScannerModal({
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const compositionInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [scanMode, setScanMode] = useState<ScannerMode>('dish');
   const [cameraState, setCameraState] = useState<CameraState>('starting');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
@@ -79,10 +86,13 @@ export function FoodPhotoScannerModal({
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<FoodPhotoAnalysisResult | null>(null);
+  const [labelResult, setLabelResult] = useState<FoodLabelAnalysisResult | null>(null);
   const [dishName, setDishName] = useState('');
   const [scale, setScale] = useState(1);
   const [gramsText, setGramsText] = useState('');
   const [gramsOverride, setGramsOverride] = useState<number | null>(null);
+  const [labelAmount, setLabelAmount] = useState(100);
+  const [labelAmountText, setLabelAmountText] = useState('100');
 
   const stopCameraStream = useCallback(() => {
     const activeStream = streamRef.current;
@@ -163,27 +173,55 @@ export function FoodPhotoScannerModal({
     [facingMode, stopCameraStream],
   );
 
-  const runPhotoAnalysis = useCallback(async (compressed: CompressedPhoto, hint?: string) => {
-    setErrorMsg(null);
-    setResult(null);
-    setScale(1);
-    setGramsOverride(null);
-    setGramsText('');
-    setPhoto(compressed);
-    setStatus('analyzing');
-    try {
-      const analyzed = await analyzeFoodPhoto(compressed, hint);
-      setResult(analyzed);
-      if (analyzed.isEdible) {
-        setDishName(analyzed.dishName);
-        setGramsText(String(analyzed.grams));
+  const runPhotoAnalysis = useCallback(
+    async (compressed: CompressedPhoto, hint?: string, modeOverride?: ScannerMode) => {
+      const activeMode = modeOverride ?? scanMode;
+      setErrorMsg(null);
+      setResult(null);
+      setLabelResult(null);
+      setScale(1);
+      setGramsOverride(null);
+      setGramsText('');
+      setPhoto(compressed);
+      setStatus('analyzing');
+      try {
+        if (activeMode === 'label') {
+          const parsed = await analyzeFoodLabel(compressed);
+          setLabelResult(parsed);
+          if (parsed.isLabel) {
+            const fullName =
+              parsed.brand && !parsed.productName.toLowerCase().includes(parsed.brand.toLowerCase())
+                ? `${parsed.productName} (${parsed.brand})`
+                : parsed.productName;
+            setDishName(fullName);
+            const initialAmt = parsed.servingAmount ?? parsed.packageAmount ?? 100;
+            const safeAmt = Math.max(10, Math.min(2000, initialAmt));
+            setLabelAmount(safeAmt);
+            setLabelAmountText(String(safeAmt));
+          }
+          setStatus('ready');
+        } else {
+          const analyzed = await analyzeFoodPhoto(compressed, hint);
+          setResult(analyzed);
+          if (analyzed.isEdible) {
+            setDishName(analyzed.dishName);
+            setGramsText(String(analyzed.grams));
+          }
+          setStatus('ready');
+        }
+      } catch (err) {
+        setStatus('error');
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : activeMode === 'label'
+              ? 'Не удалось прочитать этикетку.'
+              : 'Не удалось распознать блюдо.',
+        );
       }
-      setStatus('ready');
-    } catch (err) {
-      setStatus('error');
-      setErrorMsg(err instanceof Error ? err.message : 'Не удалось распознать блюдо.');
-    }
-  }, []);
+    },
+    [scanMode],
+  );
 
   const runFileAnalysis = useCallback(
     async (targetFile: File, hint?: string) => {
@@ -271,6 +309,7 @@ export function FoodPhotoScannerModal({
   const handleRetake = () => {
     setPhoto(null);
     setResult(null);
+    setLabelResult(null);
     setErrorMsg(null);
     setScale(1);
     setGramsOverride(null);
@@ -283,7 +322,115 @@ export function FoodPhotoScannerModal({
 
   const handleRecalculateWithComposition = () => {
     if (!photo) return;
-    void runPhotoAnalysis(photo, compositionText);
+    void runPhotoAnalysis(photo, compositionText, scanMode);
+  };
+
+  const labelDislikedHits = useMemo(() => {
+    if (!labelResult?.isLabel) return [];
+    return findDislikedFoodHitsInText(
+      `${labelResult.productName} ${labelResult.brand ?? ''} ${labelResult.ingredientsText}`,
+      state.dislikedFoods,
+    );
+  }, [labelResult, state.dislikedFoods]);
+
+  const labelScaled = useMemo(() => {
+    if (!labelResult?.isLabel) {
+      return { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+    }
+    const mult = labelAmount / 100;
+    return {
+      kcal: Math.round(labelResult.kcalPer100 * mult),
+      protein: Math.round(labelResult.proteinPer100 * mult),
+      fat: Math.round(labelResult.fatPer100 * mult),
+      carbs: Math.round(labelResult.carbsPer100 * mult),
+    };
+  }, [labelResult, labelAmount]);
+
+  const labelPresets = useMemo(() => {
+    if (!labelResult?.isLabel) return [];
+    const u = labelResult.unit === 'ml' ? 'мл' : 'г';
+    const list: { label: string; amount: number }[] = [{ label: `100 ${u}`, amount: 100 }];
+    if (labelResult.servingAmount && labelResult.servingAmount !== 100) {
+      list.push({
+        label: `Порция (${labelResult.servingAmount} ${u})`,
+        amount: labelResult.servingAmount,
+      });
+    }
+    if (labelResult.packageAmount && labelResult.packageAmount >= 40) {
+      const half = Math.round(labelResult.packageAmount / 2);
+      if (half !== 100 && half !== labelResult.servingAmount) {
+        list.push({ label: `Полпачки (${half} ${u})`, amount: half });
+      }
+      if (
+        labelResult.packageAmount !== 100 &&
+        labelResult.packageAmount !== labelResult.servingAmount
+      ) {
+        list.push({
+          label: `Вся пачка (${labelResult.packageAmount} ${u})`,
+          amount: labelResult.packageAmount,
+        });
+      }
+    }
+    return list.slice(0, 4);
+  }, [labelResult]);
+
+  const applyLabelManualAmount = (rawStr: string) => {
+    const digits = rawStr.replace(/[^\d]/g, '').slice(0, 4);
+    setLabelAmountText(digits);
+    if (!digits) return;
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setLabelAmount(Math.max(5, Math.min(3000, parsed)));
+    }
+  };
+
+  const handleConfirmAddLabel = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!labelResult?.isLabel) return;
+    const finalName = dishName.trim() || labelResult.productName;
+    const unitLabel = labelResult.unit === 'ml' ? 'мл' : 'г';
+
+    addFreeFoodEntries([
+      {
+        name: finalName,
+        grams: labelAmount,
+        unitSummary: `${labelAmount} ${unitLabel}`,
+        kcal: labelScaled.kcal,
+        protein: labelScaled.protein,
+        fat: labelScaled.fat,
+        carbs: labelScaled.carbs,
+        source: 'label',
+      },
+    ]);
+
+    // Сохраняем распознанный продукт с упаковки в локальный кэш для будущих мгновенных поисков офлайн
+    saveProductsToCache([
+      {
+        id: `label-${Date.now()}`,
+        name: labelResult.productName,
+        brand: labelResult.brand,
+        unit: labelResult.unit,
+        kcalPer100: labelResult.kcalPer100,
+        proteinPer100: labelResult.proteinPer100,
+        fatPer100: labelResult.fatPer100,
+        carbsPer100: labelResult.carbsPer100,
+        packageAmount: labelResult.packageAmount,
+        servingAmount: labelResult.servingAmount ?? labelResult.packageAmount ?? 100,
+        servingLabel: labelResult.packageAmount
+          ? `Упаковка ${labelResult.packageAmount} ${unitLabel}`
+          : `100 ${unitLabel}`,
+        source: 'cache',
+        sourceBadge: 'С этикетки',
+        cachedAt: Date.now(),
+      },
+    ]);
+
+    emitParticlesFromEvent(e, 'meal');
+    stopCameraStream();
+    setPhoto(null);
+    setLabelResult(null);
+    setStatus('camera');
+    onSaved?.();
+    onClose();
   };
 
   const baseGrams = result?.isEdible ? Math.max(10, result.grams) : 0;
@@ -356,6 +503,7 @@ export function FoodPhotoScannerModal({
     setErrorMsg(null);
     setPhoto(null);
     setResult(null);
+    setLabelResult(null);
     setStatus('camera');
     onClose();
   };
@@ -364,10 +512,20 @@ export function FoodPhotoScannerModal({
     <ModalDialog
       open={open}
       onClose={handleCloseClean}
-      title={status === 'camera' ? 'Камера блюда' : 'Разбор блюда'}
+      title={
+        status === 'camera'
+          ? scanMode === 'label'
+            ? 'Сканер этикетки'
+            : 'Камера блюда'
+          : scanMode === 'label'
+            ? 'Состав и КБЖУ с упаковки'
+            : 'Разбор блюда'
+      }
       subtitle={
         status === 'camera'
-          ? 'Наведи на тарелку и сними'
+          ? scanMode === 'label'
+            ? 'Сними состав и таблицу КБЖУ на упаковке'
+            : 'Наведи на тарелку и сними'
           : photo
             ? `Снимок ${photo.sizeKb} КБ · ${photo.width}×${photo.height}`
             : 'Оценка КБЖУ'
@@ -375,6 +533,33 @@ export function FoodPhotoScannerModal({
     >
       {() => (
         <div className="space-y-3.5 pb-1">
+          {/* Переключатель режимов камеры: Блюдо | Состав / Этикетка */}
+          {status === 'camera' && (
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-surface-raised p-1">
+              <button
+                type="button"
+                onClick={() => setScanMode('dish')}
+                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
+                  scanMode === 'dish' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                <Utensils className="h-3.5 w-3.5" />
+                Блюдо
+              </button>
+              <button
+                type="button"
+                onClick={() => setScanMode('label')}
+                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
+                  scanMode === 'label'
+                    ? 'bg-accent text-accent-on'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Состав / Этикетка
+              </button>
+            </div>
+          )}
           {/* Скрытые системные пикеры (галерея и аппаратный fallback камеры) */}
           <input
             ref={fallbackCameraInputRef}
@@ -433,7 +618,7 @@ export function FoodPhotoScannerModal({
                 {cameraState === 'live' && (
                   <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
                     <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white/90">
-                      Наведи на блюдо
+                      {scanMode === 'label' ? 'Наведи на состав и КБЖУ' : 'Наведи на блюдо'}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {torchSupported && (
@@ -592,7 +777,11 @@ export function FoodPhotoScannerModal({
                   <div className="scan-beam absolute inset-x-4 top-0 h-0.5 bg-accent" />
                   <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-extrabold text-ink">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
-                    {status === 'compressing' ? 'Подготавливаю фото…' : 'Анализирую блюдо и КБЖУ…'}
+                    {status === 'compressing'
+                      ? 'Подготавливаю фото…'
+                      : scanMode === 'label'
+                        ? 'Читаю состав и КБЖУ с этикетки…'
+                        : 'Анализирую блюдо и КБЖУ…'}
                   </div>
                 </div>
               )}
@@ -856,6 +1045,193 @@ export function FoodPhotoScannerModal({
               >
                 <Sparkles className="h-4 w-4" />
                 Добавить в день · +{adjustedKcal} ккал
+              </button>
+            </div>
+          )}
+
+          {/* ==================== 6. ОТКЛОНЕНИЕ НЕ-ЭТИКЕТКИ (OCR) ==================== */}
+          {status === 'ready' && labelResult && !labelResult.isLabel && (
+            <div className="animate-reveal space-y-3.5">
+              <div className="rounded-[22px] bg-terracotta-soft p-4">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-surface text-terracotta">
+                    <Ban className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold text-ink">Этикетка не распознана</p>
+                    <p className="mt-1 text-xs leading-relaxed font-semibold text-terracotta">
+                      {labelResult.rejectionReason ??
+                        'Сними ближе таблицу КБЖУ и текст состава при хорошем освещении.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleRetake}
+                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
+                >
+                  <Camera className="h-4 w-4" />
+                  Переснять
+                </button>
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="btn-subtle flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-extrabold text-ink"
+                >
+                  <ImagePlus className="h-4 w-4 text-accent-bright" />
+                  Из галереи
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== 7. РЕЗУЛЬТАТ СКАНЕРА СОСТАВА / ЭТИКЕТКИ (OCR) ==================== */}
+          {status === 'ready' && labelResult && labelResult.isLabel && (
+            <div className="animate-reveal space-y-3.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-full bg-sage-soft px-2.5 py-0.5 text-[10.5px] font-extrabold text-sage">
+                    С этикетки · на 100 {labelResult.unit === 'ml' ? 'мл' : 'г'}
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleRetake}
+                      className="text-[11px] font-bold text-ink-muted hover:text-ink"
+                    >
+                      Переснять
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="text-[11px] font-bold text-ink-muted hover:text-ink"
+                    >
+                      Галерея
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  value={dishName}
+                  onChange={(e) => setDishName(e.target.value)}
+                  aria-label="Название продукта с этикетки"
+                  className="font-display min-h-11 w-full rounded-2xl bg-surface-raised px-3.5 text-base font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                />
+              </div>
+
+              {/* Автопроверка состава через морфологический матчер нелюбимых продуктов */}
+              {labelDislikedHits.length > 0 && (
+                <div className="flex items-start gap-2.5 rounded-2xl bg-terracotta-soft p-3 text-xs">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+                  <div className="min-w-0">
+                    <p className="font-extrabold text-terracotta">
+                      В составе есть нелюбимые продукты: {labelDislikedHits.join(', ')}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Проверено автоматически по твоему списку исключений.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Короткая оценка состава + раскрываемый полный текст состава */}
+              <div className="rounded-2xl bg-surface-raised/65 p-3 text-xs">
+                <p className="leading-snug font-semibold text-ink">
+                  {labelResult.compositionSummary}
+                </p>
+                {labelResult.ingredientsText && (
+                  <details className="disclosure mt-2 border-t border-line pt-2">
+                    <summary className="text-[11px] font-bold text-ink-muted hover:text-ink">
+                      Полный состав с упаковки
+                    </summary>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink-subtle">
+                      {labelResult.ingredientsText}
+                    </p>
+                  </details>
+                )}
+              </div>
+
+              {/* Пересчитанные КБЖУ на выбранную порцию */}
+              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center font-mono tabular-nums">
+                <div>
+                  <p className="text-lg font-extrabold text-accent-bright">{labelScaled.kcal}</p>
+                  <p className="text-[10px] text-ink-subtle">ккал</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{labelScaled.protein} г</p>
+                  <p className="text-[10px] text-ink-subtle">белки</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{labelScaled.fat} г</p>
+                  <p className="text-[10px] text-ink-subtle">жиры</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{labelScaled.carbs} г</p>
+                  <p className="text-[10px] text-ink-subtle">углев.</p>
+                </div>
+              </div>
+
+              <p className="text-center font-mono text-[10.5px] text-ink-subtle tabular-nums">
+                На 100 {labelResult.unit === 'ml' ? 'мл' : 'г'}: {labelResult.kcalPer100} ккал · Б{' '}
+                {labelResult.proteinPer100} · Ж {labelResult.fatPer100} · У{' '}
+                {labelResult.carbsPer100}
+              </p>
+
+              {/* Пресеты порции + ручной ввод граммов/мл */}
+              <div className="space-y-2.5 rounded-2xl bg-surface-raised/55 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-ink">
+                    Сколько съел ({labelResult.unit === 'ml' ? 'мл' : 'г'})
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={labelAmountText}
+                    onChange={(e) => applyLabelManualAmount(e.target.value)}
+                    onBlur={() => setLabelAmountText(String(labelAmount))}
+                    aria-label="Количество продукта"
+                    className="h-9 w-[5rem] rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                  />
+                </div>
+
+                {labelPresets.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {labelPresets.map((preset) => {
+                      const active = labelAmount === preset.amount;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setLabelAmount(preset.amount);
+                            setLabelAmountText(String(preset.amount));
+                          }}
+                          className={`rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold transition-transform duration-100 active:scale-[0.95] ${
+                            active
+                              ? 'bg-accent text-accent-on'
+                              : 'bg-surface text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleConfirmAddLabel}
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+              >
+                <Sparkles className="h-4 w-4" />
+                Добавить в день · +{labelScaled.kcal} ккал
               </button>
             </div>
           )}

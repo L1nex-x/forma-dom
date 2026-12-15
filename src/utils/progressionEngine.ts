@@ -5,13 +5,20 @@ import type {
   AppState,
   CompletedWorkoutLog,
   EffortRating,
+  EquipmentItem,
   Exercise,
   MuscleGroup,
   PlannedExerciseTarget,
   SessionEffortRating,
   WorkoutId,
 } from '../types/app';
+import { FITNESS_GOAL_META } from './autoNorms';
 import { daysBetween, getIsoWeekKey, parseDateKey, toDateKey } from './dates';
+import {
+  getBestInventorySwapAlternatives,
+  getInventoryWeightStepsKg,
+  isExerciseCompatibleWithInventory,
+} from './programBuilder';
 import { computeWeeklyMuscleVolume } from './weeklyAnalytics';
 import { getEffectiveSetCount, getExerciseHistory, resolveWorkoutExercises } from './workoutStats';
 
@@ -222,6 +229,150 @@ export function getPreviousEasierLoadOption(
   return null;
 }
 
+/** Определяет изолирующие упражнения и малые мышечные группы (отдых строго 45–75с) */
+export function isIsolationOrSmallMuscle(exercise: Exercise): boolean {
+  if (
+    exercise.muscleGroup === 'biceps' ||
+    exercise.muscleGroup === 'triceps' ||
+    exercise.muscleGroup === 'core'
+  ) {
+    return true;
+  }
+  return /(икр|подъём на носк|махи|развед|шраг|предплеч|кист|разгибани.*рук|сгибани.*рук|молот|французск|кикбэк|пуловер|лодочк|вакуум|планк|скручив|велосипед|face\s*pull|тяга к лицу)/i.test(
+    exercise.name,
+  );
+}
+
+/**
+ * Жёсткие здоровые рамки отдыха между подходами (v5.0):
+ * — Изоляция / кор / малые мышцы: строго 45–75 сек (никогда > 75с).
+ * — База / многосуставные: строго 75–120 сек (жёсткий потолок 120с, никаких 150–180с).
+ */
+export function clampHealthyRestSeconds(
+  exercise: Exercise,
+  baseSeconds: number,
+  delta = 0,
+): number {
+  const isSmall = isIsolationOrSmallMuscle(exercise);
+  const minSec = isSmall ? 45 : 75;
+  const maxSec = isSmall ? 75 : 120;
+  const rounded = Math.round((baseSeconds + delta) / 15) * 15;
+  return Math.max(minSec, Math.min(maxSec, rounded));
+}
+
+/**
+ * Рассчитывает здоровый коридор повторений под цель и возраст пользователя.
+ * Никогда не загоняет обычные силовые упражнения в 30–50 повторений.
+ */
+export function getGoalRepCorridor(
+  exercise: Exercise,
+  state: AppState,
+): { min: number; max: number } {
+  const parsed = parseRepRange(exercise.repsLabel, exercise.defaultReps);
+  if (exercise.isTimed) {
+    return {
+      min: Math.max(20, Math.min(60, parsed.min)),
+      max: Math.max(35, Math.min(90, parsed.max)),
+    };
+  }
+
+  const goalMeta = FITNESS_GOAL_META[state.profile.goal ?? 'tone'];
+  const isTeen = state.profile.age < 18;
+  const isSmall = isIsolationOrSmallMuscle(exercise);
+  const isCalves = /икр|на носк/i.test(exercise.name);
+
+  let min = goalMeta.repMin;
+  let max = goalMeta.repMax;
+
+  if (isTeen && state.profile.goal === 'strength') {
+    min = 8;
+    max = 12;
+  }
+
+  if (isCalves) {
+    return { min: 12, max: 20 };
+  }
+
+  if (isSmall) {
+    min = Math.max(8, Math.min(12, min + 2));
+    max = Math.max(14, Math.min(18, max + 2));
+  } else {
+    min = Math.max(6, Math.min(12, min));
+    max = Math.max(min + 3, Math.min(16, max));
+  }
+
+  // Если базовый диапазон упражнения уже имеет специфику (например, 6–10 для тяжёлых отжиманий), мягко учитываем нижний порог
+  const blendedMin = Math.max(min, Math.min(max - 2, Math.round((min + parsed.min) / 2)));
+  return { min: Math.max(6, blendedMin), max };
+}
+
+/** Ищет шаг веса вверх/вниз на основе реального инвентаря пользователя (затем loadOptions) */
+function findInventoryLoadStep(
+  exercise: Exercise,
+  currentLoad: string,
+  inventory: EquipmentItem[],
+  direction: 'up' | 'down',
+): string | null {
+  const stepsKg = getInventoryWeightStepsKg(exercise, inventory);
+  const curKg = extractLoadKg(currentLoad);
+  const eq = exercise.equipment.toLowerCase();
+
+  if (stepsKg.length > 0 && curKg !== null) {
+    if (direction === 'up') {
+      const nextKg = stepsKg.find((w) => w > curKg + 0.25);
+      if (nextKg !== undefined) {
+        if (eq.includes('штанга')) return `Штанга ${nextKg} кг`;
+        if (eq.includes('рюкзак')) return `Рюкзак +${nextKg} кг`;
+        if (eq.includes('гантел') || eq.includes('блин')) return `Гантель ${nextKg} кг`;
+        return `${nextKg} кг`;
+      }
+    } else {
+      const prevKg = [...stepsKg].reverse().find((w) => w < curKg - 0.25);
+      if (prevKg !== undefined) {
+        if (eq.includes('штанга')) return `Штанга ${prevKg} кг`;
+        if (eq.includes('рюкзак')) return `Рюкзак +${prevKg} кг`;
+        if (eq.includes('гантел') || eq.includes('блин')) return `Гантель ${prevKg} кг`;
+        return `${prevKg} кг`;
+      }
+    }
+  } else if (direction === 'up' && stepsKg.length > 0 && curKg === null) {
+    const startKg = stepsKg[0];
+    if (eq.includes('рюкзак')) return `Рюкзак +${startKg} кг`;
+    if (eq.includes('гантел')) return `Гантель ${startKg} кг`;
+  }
+
+  return direction === 'up'
+    ? getNextHarderLoadOption(exercise, currentLoad)
+    : getPreviousEasierLoadOption(exercise, currentLoad);
+}
+
+/** Подбирает совместимую с инвентарём биомеханическую регрессию (из графа или из 3 лучших аналогов) */
+function findCompatibleRegressionExercise(exercise: Exercise, state: AppState): Exercise | null {
+  const tierInfo = getExerciseTierInfo(exercise.id);
+  const prevId = tierInfo?.prevExerciseId ?? null;
+  if (prevId) {
+    const prevEx = getExerciseById(prevId, state.customExercises);
+    if (prevEx && isExerciseCompatibleWithInventory(prevEx, state.equipmentInventory)) {
+      return prevEx;
+    }
+  }
+  const alts = getBestInventorySwapAlternatives(
+    exercise,
+    state.equipmentInventory,
+    state.customExercises,
+    [],
+    3,
+  );
+  // Предпочитаем аналог с меньшим весом / более доступной биомеханикой (свой вес или опора)
+  const easier = alts.find(
+    (a) =>
+      a.equipment.toLowerCase().includes('свой вес') ||
+      a.equipment.toLowerCase().includes('диван') ||
+      a.equipment.toLowerCase().includes('стена'),
+  );
+  return easier ?? alts[0] ?? null;
+}
+
 /** Короткий бейдж для перехода на новую нагрузку/темп */
 function buildLoadBadge(nextLoad: string, dir: 'up' | 'down' = 'up'): string {
   const arrow = dir === 'up' ? '↑' : '↓';
@@ -230,16 +381,12 @@ function buildLoadBadge(nextLoad: string, dir: 'up' | 'down' = 'up'): string {
     if (lower.includes('свой вес')) return '↓ Без доп. веса';
     return nextLoad.length <= 14 ? `↓ ${nextLoad}` : '↓ −вес';
   }
-  if (lower.includes('темп')) return `${arrow} Темп 3с`;
+  if (lower.includes('темп')) return `${arrow} Темп 3-1-1`;
   if (lower.includes('пауза')) return `${arrow} Пауза`;
   if (lower.includes('рюкзак')) return `${arrow} Рюкзак`;
   const kg = extractLoadKg(nextLoad);
   if (kg !== null) return `${arrow} ${nextLoad.length <= 14 ? nextLoad : '+вес'}`;
   return `${arrow} Нагрузка`;
-}
-
-function clampRestSeconds(base: number, delta: number): number {
-  return Math.max(45, Math.min(240, Math.round((base + delta) / 15) * 15));
 }
 
 /** Автоматически выводит общее ощущение завершённой тренировки по оценкам упражнений */
@@ -296,8 +443,8 @@ export function computeWorkoutSessionDirective(
       mode: 'deload',
       prevSessionFeel: null,
       bannerTitle: 'Разгрузочная тренировка (−30% объёма)',
-      bannerDetail: 'Снизили подходы и повторения, чтобы ЦНС восстановилась',
-      restDeltaSec: 15,
+      bannerDetail: 'Снизили нагрузку с сохранением техники и здорового темпа отдыха',
+      restDeltaSec: 0,
     };
   }
 
@@ -305,9 +452,9 @@ export function computeWorkoutSessionDirective(
     return {
       mode: 'soft-return',
       prevSessionFeel: null,
-      bannerTitle: 'Мягкий вход после перерыва (−20%)',
-      bannerDetail: adaptation.softReturnReason ?? 'Работаем с запасом 2–3 повторения',
-      restDeltaSec: 15,
+      bannerTitle: 'Мягкий вход после перерыва',
+      bannerDetail: adaptation.softReturnReason ?? '2–3 рабочих подхода с запасом 2–3 повторения',
+      restDeltaSec: 0,
     };
   }
 
@@ -355,9 +502,9 @@ export function computeWorkoutSessionDirective(
     return {
       mode: 'ease-up',
       prevSessionFeel: prevFeel,
-      bannerTitle: 'В прошлый раз было тяжело — сегодня облегчили план (−15%)',
-      bannerDetail: 'Снизили нагрузку и добавили +15–30с к отдыху для восстановления',
-      restDeltaSec: prevFeel === 'too-hard' ? 30 : 15,
+      bannerTitle: 'В прошлый раз было тяжело — перестроили нагрузку мягче',
+      bannerDetail: 'Подобрали шаг веса/вариации проще при сохранении 2–3 рабочих подходов',
+      restDeltaSec: 0,
     };
   }
 
@@ -365,9 +512,9 @@ export function computeWorkoutSessionDirective(
     return {
       mode: 'ease-up',
       prevSessionFeel: 'hard',
-      bannerTitle: 'Прошлая тренировка далась тяжело — план мягко разгружен',
-      bannerDetail: 'Сбавили повторения/подходы в тяжёлых движениях и удлинили отдых',
-      restDeltaSec: 15,
+      bannerTitle: 'Прошлая сессия далась тяжело — план мягко адаптирован',
+      bannerDetail: 'Убрали лишнюю усталость без растягивания отдыха',
+      restDeltaSec: 0,
     };
   }
 
@@ -375,8 +522,8 @@ export function computeWorkoutSessionDirective(
     return {
       mode: 'push-up',
       prevSessionFeel: 'easy',
-      bannerTitle: 'В прошлый раз было легко — сегодня подняли нагрузку',
-      bannerDetail: 'Добавили повторения / объём и убрали лишние паузы',
+      bannerTitle: 'В прошлый раз было легко — сегодня шаг вверх',
+      bannerDetail: 'Подняли цель по весу, повторениям или сложности вариации',
       restDeltaSec: -15,
     };
   }
@@ -651,9 +798,10 @@ export function computeExerciseProgression(
   const tierInfo = getExerciseTierInfo(exercise.id);
   const tierLevel = tierInfo?.tierLevel ?? 1;
   const tierTotal = tierInfo?.total ?? 1;
-  const range = parseRepRange(exercise.repsLabel, exercise.defaultReps);
-  const safeMinFloor = exercise.isTimed ? 20 : Math.max(4, range.min - 2);
+  const range = getGoalRepCorridor(exercise, state);
+  const safeMinFloor = exercise.isTimed ? 20 : Math.max(5, range.min - 1);
   const unitSuffix = exercise.isTimed ? 'с' : '';
+  const healthyBaseRest = clampHealthyRestSeconds(exercise, exercise.restSeconds, 0);
 
   // 0. Пользователь вручную нажал «Вернуть базовый план» на сегодняшнюю сессию
   if (options.forceBaseline) {
@@ -662,11 +810,11 @@ export function computeExerciseProgression(
       action: 'baseline',
       badge: 'Базовый план',
       deltaSummary: null,
-      reason: `Базовые параметры программы: ${exercise.sets}×${exercise.defaultReps}${unitSuffix}, отдых ${exercise.restSeconds}с`,
+      reason: `Базовые параметры: ${exercise.sets}×${exercise.defaultReps}${unitSuffix}, отдых ${healthyBaseRest}с`,
       targetSets: exercise.sets,
-      targetReps: exercise.defaultReps,
+      targetReps: Math.min(range.max, exercise.defaultReps),
       targetLoad: exercise.defaultLoad,
-      targetRestSeconds: exercise.restSeconds,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 20,
       tierLevel,
       tierTotal,
@@ -688,21 +836,20 @@ export function computeExerciseProgression(
   const safeLastMin = Number.isFinite(lastMinRep) ? lastMinRep : exercise.defaultReps;
   const safeLastAvg = Number.isFinite(lastAvgRep) ? lastAvgRep : exercise.defaultReps;
 
-  // 1. Активная разгрузка (−30% объёма)
+  // 1. Активная разгрузка (−30% объёма, минимум 2 рабочих подхода, без раздувания отдыха)
   if (options.isDeload || adaptation.deloadActive) {
     const deloadSets = Math.max(2, Math.round(exercise.sets * 0.7));
-    const deloadReps = Math.max(safeMinFloor, Math.round(safeLastAvg * 0.85));
-    const deloadRest = clampRestSeconds(exercise.restSeconds, 15);
+    const deloadReps = Math.max(safeMinFloor, Math.min(range.max, Math.round(safeLastAvg * 0.85)));
     return {
       exerciseId: exercise.id,
       action: 'deload',
       badge: '↓ Разгрузка',
       deltaSummary: `↓ ${formatPlanCompact(deloadSets, deloadReps, exercise.isTimed)} · разгрузка (−30%)`,
-      reason: `Разгрузочная сессия: ${formatPlanCompact(deloadSets, deloadReps, exercise.isTimed)} без отказа для восстановления`,
+      reason: `Разгрузочная сессия: ${formatPlanCompact(deloadSets, deloadReps, exercise.isTimed)} без отказа, отдых ${healthyBaseRest}с`,
       targetSets: deloadSets,
       targetReps: deloadReps,
       targetLoad: baseLoad,
-      targetRestSeconds: deloadRest,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 20,
       tierLevel,
       tierTotal,
@@ -711,9 +858,8 @@ export function computeExerciseProgression(
 
   // 2. Мягкий возврат (после болезни или перерыва ≥ 6 дней)
   if (options.isRampUp || adaptation.autoSoftReturn) {
-    const rampSets = getEffectiveSetCount(exercise.sets, true);
-    const rampReps = Math.max(safeMinFloor, Math.round(safeLastAvg * 0.85));
-    const rampRest = clampRestSeconds(exercise.restSeconds, 15);
+    const rampSets = Math.max(2, getEffectiveSetCount(exercise.sets, true));
+    const rampReps = Math.max(safeMinFloor, Math.min(range.max, Math.round(safeLastAvg * 0.85)));
     return {
       exerciseId: exercise.id,
       action: 'soft-return',
@@ -723,7 +869,7 @@ export function computeExerciseProgression(
       targetSets: rampSets,
       targetReps: rampReps,
       targetLoad: baseLoad,
-      targetRestSeconds: rampRest,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 25,
       tierLevel,
       tierTotal,
@@ -735,19 +881,21 @@ export function computeExerciseProgression(
   // 3. Первое выполнение упражнения (истории ещё нет — но учитываем директиву сессии, если она облегчённая!)
   if (!latest) {
     if (sessionDir?.mode === 'ease-up') {
-      const easedSets = exercise.sets >= 4 ? exercise.sets - 1 : exercise.sets;
-      const easedReps = Math.max(safeMinFloor, Math.round(exercise.defaultReps * 0.85));
-      const easedRest = clampRestSeconds(exercise.restSeconds, sessionDir.restDeltaSec);
+      const easedSets = Math.max(2, Math.min(3, exercise.sets));
+      const easedReps = Math.max(
+        safeMinFloor,
+        Math.min(range.max, Math.round(exercise.defaultReps * 0.85)),
+      );
       return {
         exerciseId: exercise.id,
         action: 'reps-down',
-        badge: '↓ Облегчено',
-        deltaSummary: `↓ ${formatPlanCompact(easedSets, easedReps, exercise.isTimed)} · восстановительный режим`,
-        reason: 'Прошлая тренировка была тяжёлой — стартуем мягче с увеличенным отдыхом',
+        badge: '↓ Мягкий старт',
+        deltaSummary: `↓ ${formatPlanCompact(easedSets, easedReps, exercise.isTimed)} · щадящий вход`,
+        reason: 'Прошлая тренировка далась тяжело — держим 2–3 уверенных подхода без отказа',
         targetSets: easedSets,
         targetReps: easedReps,
         targetLoad: exercise.defaultLoad,
-        targetRestSeconds: easedRest,
+        targetRestSeconds: healthyBaseRest,
         readinessPct: 15,
         tierLevel,
         tierTotal,
@@ -759,11 +907,11 @@ export function computeExerciseProgression(
       action: 'baseline',
       badge: 'Старт',
       deltaSummary: null,
-      reason: `Базовая точка: выполни ${exercise.sets}×${exercise.defaultReps}${unitSuffix} и оцени тяжесть`,
+      reason: `Базовая точка: ${exercise.sets}×${Math.min(range.max, exercise.defaultReps)}${unitSuffix}, отдых ${healthyBaseRest}с`,
       targetSets: exercise.sets,
-      targetReps: exercise.defaultReps,
+      targetReps: Math.min(range.max, exercise.defaultReps),
       targetLoad: exercise.defaultLoad,
-      targetRestSeconds: exercise.restSeconds,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 15,
       tierLevel,
       tierTotal,
@@ -815,200 +963,178 @@ export function computeExerciseProgression(
         ? 'hard'
         : 'normal');
 
-  // ==================== ВЕТКА А: АВТО-ПОНИЖЕНИЕ ПРИ «ПРЕДЕЛ» ====================
+  // ==================== ВЕТКА А: УМНАЯ РЕГРЕССИЯ ПРИ «ПРЕДЕЛ» (без раздувания отдыха и без урезания до 1 сета) ====================
   if (effectiveEffort === 'limit') {
-    const restUp = clampRestSeconds(exercise.restSeconds, 30);
+    const healthySets = Math.max(2, Math.min(3, doneSets));
     const dropReps = exercise.isTimed ? 10 : 2;
-    const prevExId = tierInfo?.prevExerciseId ?? null;
-    const prevEx = prevExId ? getExerciseById(prevExId, state.customExercises) : undefined;
-    const twoLimitsInRow = prev2 !== null && prev2Effort === 'limit';
+    const regressionEx = findCompatibleRegressionExercise(exercise, state);
 
-    // 2× «Предел» подряд и есть более простая ступень → предлагаем временное упрощение + снижаем сегодня
-    if (twoLimitsInRow && prevEx) {
-      const reducedReps = Math.max(safeMinFloor, safeLastAvg - dropReps);
-      const reducedSets = doneSets >= 4 ? doneSets - 1 : doneSets;
-      const prevExRange = parseRepRange(prevEx.repsLabel, prevEx.defaultReps);
-      return {
-        exerciseId: exercise.id,
-        action: 'level-down',
-        badge: '↓ Упростить',
-        deltaSummary: `↓ ${formatPlanCompact(reducedSets, reducedReps, exercise.isTimed)} · было ${prevCompact} (2× предел)`,
-        reason: `2 тренировки подряд на пределе (${lastRepsSummary}) — снизили цель, отдых +30с, можно временно перейти на «${prevEx.name}»`,
-        targetSets: reducedSets,
-        targetReps: reducedReps,
-        targetLoad: baseLoad,
-        targetRestSeconds: restUp,
-        prevExerciseId: prevEx.id,
-        prevExerciseName: prevEx.name,
-        prevExerciseStartReps: prevExRange.min,
-        readinessPct: 15,
-        tierLevel,
-        tierTotal,
-      };
-    }
-
-    // Если включён дополнительный вес/темп — откатываем 1 шаг отягощения
-    const easierLoad = getPreviousEasierLoadOption(exercise, baseLoad);
+    // Приоритет 1: Сброс веса по реальному инвентарю / темпу (сохраняем полноценные 2–3 рабочих подхода)
+    const easierLoad = findInventoryLoadStep(exercise, baseLoad, state.equipmentInventory, 'down');
     if (easierLoad) {
       const safeReps = Math.max(safeMinFloor, Math.min(range.max, safeLastAvg));
       return {
         exerciseId: exercise.id,
         action: 'load-down',
         badge: buildLoadBadge(easierLoad, 'down'),
-        deltaSummary: `↓ ${formatPlanCompact(doneSets, safeReps, exercise.isTimed)} (${easierLoad}) · было ${baseLoad} (предел)`,
-        reason: `В прошлый раз на пределе (${lastRepsSummary}) — откатили нагрузку до «${easierLoad}» и добавили +30с отдыха`,
-        targetSets: doneSets,
+        deltaSummary: `↓ ${formatPlanCompact(healthySets, safeReps, exercise.isTimed)} (${easierLoad}) · было ${baseLoad} (предел)`,
+        reason: `В прошлый раз было на пределе (${lastRepsSummary}) — снизили вес до «${easierLoad}», сохранили ${healthySets} рабочих подхода`,
+        targetSets: healthySets,
         targetReps: safeReps,
         targetLoad: easierLoad,
-        targetRestSeconds: restUp,
+        targetRestSeconds: healthyBaseRest,
+        prevExerciseId: regressionEx?.id,
+        prevExerciseName: regressionEx?.name,
+        prevExerciseStartReps: regressionEx
+          ? getGoalRepCorridor(regressionEx, state).min
+          : undefined,
         readinessPct: 25,
         tierLevel,
         tierTotal,
       };
     }
 
-    // Если было 4+ подходов — убираем 1 подход и 1 повтор
-    if (doneSets >= 4) {
-      const nextSets = doneSets - 1;
-      const nextReps = Math.max(safeMinFloor, safeLastAvg - (exercise.isTimed ? 5 : 1));
+    // Приоритет 2: Биомеханическая регрессия на совместимую с инвентарём вариацию проще (с высоким SFR)
+    if (regressionEx) {
+      const reducedReps = Math.max(safeMinFloor, Math.min(range.max, safeLastAvg - dropReps));
+      const prevExCorridor = getGoalRepCorridor(regressionEx, state);
       return {
         exerciseId: exercise.id,
-        action: 'sets-down',
-        badge: '↓ −1 сет',
-        deltaSummary: `↓ ${formatPlanCompact(nextSets, nextReps, exercise.isTimed)} · было ${prevCompact} (предел)`,
-        reason: `Прошлый раз «Предел» (${lastRepsSummary}) — убрали 1 подход, сбавили цель и добавили +30с отдыха`,
-        targetSets: nextSets,
-        targetReps: nextReps,
+        action: 'level-down',
+        badge: '↓ Вариация проще',
+        deltaSummary: `↓ «${regressionEx.name}» или ${formatPlanCompact(healthySets, reducedReps, exercise.isTimed)} · было ${prevCompact} (предел)`,
+        reason: `Упражнение далось на пределе (${lastRepsSummary}) — замени в 1 тап на «${regressionEx.name}» вместо обрезания сетов и длинных пауз`,
+        targetSets: healthySets,
+        targetReps: reducedReps,
         targetLoad: baseLoad,
-        targetRestSeconds: restUp,
-        readinessPct: 25,
+        targetRestSeconds: healthyBaseRest,
+        prevExerciseId: regressionEx.id,
+        prevExerciseName: regressionEx.name,
+        prevExerciseStartReps: prevExCorridor.min,
+        readinessPct: 20,
         tierLevel,
         tierTotal,
       };
     }
 
-    // Иначе гарантированно снижаем −2 повторения (−10с), или −1 сет если уже на минимуме повторений, +30с отдыха
-    const nextReps = Math.max(safeMinFloor, safeLastAvg - dropReps);
-    if (nextReps >= safeLastAvg && doneSets > 2) {
-      const nextSets = doneSets - 1;
-      return {
-        exerciseId: exercise.id,
-        action: 'sets-down',
-        badge: '↓ −1 сет',
-        deltaSummary: `↓ ${formatPlanCompact(nextSets, safeLastAvg, exercise.isTimed)} · было ${prevCompact} (предел)`,
-        reason: `Прошлый раз «Предел» на минимуме повторов (${lastRepsSummary}) — убрали 1 подход и добавили +30с отдыха`,
-        targetSets: nextSets,
-        targetReps: safeLastAvg,
-        targetLoad: baseLoad,
-        targetRestSeconds: restUp,
-        readinessPct: 25,
-        tierLevel,
-        tierTotal,
-      };
-    }
+    // Приоритет 3 (если уже самая простая база): держим 2–3 рабочих подхода и снижаем повторения в здоровом коридоре
+    const nextReps = Math.max(safeMinFloor, Math.min(range.max, safeLastAvg - dropReps));
     return {
       exerciseId: exercise.id,
       action: 'reps-down',
       badge: `↓ −${Math.max(1, safeLastAvg - nextReps)} ${exercise.isTimed ? 'сек' : 'повт'}`,
-      deltaSummary: `↓ ${formatPlanCompact(doneSets, nextReps, exercise.isTimed)} · было ${prevCompact} (предел)`,
-      reason: `Прошлый раз «Предел» (${lastRepsSummary}) — снизили до ${nextReps}${unitSuffix} и увеличили отдых до ${restUp}с`,
-      targetSets: doneSets,
+      deltaSummary: `↓ ${formatPlanCompact(healthySets, nextReps, exercise.isTimed)} · было ${prevCompact} (предел)`,
+      reason: `Прошлый раз «Предел» (${lastRepsSummary}) — сбавили до ${healthySets}×${nextReps}${unitSuffix}, отдых в норме (${healthyBaseRest}с)`,
+      targetSets: healthySets,
       targetReps: nextReps,
       targetLoad: baseLoad,
-      targetRestSeconds: restUp,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 25,
       tierLevel,
       tierTotal,
     };
   }
 
-  // ==================== ВЕТКА Б: АВТО-ПОНИЖЕНИЕ ПРИ «ТЯЖЕЛО» ====================
+  // ==================== ВЕТКА Б: УМНАЯ РЕГРЕССИЯ ПРИ «ТЯЖЕЛО» ====================
   if (effectiveEffort === 'hard') {
-    const restUp = clampRestSeconds(exercise.restSeconds, 15);
     const twoHardsInRow = prev2 !== null && (prev2Effort === 'hard' || prev2Effort === 'limit');
     const wholeSessionHard = sessionDir?.mode === 'ease-up';
     const shouldRegress = missedTarget || twoHardsInRow || wholeSessionHard;
+    const healthySets = Math.max(2, Math.min(3, doneSets));
 
     if (shouldRegress) {
-      if (doneSets >= 4 && (missedTarget || wholeSessionHard)) {
-        const nextSets = doneSets - 1;
-        const nextReps = Math.max(
-          safeMinFloor,
-          wholeSessionHard
-            ? Math.round(safeLastAvg * 0.9)
-            : safeLastAvg - (exercise.isTimed ? 5 : 1),
+      // 2× «Тяжело» подряд → предлагаем реальное упрощение (вес вниз или вариация проще)
+      if (twoHardsInRow) {
+        const easierLoad = findInventoryLoadStep(
+          exercise,
+          baseLoad,
+          state.equipmentInventory,
+          'down',
         );
-        return {
-          exerciseId: exercise.id,
-          action: 'sets-down',
-          badge: '↓ −1 сет',
-          deltaSummary: `↓ ${formatPlanCompact(nextSets, nextReps, exercise.isTimed)} · было ${prevCompact} (тяжело)`,
-          reason: twoHardsInRow
-            ? `2 раза подряд «Тяжело» (${lastRepsSummary}) — снижаем до ${nextSets} подходов, отдых +15с`
-            : `Прошлая сессия далась тяжело (${lastRepsSummary}) — облегчаем до ${nextSets}×${nextReps}${unitSuffix}`,
-          targetSets: nextSets,
-          targetReps: nextReps,
-          targetLoad: baseLoad,
-          targetRestSeconds: restUp,
-          readinessPct: 30,
-          tierLevel,
-          tierTotal,
-        };
+        if (easierLoad) {
+          const safeReps = Math.max(safeMinFloor, Math.min(range.max, safeLastAvg));
+          return {
+            exerciseId: exercise.id,
+            action: 'load-down',
+            badge: buildLoadBadge(easierLoad, 'down'),
+            deltaSummary: `↓ ${formatPlanCompact(healthySets, safeReps, exercise.isTimed)} (${easierLoad}) · 2× тяжело`,
+            reason: `2 тренировки подряд «Тяжело» (${lastRepsSummary}) — откатили вес до «${easierLoad}» для чистой техники`,
+            targetSets: healthySets,
+            targetReps: safeReps,
+            targetLoad: easierLoad,
+            targetRestSeconds: healthyBaseRest,
+            readinessPct: 30,
+            tierLevel,
+            tierTotal,
+          };
+        }
+
+        const regressionEx = findCompatibleRegressionExercise(exercise, state);
+        if (regressionEx) {
+          const nextReps = Math.max(
+            safeMinFloor,
+            Math.min(range.max, safeLastAvg - (exercise.isTimed ? 5 : 1)),
+          );
+          const prevExCorridor = getGoalRepCorridor(regressionEx, state);
+          return {
+            exerciseId: exercise.id,
+            action: 'level-down',
+            badge: '↓ Вариация проще',
+            deltaSummary: `↓ «${regressionEx.name}» или ${formatPlanCompact(healthySets, nextReps, exercise.isTimed)} · 2× тяжело`,
+            reason: `2 раза подряд тяжело (${lastRepsSummary}) — можно перейти на более управляемую вариацию «${regressionEx.name}»`,
+            targetSets: healthySets,
+            targetReps: nextReps,
+            targetLoad: baseLoad,
+            targetRestSeconds: healthyBaseRest,
+            prevExerciseId: regressionEx.id,
+            prevExerciseName: regressionEx.name,
+            prevExerciseStartReps: prevExCorridor.min,
+            readinessPct: 30,
+            tierLevel,
+            tierTotal,
+          };
+        }
       }
 
       const drop = exercise.isTimed
         ? 5
-        : wholeSessionHard || twoHardsInRow
-          ? Math.max(1, Math.min(2, Math.round(safeLastAvg * 0.15)))
+        : wholeSessionHard
+          ? Math.max(1, Math.min(2, Math.round(safeLastAvg * 0.12)))
           : 1;
-      const nextReps = Math.max(safeMinFloor, safeLastAvg - drop);
-      if (nextReps >= safeLastAvg && doneSets > 2) {
-        const nextSets = doneSets - 1;
-        return {
-          exerciseId: exercise.id,
-          action: 'sets-down',
-          badge: '↓ −1 сет',
-          deltaSummary: `↓ ${formatPlanCompact(nextSets, safeLastAvg, exercise.isTimed)} · было ${prevCompact} (тяжело)`,
-          reason: `В прошлый раз было тяжело (${lastRepsSummary}) — убрали 1 подход и добавили +15с отдыха`,
-          targetSets: nextSets,
-          targetReps: safeLastAvg,
-          targetLoad: baseLoad,
-          targetRestSeconds: restUp,
-          readinessPct: 35,
-          tierLevel,
-          tierTotal,
-        };
-      }
+      const nextReps = Math.max(safeMinFloor, Math.min(range.max, safeLastAvg - drop));
       const actualDrop = Math.max(1, safeLastAvg - nextReps);
       return {
         exerciseId: exercise.id,
-        action: 'reps-down',
-        badge: `↓ −${actualDrop} ${exercise.isTimed ? 'сек' : 'повт'}`,
-        deltaSummary: `↓ ${formatPlanCompact(doneSets, nextReps, exercise.isTimed)} · было ${prevCompact} (тяжело)`,
+        action: doneSets >= 4 && healthySets < doneSets ? 'sets-down' : 'reps-down',
+        badge:
+          doneSets >= 4 && healthySets < doneSets
+            ? '↓ 3 рабочих сета'
+            : `↓ −${actualDrop} ${exercise.isTimed ? 'сек' : 'повт'}`,
+        deltaSummary: `↓ ${formatPlanCompact(healthySets, nextReps, exercise.isTimed)} · было ${prevCompact} (тяжело)`,
         reason: missedTarget
-          ? `В прошлый раз было тяжело и не хватило до цели (${lastRepsSummary}) — снизили на −${actualDrop}`
-          : `Повторно «Тяжело» (${lastRepsSummary}) — облегчили на −${actualDrop} и добавили +15с отдыха`,
-        targetSets: doneSets,
+          ? `В прошлый раз тяжело и не хватило до цели (${lastRepsSummary}) — держим ${healthySets}×${nextReps}${unitSuffix} чисто`
+          : `Сбалансировали нагрузку до ${healthySets}×${nextReps}${unitSuffix} при здоровом отдыхе ${healthyBaseRest}с`,
+        targetSets: healthySets,
         targetReps: nextReps,
         targetLoad: baseLoad,
-        targetRestSeconds: restUp,
+        targetRestSeconds: healthyBaseRest,
         readinessPct: 35,
         tierLevel,
         tierTotal,
       };
     }
 
-    // Единичное «Тяжело», но все повторения честно закрыты — закрепляем с +15с отдыха
+    // Единичное «Тяжело», но все повторения честно закрыты — закрепляем в здоровом темпе
     return {
       exerciseId: exercise.id,
       action: 'hold',
       badge: 'Закрепляем',
-      deltaSummary: `= ${formatPlanCompact(doneSets, safeLastMin, exercise.isTimed)} · отдых +15с`,
-      reason: `Прошлый раз «Тяжело» (${lastRepsSummary}), но цель закрыта — повторяем увереннее с отдыхом ${restUp}с`,
-      targetSets: Math.max(exercise.sets, doneSets),
-      targetReps: safeLastMin,
+      deltaSummary: `= ${formatPlanCompact(doneSets, Math.min(range.max, safeLastMin), exercise.isTimed)} · закрепляем технику`,
+      reason: `Прошлый раз «Тяжело» (${lastRepsSummary}), цель закрыта — повторяем спокойнее и чище`,
+      targetSets: Math.max(2, Math.min(4, Math.max(exercise.sets, doneSets))),
+      targetReps: Math.min(range.max, safeLastMin),
       targetLoad: baseLoad,
-      targetRestSeconds: restUp,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 45,
       tierLevel,
       tierTotal,
@@ -1021,12 +1147,12 @@ export function computeExerciseProgression(
       exerciseId: exercise.id,
       action: 'hold',
       badge: 'Сон < 6ч · держим',
-      deltaSummary: `= ${formatPlanCompact(doneSets, safeLastMin, exercise.isTimed)} · бережный режим`,
+      deltaSummary: `= ${formatPlanCompact(doneSets, Math.min(range.max, safeLastMin), exercise.isTimed)} · бережный режим`,
       reason: `Недосып за 3 дня — повторяем ${lastRepsSummary} без форсирования нагрузки`,
-      targetSets: Math.max(exercise.sets, doneSets),
-      targetReps: safeLastMin,
+      targetSets: Math.max(2, Math.min(4, Math.max(exercise.sets, doneSets))),
+      targetReps: Math.min(range.max, safeLastMin),
       targetLoad: baseLoad,
-      targetRestSeconds: exercise.restSeconds,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 45,
       tierLevel,
       tierTotal,
@@ -1039,12 +1165,12 @@ export function computeExerciseProgression(
       exerciseId: exercise.id,
       action: 'hold',
       badge: 'Закрепляем',
-      deltaSummary: `= ${formatPlanCompact(plannedSetsPrev, Math.max(safeMinFloor, safeLastMin), exercise.isTimed)} · добираем цель`,
+      deltaSummary: `= ${formatPlanCompact(plannedSetsPrev, Math.max(safeMinFloor, Math.min(range.max, safeLastMin)), exercise.isTimed)} · добираем цель`,
       reason: `Прошлый раз ${lastRepsSummary} — закрепляем план перед следующим шагом вверх`,
-      targetSets: plannedSetsPrev,
-      targetReps: Math.max(safeMinFloor, safeLastMin),
+      targetSets: Math.max(2, plannedSetsPrev),
+      targetReps: Math.max(safeMinFloor, Math.min(range.max, safeLastMin)),
       targetLoad: baseLoad,
-      targetRestSeconds: exercise.restSeconds,
+      targetRestSeconds: healthyBaseRest,
       readinessPct: 45,
       tierLevel,
       tierTotal,
@@ -1055,11 +1181,12 @@ export function computeExerciseProgression(
   const isEasy = effectiveEffort === 'easy';
   const restAdapted =
     sessionDir?.mode === 'push-up'
-      ? clampRestSeconds(exercise.restSeconds, -15)
-      : exercise.restSeconds;
+      ? clampHealthyRestSeconds(exercise, healthyBaseRest, -15)
+      : healthyBaseRest;
   const feelLabel = isEasy ? ' (легко)' : '';
 
   const allHitCap = latest.sets.every((s) => s.reps >= range.max);
+  const nearCapEasy = isEasy && safeLastMin >= range.max - 1;
   const allHitMin = latest.sets.every((s) => s.reps >= range.min);
   const repProgressFraction = Math.max(
     0,
@@ -1077,10 +1204,10 @@ export function computeExerciseProgression(
       exerciseId: exercise.id,
       action: 'hold',
       badge: 'Закрепляем',
-      deltaSummary: `= ${formatPlanCompact(doneSets, safeLastMin, exercise.isTimed)} · новая ступень`,
-      reason: `Только что подняли нагрузку (${baseLoad}) — закрепляем технику на ${doneSets}×${safeLastMin}${unitSuffix}`,
+      deltaSummary: `= ${formatPlanCompact(doneSets, Math.min(range.max, safeLastMin), exercise.isTimed)} · новая ступень`,
+      reason: `Только что подняли нагрузку (${baseLoad}) — закрепляем технику на ${doneSets}×${Math.min(range.max, safeLastMin)}${unitSuffix}`,
       targetSets: doneSets,
-      targetReps: safeLastMin,
+      targetReps: Math.min(range.max, safeLastMin),
       targetLoad: baseLoad,
       targetRestSeconds: restAdapted,
       readinessPct: 50,
@@ -1089,8 +1216,8 @@ export function computeExerciseProgression(
     };
   }
 
-  // СТУПЕНЬ 1: ПОВТОРЕНИЯ (Double Progression)
-  if (!allHitCap) {
+  // СТУПЕНЬ 1: ПОВТОРЕНИЯ В ЗДОРОВОМ КОРИДОРЕ ЦЕЛИ (никогда не гоним до 30–50!)
+  if (!allHitCap && !nearCapEasy) {
     const heavyMove = isHeavyCompoundOrUnilateral(exercise);
     const step = exercise.isTimed ? (isEasy ? 10 : 5) : isEasy ? (heavyMove ? 1 : 2) : 1;
     const nextReps = allHitMin || isEasy ? Math.min(range.max, safeLastMin + step) : range.min;
@@ -1104,7 +1231,7 @@ export function computeExerciseProgression(
       badge: `↑ +${delta} ${unitLabel}`,
       deltaSummary: `↑ ${formatPlanCompact(nextSets, nextReps, exercise.isTimed)} · было ${prevCompact}${feelLabel}`,
       reason: isEasy
-        ? `Прошлый раз было легко (${lastRepsSummary}) — уверенно поднимаем до ${nextReps}${unitSuffix}`
+        ? `Прошлый раз было легко (${lastRepsSummary}) — уверенно поднимаем до ${nextReps}${unitSuffix} (коридор ${range.min}–${range.max})`
         : `Прошлый раз ${lastRepsSummary} чисто — добавляем до ${nextReps} ${unitLabel} в подходе`,
       targetSets: nextSets,
       targetReps: nextReps,
@@ -1116,92 +1243,57 @@ export function computeExerciseProgression(
     };
   }
 
-  // Потолок повторений закрыт! Выбираем Ступень 2 → 3 → 4
-  const nextLoad = getNextHarderLoadOption(exercise, baseLoad);
+  // Потолок здорового коридора закрыт (или «Легко» у верхней границы)!
+  // Приоритет: (1) шаг веса из реального инвентаря → (2) более сложная вариация → (3) темп 3-1-1 / +1 сет
+  const nextLoad = findInventoryLoadStep(exercise, baseLoad, state.equipmentInventory, 'up');
   const nextExId = tierInfo?.nextExerciseId ?? null;
-  const nextEx = nextExId ? getExerciseById(nextExId, state.customExercises) : undefined;
+  const rawNextEx = nextExId ? getExerciseById(nextExId, state.customExercises) : undefined;
+  const nextEx =
+    rawNextEx && isExerciseCompatibleWithInventory(rawNextEx, state.equipmentInventory)
+      ? rawNextEx
+      : undefined;
   const maxSetsForExercise = Math.min(4, exercise.sets + 1);
   const weeklySets = options.weeklyMuscleSets ?? 0;
   const weeklyMax = options.weeklyTargetMax ?? 16;
 
-  // СТУПЕНЬ 2: РАБОЧИЙ ОБЪЁМ (+1 СЕТ для 2–3-сетовых упражнений, если ещё не на макс. весе)
-  if (doneSets < maxSetsForExercise && weeklySets < weeklyMax && nextLoad) {
-    const nextSets = doneSets + 1;
-    const resetReps = Math.max(range.min, range.max - (exercise.isTimed ? 5 : 2));
-    return {
-      exerciseId: exercise.id,
-      action: 'sets-up',
-      badge: '↑ +1 сет',
-      deltaSummary: `↑ ${formatPlanCompact(nextSets, resetReps, exercise.isTimed)} · было ${prevCompact}${feelLabel}`,
-      reason: `Потолок ${range.max}${unitSuffix} закрыт (${lastRepsSummary}) — добавляем ${nextSets}-й рабочий подход`,
-      targetSets: nextSets,
-      targetReps: resetReps,
-      targetLoad: baseLoad,
-      targetRestSeconds: restAdapted,
-      readinessPct: 86,
-      tierLevel,
-      tierTotal,
-    };
-  }
-
-  // СТУПЕНЬ 3: ВЕС / ТЕМП / ПАУЗА / РЮКЗАК
+  // СТУПЕНЬ 2: ПОВЫШЕНИЕ РЕАЛЬНОГО ВЕСА ИЗ ИНВЕНТАРЯ (или следующая ступень нагрузки)
   if (nextLoad) {
     return {
       exerciseId: exercise.id,
       action: 'load-up',
       badge: buildLoadBadge(nextLoad, 'up'),
       deltaSummary: `↑ ${nextLoad} (${exercise.sets}×${range.min}${unitSuffix}) · было ${baseLoad}${feelLabel}`,
-      reason: `Потолок ${range.max}${unitSuffix} закрыт (${lastRepsSummary}) — переходим на «${nextLoad}» с ${range.min}${unitSuffix}`,
+      reason: `Верх коридора (${range.max}${unitSuffix}) закрыт — добавляем вес/нагрузку «${nextLoad}» и начинаем с ${range.min}${unitSuffix}`,
       targetSets: exercise.sets,
       targetReps: range.min,
       targetLoad: nextLoad,
-      targetRestSeconds: exercise.restSeconds,
-      readinessPct: 92,
+      targetRestSeconds: healthyBaseRest,
+      readinessPct: 94,
       tierLevel,
       tierTotal,
     };
   }
 
-  // Если нет loadOptions выше — добираем 4-й подход перед сменой вариации (если не было «Легко»)
-  if (doneSets < maxSetsForExercise && weeklySets < weeklyMax && !isEasy) {
-    const nextSets = doneSets + 1;
-    const resetReps = Math.max(range.min, range.max - (exercise.isTimed ? 5 : 2));
-    return {
-      exerciseId: exercise.id,
-      action: 'sets-up',
-      badge: '↑ +1 сет',
-      deltaSummary: `↑ ${formatPlanCompact(nextSets, resetReps, exercise.isTimed)} · было ${prevCompact}`,
-      reason: `Потолок ${range.max}${unitSuffix} закрыт — наращиваем объём до ${nextSets} подходов перед переходом выше`,
-      targetSets: nextSets,
-      targetReps: resetReps,
-      targetLoad: baseLoad,
-      targetRestSeconds: restAdapted,
-      readinessPct: 90,
-      tierLevel,
-      tierTotal,
-    };
-  }
-
-  // СТУПЕНЬ 4: НОВЫЙ УРОВЕНЬ УПРАЖНЕНИЯ
+  // СТУПЕНЬ 3: СЛОЖНЕЕ БИОМЕХАНИЧЕСКАЯ ВАРИАЦИЯ (совместимая с инвентарём!)
   if (nextEx) {
     const prev2HitCap = Boolean(prev2?.sets.every((s) => s.reps >= range.max));
     const readyNow = isEasy || prev2HitCap || doneSets >= maxSetsForExercise;
-    const nextRange = parseRepRange(nextEx.repsLabel, nextEx.defaultReps);
+    const nextCorridor = getGoalRepCorridor(nextEx, state);
 
     if (readyNow) {
       return {
         exerciseId: exercise.id,
         action: 'level-up',
-        badge: '★ Новый уровень',
+        badge: '★ Вариация сложнее',
         deltaSummary: `★ Готов к «${nextEx.name}» · было ${prevCompact}${feelLabel}`,
-        reason: `Упражнение освоено на максимуме — готов к «${nextEx.name}» (${nextEx.sets}×${nextRange.min})`,
+        reason: `Упражнение легко закрыто на ${range.max}${unitSuffix}, а вес выше не добавить — переходи на «${nextEx.name}» (${nextEx.sets}×${nextCorridor.min})`,
         targetSets: doneSets,
         targetReps: range.max,
         targetLoad: baseLoad,
         targetRestSeconds: restAdapted,
         nextExerciseId: nextEx.id,
         nextExerciseName: nextEx.name,
-        nextExerciseStartReps: nextRange.min,
+        nextExerciseStartReps: nextCorridor.min,
         readinessPct: 100,
         tierLevel,
         tierTotal,
@@ -1213,34 +1305,71 @@ export function computeExerciseProgression(
       action: 'hold',
       badge: '1 шаг до ↑',
       deltaSummary: `= ${formatPlanCompact(doneSets, range.max, exercise.isTimed)} · ещё 1 раз до апгрейда`,
-      reason: `Закрой потолок ${range.max}${unitSuffix} ещё раз — и откроется «${nextEx.name}»`,
+      reason: `Закрой ${range.max}${unitSuffix} ещё раз чисто — и откроется «${nextEx.name}»`,
       targetSets: doneSets,
       targetReps: range.max,
       targetLoad: baseLoad,
       targetRestSeconds: restAdapted,
       nextExerciseId: nextEx.id,
       nextExerciseName: nextEx.name,
-      nextExerciseStartReps: nextRange.min,
+      nextExerciseStartReps: nextCorridor.min,
       readinessPct: 94,
       tierLevel,
       tierTotal,
     };
   }
 
-  // Верхняя вариация в цепочке уже освоена — растём дальше сверх диапазона
-  const extraStep = exercise.isTimed ? 5 : isEasy ? 2 : 1;
-  const nextTopReps = safeLastMin + extraStep;
+  // СТУПЕНЬ 4: КОНТРОЛИРУЕМЫЙ ТЕМП 3-1-1 (когда вес и вариация на потолке — вместо раздувания до 30–50 повторов!)
+  if (!exercise.isTimed && !/темп\s*3-1-1|пауза/i.test(baseLoad)) {
+    const tempoLoad = `${baseLoad} · Темп 3-1-1`;
+    return {
+      exerciseId: exercise.id,
+      action: 'load-up',
+      badge: '↑ Темп 3-1-1',
+      deltaSummary: `↑ Темп 3-1-1 (${exercise.sets}×${range.min}) · было ${prevCompact}${feelLabel}`,
+      reason: `Потолок коридора (${range.max} повт.) достигнут — усложняем медленным опусканием 3с и паузой 1с вместо бессмысленных 25+ повторений`,
+      targetSets: exercise.sets,
+      targetReps: range.min,
+      targetLoad: tempoLoad,
+      targetRestSeconds: healthyBaseRest,
+      readinessPct: 95,
+      tierLevel,
+      tierTotal,
+    };
+  }
+
+  // +1 рабочий сет (до 4) в пределах недельного объёма
+  if (doneSets < maxSetsForExercise && weeklySets < weeklyMax) {
+    const nextSets = doneSets + 1;
+    const resetReps = Math.max(range.min, range.max - (exercise.isTimed ? 5 : 2));
+    return {
+      exerciseId: exercise.id,
+      action: 'sets-up',
+      badge: '↑ +1 сет',
+      deltaSummary: `↑ ${formatPlanCompact(nextSets, resetReps, exercise.isTimed)} · было ${prevCompact}${feelLabel}`,
+      reason: `Потолок коридора закрыт с контролем темпа — добавляем ${nextSets}-й рабочий подход`,
+      targetSets: nextSets,
+      targetReps: resetReps,
+      targetLoad: baseLoad,
+      targetRestSeconds: restAdapted,
+      readinessPct: 92,
+      tierLevel,
+      tierTotal,
+    };
+  }
+
+  // Потолок в рамках здорового коридора: закрепляем качество и контроль
   return {
     exerciseId: exercise.id,
-    action: 'reps-up',
-    badge: `↑ +${extraStep} ${exercise.isTimed ? 'сек' : 'повт'}`,
-    deltaSummary: `↑ ${formatPlanCompact(doneSets, nextTopReps, exercise.isTimed)} · было ${prevCompact}${feelLabel}`,
-    reason: `Максимальная вариация в цепочке — улучшаем личный рекорд (${nextTopReps}${unitSuffix})`,
+    action: 'hold',
+    badge: 'Максимум формы',
+    deltaSummary: `= ${formatPlanCompact(doneSets, range.max, exercise.isTimed)} · идеальный контроль`,
+    reason: `Достигнут предел текущего снаряда в здоровом диапазоне ${range.min}–${range.max} — добавь вес в «Моём инвентаре» или загляни в советник покупок`,
     targetSets: doneSets,
-    targetReps: nextTopReps,
+    targetReps: range.max,
     targetLoad: baseLoad,
     targetRestSeconds: restAdapted,
-    readinessPct: 96,
+    readinessPct: 98,
     tierLevel,
     tierTotal,
   };

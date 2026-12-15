@@ -1,4 +1,5 @@
 import {
+  ArrowUpRight,
   BarChart3,
   CalendarDays,
   Camera,
@@ -7,6 +8,7 @@ import {
   Lock,
   Plus,
   Scale,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -41,7 +43,9 @@ import { MuscleMapCard } from './MuscleMapCard';
 import { MuscleVolumeCard } from './MuscleVolumeCard';
 import { ProfilePassportCard } from './ProfilePassportCard';
 import { ProgressPhotosSheet } from './ProgressPhotosSheet';
+import { RecommendationsCard } from './RecommendationsCard';
 import { WeeklyRecapCard } from './WeeklyRecapCard';
+import { WeeklyReviewSheet } from './WeeklyReviewSheet';
 import { WeightChart } from './WeightChart';
 
 interface ProgressPageProps {
@@ -86,6 +90,8 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const [photosOpen, setPhotosOpen] = useState(false);
   const [photosMounted, setPhotosMounted] = useState(false);
   const [photoCount, setPhotoCount] = useState<number>(0);
+  const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
+  const [weeklyReviewMounted, setWeeklyReviewMounted] = useState(false);
 
   const [weightInput, setWeightInput] = useState('');
   const [weightNote, setWeightNote] = useState('');
@@ -93,17 +99,19 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const [belowFoldStage, setBelowFoldStage] = useState(0);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setBelowFoldStage(1), 40);
-    const t2 = window.setTimeout(() => setBelowFoldStage(2), 120);
-    const t3 = window.setTimeout(() => setBelowFoldStage(3), 210);
-    const t4 = window.setTimeout(() => setBelowFoldStage(4), 300);
-    const t5 = window.setTimeout(() => setBelowFoldStage(5), 390);
+    const t1 = window.setTimeout(() => setBelowFoldStage(1), 45);
+    const t2 = window.setTimeout(() => setBelowFoldStage(2), 130);
+    const t3 = window.setTimeout(() => setBelowFoldStage(3), 220);
+    const t4 = window.setTimeout(() => setBelowFoldStage(4), 310);
+    const t5 = window.setTimeout(() => setBelowFoldStage(5), 400);
+    const t6 = window.setTimeout(() => setBelowFoldStage(6), 490);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
       window.clearTimeout(t4);
       window.clearTimeout(t5);
+      window.clearTimeout(t6);
     };
   }, []);
 
@@ -124,6 +132,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const s3 = belowFoldStage >= 3;
   const s4 = belowFoldStage >= 4;
   const s5 = belowFoldStage >= 5;
+  const s6 = belowFoldStage >= 6;
 
   const weekStreak = useMemo(
     () =>
@@ -174,8 +183,8 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   );
 
   const milestones = useMemo(
-    () => (subTab === 'overview' && s5 ? computeMilestones(state, 10) : []),
-    [subTab, s5, state],
+    () => (subTab === 'overview' && s6 ? computeMilestones(state, 10) : []),
+    [subTab, s6, state],
   );
 
   const workoutsByDate = useMemo(() => {
@@ -292,6 +301,29 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
       {/* ==================== ВКЛАДКА 1: ОБЗОР (RECAP + РАЗВИТИЕ ТЕЛА + МЫШЦЫ + ВЕХИ) ==================== */}
       {subTab === 'overview' && weeklyRecap && (
         <div key="overview" className="animate-reveal mt-5 space-y-6">
+          {/* Точка входа в подробный «Итог недели» (доступен всегда + архив прошлых недель) */}
+          <button
+            type="button"
+            onClick={() => {
+              setWeeklyReviewMounted(true);
+              setWeeklyReviewOpen(true);
+            }}
+            className="btn-subtle flex w-full items-center justify-between gap-3 rounded-[24px] bg-surface px-4 py-3.5 text-left"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
+                <Sparkles className="h-4.5 w-4.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-ink">Итог недели</p>
+                <p className="truncate text-[11.5px] text-ink-muted">
+                  Честный разбор: плюсы, рост, пробелы и фокус + архив
+                </p>
+              </div>
+            </div>
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-accent-bright" />
+          </button>
+
           <WeeklyRecapCard
             stats={weeklyRecap}
             weekStreak={weekStreak}
@@ -306,7 +338,8 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
               onDismissDeload={dismissDeloadSuggestion}
             />
           )}
-          {s5 && <MilestonesCard milestones={milestones} />}
+          {s5 && <RecommendationsCard />}
+          {s6 && <MilestonesCard milestones={milestones} />}
         </div>
       )}
 
@@ -612,6 +645,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
           open={photosOpen}
           onClose={() => setPhotosOpen(false)}
           onCountChanged={setPhotoCount}
+        />
+      )}
+
+      {/* Шторка подробного «Итога недели» (монтируется лениво) */}
+      {weeklyReviewMounted && (
+        <WeeklyReviewSheet
+          open={weeklyReviewOpen}
+          initialWeekOffset={0}
+          onClose={() => setWeeklyReviewOpen(false)}
         />
       )}
     </div>

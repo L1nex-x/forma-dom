@@ -38,9 +38,11 @@ import type {
   DailyLog,
   DensityMode,
   EffortRating,
+  EquipmentItem,
   Exercise,
   FontSizeMode,
   FreeFoodEntry,
+  GeneratedProgram,
   LevelUpRecord,
   MealCombo,
   MealComboItem,
@@ -60,6 +62,12 @@ import type {
   WorkoutId,
   WorkoutSummaryData,
 } from '../types/app';
+import {
+  applyAutoNormsToProfile,
+  computeAutoCreatineGrams,
+  computeAutoWaterNorm,
+  getLatestWeightKg,
+} from '../utils/autoNorms';
 import { applyCustomAccentCss, normalizeHex } from '../utils/colorMath';
 import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
@@ -147,6 +155,7 @@ interface AppContextValue {
   addCustomExercise: (draft: Omit<Exercise, 'id' | 'isCustom'>) => Exercise;
   updateRestTimerSettings: (patch: Partial<RestTimerSettings>) => void;
   toggleWarmupItem: (itemId: string) => void;
+  toggleWarmupSetDone: (exerciseId: string) => void;
   updateSet: (exerciseId: string, setIndex: number, patch: Partial<SetLog>) => void;
   toggleSetComplete: (exerciseId: string, setIndex: number) => boolean;
   setExerciseEffort: (exerciseId: string, effort: EffortRating) => void;
@@ -184,6 +193,12 @@ interface AppContextValue {
   dismissCalorieCoach: () => void;
   addBodyMeasurement: (entry: Omit<BodyMeasurementEntry, 'id'>) => void;
   removeBodyMeasurement: (id: string) => void;
+  // Инвентарь, персональная программа и Итог недели (v5.0)
+  addEquipmentItem: (item: Omit<EquipmentItem, 'id'>) => EquipmentItem | null;
+  updateEquipmentItem: (id: string, patch: Partial<Omit<EquipmentItem, 'id'>>) => void;
+  removeEquipmentItem: (id: string) => void;
+  applyGeneratedProgram: (program: GeneratedProgram) => void;
+  markWeeklyReviewViewed: (weekKey: string) => void;
   // Внешний вид, RGB-акцент, подсказки и системные настройки
   setTheme: (theme: ThemeId) => void;
   setAccent: (accent: AccentId) => void;
@@ -1275,6 +1290,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const toggleWarmupSetDone = useCallback((exerciseId: string) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      if (!prev.activeSession) return prev;
+      const currentMap = prev.activeSession.warmupSetsDone ?? {};
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          warmupSetsDone: {
+            ...currentMap,
+            [exerciseId]: !currentMap[exerciseId],
+          },
+        },
+      };
+    });
+  }, []);
+
   const updateSet = useCallback((exerciseId: string, setIndex: number, patch: Partial<SetLog>) => {
     setState((prev) => {
       if (!prev.activeSession) return prev;
@@ -1712,7 +1746,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
             note: note?.trim() || undefined,
           },
         ].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-        return { ...prev, weightEntries: nextEntries };
+
+        const latestW = getLatestWeightKg(nextEntries, prev.profile.startWeightKg);
+        const prevW = getLatestWeightKg(prev.weightEntries, prev.profile.startWeightKg);
+        const significantShift = Math.abs(latestW - prevW) >= 0.5;
+        const nextCreatine = computeAutoCreatineGrams(latestW);
+        const nextWater = computeAutoWaterNorm(latestW, false).baseLiters;
+        const nextProfile = significantShift
+          ? applyAutoNormsToProfile(prev.profile, latestW)
+          : { ...prev.profile, waterLiters: nextWater, creatineGrams: nextCreatine };
+        const nextSupplements = prev.supplements.map((s) =>
+          s.id === 'creatine' ? { ...s, dose: `${nextCreatine} г` } : s,
+        );
+
+        return {
+          ...prev,
+          weightEntries: nextEntries,
+          profile: nextProfile,
+          supplements: nextSupplements,
+        };
       });
     },
     [todayKey],
@@ -1726,13 +1778,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateProfile = useCallback((patch: Partial<UserProfile>) => {
-    setState((prev) => ({
-      ...prev,
-      profile: {
+    setState((prev) => {
+      const merged: UserProfile = {
         ...prev.profile,
         ...patch,
-      },
-    }));
+      };
+      const goalChanged = patch.goal !== undefined && patch.goal !== prev.profile.goal;
+      const biometricChanged =
+        goalChanged ||
+        patch.age !== undefined ||
+        patch.heightCm !== undefined ||
+        patch.workoutsPerWeek !== undefined ||
+        patch.startWeightKg !== undefined;
+      const explicitManualMacros =
+        patch.kcalMin !== undefined ||
+        patch.kcalMax !== undefined ||
+        patch.proteinMin !== undefined ||
+        patch.proteinMax !== undefined ||
+        patch.fatMin !== undefined ||
+        patch.carbsMin !== undefined;
+
+      const latestW = getLatestWeightKg(prev.weightEntries, merged.startWeightKg);
+      let nextProfile = merged;
+      if (biometricChanged && !explicitManualMacros) {
+        nextProfile = applyAutoNormsToProfile(merged, latestW, {
+          updateGoalLabels: goalChanged,
+          updateTargetWeights: goalChanged,
+        });
+      } else {
+        nextProfile = {
+          ...merged,
+          waterLiters: computeAutoWaterNorm(latestW, false).baseLiters,
+          creatineGrams: computeAutoCreatineGrams(latestW),
+        };
+      }
+
+      const nextSupplements = prev.supplements.map((s) =>
+        s.id === 'creatine' ? { ...s, dose: `${nextProfile.creatineGrams} г` } : s,
+      );
+
+      return {
+        ...prev,
+        profile: nextProfile,
+        supplements: nextSupplements,
+      };
+    });
   }, []);
 
   const resetProfile = useCallback(() => {
@@ -1819,6 +1909,88 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({
       ...prev,
       bodyMeasurements: prev.bodyMeasurements.filter((m) => m.id !== id),
+    }));
+  }, []);
+
+  const addEquipmentItem = useCallback((draft: Omit<EquipmentItem, 'id'>): EquipmentItem | null => {
+    const cleanName = draft.name.trim().slice(0, 64);
+    if (!cleanName) return null;
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    const created: EquipmentItem = {
+      ...draft,
+      id: `eq-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: cleanName,
+      quantity: draft.quantity === 2 ? 2 : 1,
+    };
+    setState((prev) => ({
+      ...prev,
+      equipmentInventory: [created, ...prev.equipmentInventory].slice(0, 30),
+    }));
+    return created;
+  }, []);
+
+  const updateEquipmentItem = useCallback(
+    (id: string, patch: Partial<Omit<EquipmentItem, 'id'>>) => {
+      setState((prev) => ({
+        ...prev,
+        equipmentInventory: prev.equipmentInventory.map((item) =>
+          item.id === id ? { ...item, ...patch } : item,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const removeEquipmentItem = useCallback((id: string) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playSoftTick(soundEnabled, vibrationEnabled);
+    setState((prev) => ({
+      ...prev,
+      equipmentInventory: prev.equipmentInventory.filter((item) => item.id !== id),
+    }));
+  }, []);
+
+  const applyGeneratedProgram = useCallback((program: GeneratedProgram) => {
+    const { soundEnabled, vibrationEnabled } = stateRef.current;
+    playMilestoneFeedback(soundEnabled, vibrationEnabled);
+    setState((prev) => {
+      const nextOverrides: Partial<Record<WorkoutId, Record<string, string>>> = {
+        ...prev.workoutOverrides,
+      };
+      for (const day of program.days) {
+        const basePlan = WORKOUT_PLANS[day.workoutId];
+        if (!basePlan) continue;
+        const slotMap: Record<string, string> = {};
+        basePlan.exerciseIds.forEach((origId, idx) => {
+          const nextId = day.exerciseIds[idx];
+          if (nextId && nextId !== origId) {
+            slotMap[origId] = nextId;
+          }
+        });
+        if (Object.keys(slotMap).length > 0) {
+          nextOverrides[day.workoutId] = slotMap;
+        } else {
+          delete nextOverrides[day.workoutId];
+        }
+      }
+      return {
+        ...prev,
+        generatedProgram: program,
+        workoutOverrides: nextOverrides,
+        profile: {
+          ...prev.profile,
+          goal: program.goal,
+          workoutsPerWeek: program.workoutsPerWeek,
+        },
+      };
+    });
+  }, []);
+
+  const markWeeklyReviewViewed = useCallback((weekKey: string) => {
+    setState((prev) => ({
+      ...prev,
+      lastViewedWeeklyReviewKey: weekKey,
     }));
   }, []);
 
@@ -1985,6 +2157,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addCustomExercise,
       updateRestTimerSettings,
       toggleWarmupItem,
+      toggleWarmupSetDone,
       updateSet,
       toggleSetComplete,
       setExerciseEffort,
@@ -2005,6 +2178,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissCalorieCoach,
       addBodyMeasurement,
       removeBodyMeasurement,
+      addEquipmentItem,
+      updateEquipmentItem,
+      removeEquipmentItem,
+      applyGeneratedProgram,
+      markWeeklyReviewViewed,
       setTheme,
       setAccent,
       setCustomAccentHex,
@@ -2064,6 +2242,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addCustomExercise,
       updateRestTimerSettings,
       toggleWarmupItem,
+      toggleWarmupSetDone,
       updateSet,
       toggleSetComplete,
       setExerciseEffort,
@@ -2084,6 +2263,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissCalorieCoach,
       addBodyMeasurement,
       removeBodyMeasurement,
+      addEquipmentItem,
+      updateEquipmentItem,
+      removeEquipmentItem,
+      applyGeneratedProgram,
+      markWeeklyReviewViewed,
       setTheme,
       setAccent,
       setCustomAccentHex,

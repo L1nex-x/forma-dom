@@ -1,6 +1,7 @@
 import {
   Camera,
   ChefHat,
+  FileText,
   Globe,
   Heart,
   ImagePlus,
@@ -156,6 +157,12 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
               <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
                 <Sparkles className="h-2.5 w-2.5" />
                 Добор
+              </span>
+            )}
+            {entry.source === 'label' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-water-soft px-2 py-0.5 text-[10px] font-bold text-water-bright">
+                <FileText className="h-2.5 w-2.5" />
+                Этикетка
               </span>
             )}
           </div>

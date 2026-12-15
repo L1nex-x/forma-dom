@@ -38,6 +38,22 @@ export interface GeneratedDishResult {
   tip?: string;
 }
 
+export interface FoodLabelAnalysisResult {
+  isLabel: boolean;
+  rejectionReason?: string;
+  productName: string;
+  brand?: string;
+  unit: 'g' | 'ml';
+  kcalPer100: number;
+  proteinPer100: number;
+  fatPer100: number;
+  carbsPer100: number;
+  packageAmount?: number;
+  servingAmount?: number;
+  ingredientsText: string;
+  compositionSummary: string;
+}
+
 export interface CompressedPhoto {
   base64: string;
   mimeType: 'image/jpeg';
@@ -518,4 +534,145 @@ export async function generateDishFromIngredients(
   });
 
   return sanitizeGeneratedDish(raw);
+}
+
+const LABEL_OCR_PROMPT = `Ты — точный OCR-сканер этикеток продуктов питания и нутрициолог.
+На фотографии пользователь снял обратную сторону упаковки продукта: таблицу пищевой ценности (КБЖУ на 100 г / 100 мл) и/или состав.
+
+ПРАВИЛА:
+1. Если на фото НЕТ этикетки продукта, текста состава или таблицы пищевой ценности (например: просто рука, стол, тарелка без текста, размытый нечитаемый фон) — верни "isLabel": false и короткую причину в "rejectionReason" (до 100 символов на русском, например: "На фото не видно этикетки с составом или КБЖУ").
+2. Если этикетка читаема — верни "isLabel": true и максимально точно перепиши с упаковки:
+   - productName: название продукта на русском (без лишнего мусора, до 70 символов);
+   - brand: бренд (если виден, иначе пустая строка);
+   - unit: "ml" для напитков/соков/молока/йогуртов в мл, иначе "g";
+   - kcalPer100, proteinPer100, fatPer100, carbsPer100: точные значения на 100 г или 100 мл (числа с точностью до десятой, 0 если не указано; если указано только на порцию — пересчитай на 100 г/мл);
+   - packageAmount: масса нетто / объём всей упаковки в г/мл (число, 0 если не видно);
+   - servingAmount: размер порции в г/мл если указан на этикетке (число, 0 если не указан);
+   - ingredientsText: полный читаемый состав текстом через запятую (до 600 символов);
+   - compositionSummary: короткая спокойная оценка состава в 1–2 предложения на русском без запугивания (например: «Много белка, короткий чистый состав без добавленного сахара» или «Высокое содержание сахара, лучше как быстрый перекус»).
+
+Верни СТРОГО валидный JSON без markdown.`;
+
+function clampFloat1(v: unknown, fallback: number, min: number, max: number): number {
+  const parsed = typeof v === 'number' ? v : Number.parseFloat(String(v ?? '').replace(',', '.'));
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(parsed * 10) / 10));
+}
+
+function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisResult {
+  const isLabel = raw.isLabel !== false;
+  const rejectionReason =
+    typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim()
+      ? raw.rejectionReason.trim().slice(0, 140)
+      : undefined;
+
+  if (!isLabel) {
+    return {
+      isLabel: false,
+      rejectionReason:
+        rejectionReason ?? 'Не удалось прочитать этикетку — сними ближе таблицу КБЖУ и состав.',
+      productName: '',
+      unit: 'g',
+      kcalPer100: 0,
+      proteinPer100: 0,
+      fatPer100: 0,
+      carbsPer100: 0,
+      ingredientsText: '',
+      compositionSummary: '',
+    };
+  }
+
+  const productName =
+    typeof raw.productName === 'string' && raw.productName.trim()
+      ? raw.productName.trim().slice(0, 80)
+      : 'Продукт с этикетки';
+  const brand =
+    typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim().slice(0, 48) : undefined;
+  const unit: 'g' | 'ml' = String(raw.unit ?? '').toLowerCase() === 'ml' ? 'ml' : 'g';
+
+  const proteinPer100 = clampFloat1(raw.proteinPer100, 0, 0, 100);
+  const fatPer100 = clampFloat1(raw.fatPer100, 0, 0, 100);
+  const carbsPer100 = clampFloat1(raw.carbsPer100, 0, 0, 100);
+  const fallbackKcal = Math.round(proteinPer100 * 4 + fatPer100 * 9 + carbsPer100 * 4);
+  const kcalPer100 = clampInt(raw.kcalPer100, fallbackKcal, 0, 950);
+
+  const pkgRaw = clampInt(raw.packageAmount, 0, 0, 5000);
+  const srvRaw = clampInt(raw.servingAmount, 0, 0, 2000);
+
+  return {
+    isLabel: true,
+    productName,
+    brand,
+    unit,
+    kcalPer100,
+    proteinPer100,
+    fatPer100,
+    carbsPer100,
+    packageAmount: pkgRaw >= 10 ? pkgRaw : undefined,
+    servingAmount: srvRaw >= 10 ? srvRaw : undefined,
+    ingredientsText:
+      typeof raw.ingredientsText === 'string' ? raw.ingredientsText.trim().slice(0, 650) : '',
+    compositionSummary:
+      typeof raw.compositionSummary === 'string' && raw.compositionSummary.trim()
+        ? raw.compositionSummary.trim().slice(0, 200)
+        : 'Пищевая ценность считана с упаковки.',
+  };
+}
+
+/**
+ * OCR-распознавание состава и таблицы КБЖУ с фотографии этикетки упаковки.
+ */
+export async function analyzeFoodLabel(photo: CompressedPhoto): Promise<FoodLabelAnalysisResult> {
+  const raw = await callSystemGemini({
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: LABEL_OCR_PROMPT },
+          {
+            inline_data: {
+              mime_type: photo.mimeType,
+              data: photo.base64,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.15,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          isLabel: { type: 'BOOLEAN' },
+          rejectionReason: { type: 'STRING' },
+          productName: { type: 'STRING' },
+          brand: { type: 'STRING' },
+          unit: { type: 'STRING', enum: ['g', 'ml'] },
+          kcalPer100: { type: 'NUMBER' },
+          proteinPer100: { type: 'NUMBER' },
+          fatPer100: { type: 'NUMBER' },
+          carbsPer100: { type: 'NUMBER' },
+          packageAmount: { type: 'INTEGER' },
+          servingAmount: { type: 'INTEGER' },
+          ingredientsText: { type: 'STRING' },
+          compositionSummary: { type: 'STRING' },
+        },
+        required: [
+          'isLabel',
+          'rejectionReason',
+          'productName',
+          'unit',
+          'kcalPer100',
+          'proteinPer100',
+          'fatPer100',
+          'carbsPer100',
+          'ingredientsText',
+          'compositionSummary',
+        ],
+      },
+    },
+  });
+
+  return sanitizeLabelResult(raw);
 }

@@ -47,7 +47,8 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           <p className="text-[13px] font-bold text-accent-bright">{profile.goalTitle}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11.5px] text-ink-muted tabular-nums">
             <span>
-              {profile.age} лет · {profile.heightCm.toFixed(1).replace('.', ',')} см
+              {profile.age} лет · {profile.heightCm.toFixed(1).replace('.', ',')} см ·{' '}
+              {profile.workoutsPerWeek ?? 4} тр./нед
             </span>
             <span className="text-ink-subtle">·</span>
             <span>старт {formatShortDate(profile.startDateKey)}</span>
@@ -154,7 +155,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           <span className="block text-xs font-extrabold text-water-bright">
             {profile.waterLiters.toFixed(1).replace('.', ',')} л · {profile.creatineGrams} г
           </span>
-          <span className="mt-0.5 block text-[10.5px] text-ink-subtle">вода · креатин</span>
+          <span className="mt-0.5 block text-[10.5px] text-ink-subtle">вода · креатин · авто</span>
         </div>
       </div>
     </section>

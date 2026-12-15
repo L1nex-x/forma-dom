@@ -14,7 +14,7 @@ import {
   Repeat2,
   Sparkles,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   calculateDailyNutritionTotals,
@@ -99,9 +99,19 @@ export function NutritionPage({
   const [builderComboMounted, setBuilderComboMounted] = useState(false);
   const [editingCombo, setEditingCombo] = useState<MealCombo | null>(null);
   const [prefillComboEntries, setPrefillComboEntries] = useState<FreeFoodEntry[] | null>(null);
+  // 2-кадровый mount нижней секции дневника для 0 Long Tasks на 4× CPU throttling
+  const [logReady, setLogReady] = useState(false);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => setLogReady(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
 
   const profile = state.profile;
-  const calorieCoach = useMemo(() => computeCalorieCoach(state, todayKey), [state, todayKey]);
+  const calorieCoach = useMemo(
+    () => (logReady ? computeCalorieCoach(state, todayKey) : null),
+    [logReady, state, todayKey],
+  );
 
   const openGoalEditor = () => {
     setGoalKcalMin(String(profile.kcalMin));
@@ -329,7 +339,7 @@ export function NutritionPage({
       </section>
 
       {/* ==================== АДАПТИВНЫЙ КОУЧ КАЛОРИЙ (только когда нужна поправка) ==================== */}
-      {calorieCoach.actionable && !calorieCoach.dismissedToday && (
+      {calorieCoach?.actionable && !calorieCoach.dismissedToday && (
         <div className="mt-3">
           <CalorieCoachBanner
             insight={calorieCoach}
@@ -431,21 +441,23 @@ export function NutritionPage({
               )}
             </div>
 
-            <FreeFoodSection
-              autoFocus={focusSignal + localFocusTick > 0}
-              focusKey={focusSignal + localFocusTick}
-              onOpenPhotoScanner={onOpenPhotoScanner}
-              onOpenRepeat={() => {
-                setRepeatMounted(true);
-                setRepeatOpen(true);
-              }}
-              onSaveTodayAsCombo={(entries) => {
-                setEditingCombo(null);
-                setPrefillComboEntries(entries);
-                setBuilderComboMounted(true);
-                setBuilderComboOpen(true);
-              }}
-            />
+            {logReady && (
+              <FreeFoodSection
+                autoFocus={focusSignal + localFocusTick > 0}
+                focusKey={focusSignal + localFocusTick}
+                onOpenPhotoScanner={onOpenPhotoScanner}
+                onOpenRepeat={() => {
+                  setRepeatMounted(true);
+                  setRepeatOpen(true);
+                }}
+                onSaveTodayAsCombo={(entries) => {
+                  setEditingCombo(null);
+                  setPrefillComboEntries(entries);
+                  setBuilderComboMounted(true);
+                  setBuilderComboOpen(true);
+                }}
+              />
+            )}
           </div>
         )}
 

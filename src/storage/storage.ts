@@ -13,9 +13,15 @@ import type {
   DailyLog,
   DensityMode,
   EffortRating,
+  EquipmentCategory,
+  EquipmentItem,
   Exercise,
+  ExperienceLevel,
+  FitnessGoal,
   FontSizeMode,
   FreeFoodEntry,
+  GeneratedProgram,
+  GeneratedProgramDay,
   LevelUpRecord,
   MealCombo,
   MealComboItem,
@@ -36,11 +42,17 @@ import type {
   UserProfile,
   WorkoutId,
 } from '../types/app';
+import {
+  applyAutoNormsToProfile,
+  computeAutoCreatineGrams,
+  computeAutoWaterNorm,
+  getLatestWeightKg,
+} from '../utils/autoNorms';
 import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 13;
+export const CURRENT_SCHEMA_VERSION = 14;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -73,6 +85,69 @@ const VALID_DENSITIES: DensityMode[] = ['standard', 'compact'];
 const VALID_FONT_SIZES: FontSizeMode[] = ['normal', 'large'];
 const VALID_MEAL_PLANS: MealPlanId[] = ['classic', 'lavash', 'homestyle', 'weekend'];
 const VALID_WORKOUT_IDS: WorkoutId[] = ['upper1', 'lower1', 'upper2', 'lower2', 'bonus', 'planB'];
+const VALID_FITNESS_GOALS: FitnessGoal[] = ['bulk', 'recomp', 'strength', 'cut', 'tone'];
+const VALID_EXPERIENCE_LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
+const VALID_EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
+  'dumbbell',
+  'barbell',
+  'kettlebell',
+  'pullup_bar',
+  'dip_bars',
+  'bands',
+  'bench',
+  'backpack',
+  'bodyweight',
+  'other',
+];
+
+export function createDefaultEquipmentInventory(): EquipmentItem[] {
+  return [
+    {
+      id: 'eq-bodyweight',
+      name: 'Свой вес (пол)',
+      category: 'bodyweight',
+      quantity: 1,
+      notes: 'Отжимания, планка, выпады и приседания',
+    },
+    {
+      id: 'eq-mini-barbell',
+      name: 'Мини-штанга разборная',
+      category: 'barbell',
+      weightKg: 14,
+      isAdjustable: true,
+      minWeightKg: 6,
+      maxWeightKg: 14,
+      quantity: 1,
+      notes: 'Тяга в наклоне, жимы, румынская тяга, бицепс',
+    },
+    {
+      id: 'eq-dumbbell-6',
+      name: 'Гантель 6 кг',
+      category: 'dumbbell',
+      weightKg: 6,
+      quantity: 1,
+      notes: 'Тяга одной рукой, плечи, выпады, трицепс',
+    },
+    {
+      id: 'eq-couch-bench',
+      name: 'Диван / устойчивый стул',
+      category: 'bench',
+      quantity: 1,
+      notes: 'Болгарские выпады, отжимания под углом, обратные отжимания',
+    },
+    {
+      id: 'eq-backpack',
+      name: 'Рюкзак с утяжелением',
+      category: 'backpack',
+      weightKg: 6,
+      isAdjustable: true,
+      minWeightKg: 2,
+      maxWeightKg: 10,
+      quantity: 1,
+      notes: 'Добавочный вес на отжимания и приседания',
+    },
+  ];
+}
 
 export function createDefaultAppearance(): AppearancePreferences {
   return {
@@ -96,26 +171,30 @@ export function createDefaultTips(): TipPreferences {
 }
 
 export function createDefaultProfile(startDateKey: string = toDateKey()): UserProfile {
-  return {
+  const base: UserProfile = {
     age: 16,
     heightCm: 174.5,
     startWeightKg: 58.5,
     startDateKey,
+    goal: 'bulk',
+    experienceLevel: 'beginner',
+    workoutsPerWeek: 4,
     goalTitle: 'Крепкое подтянутое тело',
     targetWeightMin: 62,
     targetWeightMax: 64,
-    weeklyRateLabel: '+0,3–0,4 кг/нед',
+    weeklyRateLabel: '+0,25–0,4 кг/нед',
     kcalMin: 2700,
     kcalMax: 2850,
     proteinMin: 100,
     proteinMax: 115,
-    fatMin: 70,
-    fatMax: 85,
+    fatMin: 55,
+    fatMax: 65,
     carbsMin: 370,
     carbsMax: 415,
-    waterLiters: 2.5,
-    creatineGrams: 5,
+    waterLiters: computeAutoWaterNorm(58.5, false).baseLiters,
+    creatineGrams: computeAutoCreatineGrams(58.5),
   };
+  return applyAutoNormsToProfile(base, 58.5);
 }
 
 export function createDefaultSickMode(): SickModeState {
@@ -173,8 +252,11 @@ export function createInitialState(): AppState {
     favoriteRecipeIds: [],
     favoriteFoods: [],
     mealCombos: [],
+    equipmentInventory: createDefaultEquipmentInventory(),
+    generatedProgram: null,
+    lastViewedWeeklyReviewKey: null,
     restTimerSettings: createDefaultRestTimerSettings(),
-    supplements: createDefaultSupplements(5),
+    supplements: createDefaultSupplements(computeAutoCreatineGrams(58.5)),
     levelUpHistory: [],
     deloadActive: false,
     deloadDismissedDateKey: null,
@@ -412,6 +494,7 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
           : 0,
       source:
         obj.source === 'photo' ||
+        obj.source === 'label' ||
         obj.source === 'online' ||
         obj.source === 'recipe' ||
         obj.source === 'combo' ||
@@ -475,16 +558,32 @@ function clampNum(raw: unknown, fallback: number, min: number, max: number, deci
   return Math.round(clamped * factor) / factor;
 }
 
-function normalizeProfile(raw: unknown, fallbackStartDate: string): UserProfile {
+function normalizeProfile(
+  raw: unknown,
+  fallbackStartDate: string,
+  latestWeightKg?: number,
+): UserProfile {
   const d = createDefaultProfile(fallbackStartDate);
   if (!raw || typeof raw !== 'object') return d;
   const obj = raw as Partial<UserProfile>;
+  const startWeightKg = clampNum(obj.startWeightKg, d.startWeightKg, 30, 180, 1);
+  const weightForNorms = latestWeightKg ?? startWeightKg;
+  const goal: FitnessGoal = obj.goal && VALID_FITNESS_GOALS.includes(obj.goal) ? obj.goal : d.goal;
+  const experienceLevel: ExperienceLevel =
+    obj.experienceLevel && VALID_EXPERIENCE_LEVELS.includes(obj.experienceLevel)
+      ? obj.experienceLevel
+      : d.experienceLevel;
+  const workoutsPerWeek = clampNum(obj.workoutsPerWeek, d.workoutsPerWeek, 2, 6, 0);
+
   return {
     age: clampNum(obj.age, d.age, 12, 99, 0),
     heightCm: clampNum(obj.heightCm, d.heightCm, 120, 230, 1),
-    startWeightKg: clampNum(obj.startWeightKg, d.startWeightKg, 30, 180, 1),
+    startWeightKg,
     startDateKey:
       typeof obj.startDateKey === 'string' && obj.startDateKey ? obj.startDateKey : d.startDateKey,
+    goal,
+    experienceLevel,
+    workoutsPerWeek,
     goalTitle:
       typeof obj.goalTitle === 'string' && obj.goalTitle.trim()
         ? obj.goalTitle.trim()
@@ -503,8 +602,88 @@ function normalizeProfile(raw: unknown, fallbackStartDate: string): UserProfile 
     fatMax: clampNum(obj.fatMax, d.fatMax, 25, 220, 0),
     carbsMin: clampNum(obj.carbsMin, d.carbsMin, 80, 900, 0),
     carbsMax: clampNum(obj.carbsMax, d.carbsMax, 80, 950, 0),
-    waterLiters: clampNum(obj.waterLiters, d.waterLiters, 1, 6, 1),
-    creatineGrams: clampNum(obj.creatineGrams, d.creatineGrams, 1, 15, 0),
+    // Вода и креатин в v5.0 всегда рассчитываются автоматически от актуального веса тела
+    waterLiters: computeAutoWaterNorm(weightForNorms, false).baseLiters,
+    creatineGrams: computeAutoCreatineGrams(weightForNorms),
+  };
+}
+
+function normalizeEquipmentInventory(raw: unknown): EquipmentItem[] {
+  if (!Array.isArray(raw)) return createDefaultEquipmentInventory();
+  const out: EquipmentItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<EquipmentItem>;
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 64) : '';
+    if (!name) continue;
+    const category: EquipmentCategory =
+      obj.category && VALID_EQUIPMENT_CATEGORIES.includes(obj.category) ? obj.category : 'other';
+    const optKg = (v: unknown) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 300
+        ? Math.round(v * 2) / 2
+        : undefined;
+    out.push({
+      id:
+        typeof obj.id === 'string' && obj.id.trim() ? obj.id : `eq-${Date.now()}-${out.length + 1}`,
+      name,
+      category,
+      weightKg: optKg(obj.weightKg),
+      isAdjustable: Boolean(obj.isAdjustable),
+      minWeightKg: optKg(obj.minWeightKg),
+      maxWeightKg: optKg(obj.maxWeightKg),
+      quantity: obj.quantity === 2 ? 2 : 1,
+      notes:
+        typeof obj.notes === 'string' && obj.notes.trim()
+          ? obj.notes.trim().slice(0, 120)
+          : undefined,
+    });
+  }
+  return out.length > 0 ? out.slice(0, 30) : createDefaultEquipmentInventory();
+}
+
+function normalizeGeneratedProgram(raw: unknown): GeneratedProgram | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<GeneratedProgram>;
+  if (!Array.isArray(obj.days) || obj.days.length === 0) return null;
+  const days: GeneratedProgramDay[] = [];
+  for (const d of obj.days) {
+    if (!d || typeof d !== 'object') continue;
+    const dayObj = d as Partial<GeneratedProgramDay>;
+    if (!dayObj.workoutId || !VALID_WORKOUT_IDS.includes(dayObj.workoutId)) continue;
+    const exerciseIds = Array.isArray(dayObj.exerciseIds)
+      ? dayObj.exerciseIds.filter(
+          (id): id is string => typeof id === 'string' && id.trim().length > 0,
+        )
+      : [];
+    if (exerciseIds.length === 0) continue;
+    days.push({
+      weekdayIndex:
+        typeof dayObj.weekdayIndex === 'number' &&
+        dayObj.weekdayIndex >= 0 &&
+        dayObj.weekdayIndex <= 6
+          ? dayObj.weekdayIndex
+          : 1,
+      workoutId: dayObj.workoutId,
+      title:
+        typeof dayObj.title === 'string' && dayObj.title.trim()
+          ? dayObj.title.trim()
+          : 'Тренировка',
+      subtitle: typeof dayObj.subtitle === 'string' ? dayObj.subtitle.trim() : '',
+      exerciseIds: exerciseIds.slice(0, 10),
+      targetSetsMap: dayObj.targetSetsMap,
+      targetRepsMap: dayObj.targetRepsMap,
+      targetLoadMap: dayObj.targetLoadMap,
+    });
+  }
+  if (days.length === 0) return null;
+  return {
+    id: typeof obj.id === 'string' ? obj.id : `prog-${Date.now()}`,
+    createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
+    source: obj.source === 'ai' ? 'ai' : 'offline',
+    goal: obj.goal && VALID_FITNESS_GOALS.includes(obj.goal) ? obj.goal : 'bulk',
+    workoutsPerWeek: clampNum(obj.workoutsPerWeek, days.length, 2, 6, 0),
+    summary: typeof obj.summary === 'string' ? obj.summary.slice(0, 260) : '',
+    days,
   };
 }
 
@@ -869,7 +1048,15 @@ export function migrateState(parsed: Partial<AppState>): AppState {
   const earliestWeightDate =
     [...weightEntries].sort((a, b) => a.dateKey.localeCompare(b.dateKey))[0]?.dateKey ??
     toDateKey();
-  const normalizedProfile = normalizeProfile(parsed.profile, earliestWeightDate);
+  const latestWeightKg = getLatestWeightKg(
+    weightEntries,
+    typeof parsed.profile?.startWeightKg === 'number' ? parsed.profile.startWeightKg : 58.5,
+  );
+  const normalizedProfile = normalizeProfile(parsed.profile, earliestWeightDate, latestWeightKg);
+  const normalizedSupplements = normalizeSupplements(
+    parsed.supplements,
+    normalizedProfile.creatineGrams,
+  ).map((s) => (s.id === 'creatine' ? { ...s, dose: `${normalizedProfile.creatineGrams} г` } : s));
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -898,8 +1085,14 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     favoriteRecipeIds: normalizeFavoriteRecipeIds(parsed.favoriteRecipeIds),
     favoriteFoods: normalizeFavoriteFoods(parsed.favoriteFoods),
     mealCombos: normalizeMealCombos(parsed.mealCombos),
+    equipmentInventory: normalizeEquipmentInventory(parsed.equipmentInventory),
+    generatedProgram: normalizeGeneratedProgram(parsed.generatedProgram),
+    lastViewedWeeklyReviewKey:
+      typeof parsed.lastViewedWeeklyReviewKey === 'string'
+        ? parsed.lastViewedWeeklyReviewKey
+        : null,
     restTimerSettings: normalizeRestTimerSettings(parsed.restTimerSettings),
-    supplements: normalizeSupplements(parsed.supplements, normalizedProfile.creatineGrams),
+    supplements: normalizedSupplements,
     levelUpHistory: normalizeLevelUpHistory(parsed.levelUpHistory),
     deloadActive: Boolean(parsed.deloadActive),
     deloadDismissedDateKey:

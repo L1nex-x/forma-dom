@@ -6,6 +6,7 @@ import {
   Droplets,
   Flame,
   HeartPulse,
+  Info,
   Minus,
   Moon,
   Pill,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  X,
   Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -27,12 +29,16 @@ import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-syste
 import { RollingNumber } from '../../design-system/RollingNumber';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
 import type { SupplementItem, TabId, WorkoutId } from '../../types/app';
+import { getLatestWeightKg, getTodayAutoWaterNorm } from '../../utils/autoNorms';
 import { calculateWeekStreak, formatRussianDateLong, toDateKey } from '../../utils/dates';
 import { computeDailyReadiness } from '../../utils/readinessEngine';
 import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
+import { shouldPromptWeeklyReviewOnToday } from '../../utils/weeklyReviewEngine';
+import { WeeklyReviewSheet } from '../calendar/WeeklyReviewSheet';
 import { ReadinessSheet } from './ReadinessSheet';
 import { SickModeSheet } from './SickModeSheet';
 import { SleepTrackerModal } from './SleepTrackerModal';
+import { SupplementProtocolSheet } from './SupplementProtocolSheet';
 import { SupplementsCatalogModal } from './SupplementsCatalogModal';
 
 interface TodayPageProps {
@@ -69,6 +75,7 @@ export function TodayPage({
     setRampUpRemaining,
     setMealPlan,
     startWorkout,
+    markWeeklyReviewViewed,
   } = useApp();
 
   const [waterBounceKey, setWaterBounceKey] = useState(0);
@@ -76,8 +83,12 @@ export function TodayPage({
   const [sickSheetOpen, setSickSheetOpen] = useState(false);
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [supplementsModalOpen, setSupplementsModalOpen] = useState(false);
+  const [protocolItem, setProtocolItem] = useState<SupplementItem | null>(null);
+  const [protocolMounted, setProtocolMounted] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [readinessMounted, setReadinessMounted] = useState(false);
+  const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
+  const [weeklyReviewMounted, setWeeklyReviewMounted] = useState(false);
   // 2-кадровый mount нижней полосы питания (ниже первого экрана) для 0 Long Tasks на 4× CPU throttling
   const [belowFoldReady, setBelowFoldReady] = useState(false);
 
@@ -145,7 +156,14 @@ export function TodayPage({
     ),
   );
 
-  const waterTargetMl = Math.max(500, Math.round(profile.waterLiters * 1000));
+  const isWorkoutDayToday = Boolean(!sickActive && (doneToday || effectivePlan));
+  const autoWater = useMemo(
+    () => getTodayAutoWaterNorm(state, isWorkoutDayToday),
+    [state, isWorkoutDayToday],
+  );
+  const currentWeightKg = getLatestWeightKg(state.weightEntries, state.profile.startWeightKg);
+
+  const waterTargetMl = Math.max(500, autoWater.effectiveMl);
   const waterProgress = Math.min(1, todayLog.waterMl / waterTargetMl);
   const waterRemainingMl = Math.max(0, waterTargetMl - todayLog.waterMl);
   const filledWaterSegments = Math.min(10, Math.round(waterProgress * 10));
@@ -166,6 +184,7 @@ export function TodayPage({
   const sleepLog = todayLog.sleep ?? null;
   const sleepQuality = sleepLog ? getSleepQualityMeta(sleepLog.durationMinutes) : null;
   const readiness = useMemo(() => computeDailyReadiness(state, todayKey), [state, todayKey]);
+  const weeklyPrompt = useMemo(() => shouldPromptWeeklyReviewOnToday(state, today), [state, today]);
 
   const outerRingProgress = sickActive
     ? todayLog.sleepChecked
@@ -508,6 +527,38 @@ export function TodayPage({
         )}
       </section>
 
+      {/* Баннер «Итог недели готов» (воскресенье вечер / понедельник, пока не просмотрен) */}
+      {weeklyPrompt.shouldShow && (
+        <section className="animate-reveal mt-3 flex items-center justify-between gap-2.5 rounded-[22px] bg-accent-soft px-3.5 py-3">
+          <button
+            type="button"
+            onClick={() => {
+              setWeeklyReviewMounted(true);
+              setWeeklyReviewOpen(true);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-extrabold text-ink">Итог недели готов</p>
+              <p className="truncate text-[11px] text-ink-muted">
+                Разбор плюсов, роста и фокуса на следующую неделю
+              </p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => markWeeklyReviewViewed(weeklyPrompt.weekKey)}
+            aria-label="Скрыть итог недели"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-ink-subtle hover:text-ink"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </section>
+      )}
+
       {/* ==================== 2. НЕДЕЛЬНАЯ ПОЛОСА-ТРЕК ==================== */}
       <section aria-label="Ритм недели" className="mt-2 grid grid-cols-7 gap-1.5">
         {WEEKLY_SCHEDULE.map((item) => {
@@ -621,9 +672,12 @@ export function TodayPage({
                   className="font-mono text-[32px] leading-none font-extrabold tracking-[-0.03em] text-ink"
                 />
                 <span className="font-mono text-xs font-bold text-ink-muted tabular-nums">
-                  / {profile.waterLiters.toFixed(1).replace('.', ',')} л
+                  / {autoWater.effectiveLiters.toFixed(1).replace('.', ',')} л
                 </span>
               </div>
+              <p className="mt-1 text-[10.5px] font-semibold text-ink-subtle">
+                {autoWater.reasonShort}
+              </p>
             </div>
 
             {todayLog.waterMl > 0 && (
@@ -763,20 +817,38 @@ export function TodayPage({
                       </div>
                     </button>
 
-                    {/* Мини-кнопка «+» для подключения других добавок */}
-                    <button
-                      type="button"
-                      onClick={() => setSupplementsModalOpen(true)}
-                      aria-label="Настроить добавки"
-                      title="Все добавки"
-                      className={`absolute top-3 right-3 z-10 flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-100 active:scale-90 ${
-                        done
-                          ? 'bg-black/15 text-current'
-                          : 'bg-surface-raised text-ink-muted hover:text-ink'
-                      }`}
-                    >
-                      <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                    </button>
+                    {/* Мини-кнопки «Как пить» и «+» для добавок */}
+                    <div className="absolute top-3 right-3 z-10 flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProtocolMounted(true);
+                          setProtocolItem(single);
+                        }}
+                        aria-label={`Как правильно пить ${single.name}`}
+                        title="Как правильно пить"
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-100 active:scale-90 ${
+                          done
+                            ? 'bg-black/15 text-current'
+                            : 'bg-surface-raised text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        <Info className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSupplementsModalOpen(true)}
+                        aria-label="Настроить добавки"
+                        title="Все добавки"
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-100 active:scale-90 ${
+                          done
+                            ? 'bg-black/15 text-current'
+                            : 'bg-surface-raised text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                      </button>
+                    </div>
                   </div>
                 );
               })()
@@ -887,41 +959,60 @@ export function TodayPage({
                   const cMeta = getSupplementColorMeta(item.color);
                   const animTick = suppAnimKey[item.id] ?? 0;
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={(e) => handleSupplementTap(item, e)}
-                      className={`flex min-h-14 items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition-transform duration-100 active:scale-[0.96] ${
-                        done
-                          ? `btn-primary ${cMeta.activeClass}`
-                          : 'btn-subtle bg-surface-raised text-ink'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold">{item.name}</p>
-                        <p
-                          className={`truncate font-mono text-[10px] font-semibold tabular-nums ${
-                            done ? 'opacity-90' : 'text-ink-subtle'
-                          }`}
-                        >
-                          {item.id === 'creatine' ? `${profile.creatineGrams} г` : item.dose}
-                          {' · '}
-                          {SUPPLEMENT_TIMING_LABELS[item.timing]}
-                        </p>
-                      </div>
-                      <span
-                        key={`chip-chk-${item.id}-${animTick}`}
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-                          done ? 'animate-check-pop bg-black/15 text-current' : `${cMeta.softClass}`
+                    <div key={item.id} className="relative">
+                      <button
+                        type="button"
+                        onClick={(e) => handleSupplementTap(item, e)}
+                        className={`flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition-transform duration-100 active:scale-[0.96] ${
+                          done
+                            ? `btn-primary ${cMeta.activeClass}`
+                            : 'btn-subtle bg-surface-raised text-ink'
                         }`}
                       >
-                        {done ? (
-                          <Check className="h-3.5 w-3.5 stroke-[3]" />
-                        ) : (
-                          <Pill className="h-3 w-3" />
-                        )}
-                      </span>
-                    </button>
+                        <div className="min-w-0 pr-5">
+                          <p className="truncate text-xs font-extrabold">{item.name}</p>
+                          <p
+                            className={`truncate font-mono text-[10px] font-semibold tabular-nums ${
+                              done ? 'opacity-90' : 'text-ink-subtle'
+                            }`}
+                          >
+                            {item.id === 'creatine' ? `${profile.creatineGrams} г` : item.dose}
+                            {' · '}
+                            {SUPPLEMENT_TIMING_LABELS[item.timing]}
+                          </p>
+                        </div>
+                        <span
+                          key={`chip-chk-${item.id}-${animTick}`}
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                            done
+                              ? 'animate-check-pop bg-black/15 text-current'
+                              : `${cMeta.softClass}`
+                          }`}
+                        >
+                          {done ? (
+                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                          ) : (
+                            <Pill className="h-3 w-3" />
+                          )}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProtocolMounted(true);
+                          setProtocolItem(item);
+                        }}
+                        aria-label={`Как правильно пить ${item.name}`}
+                        title="Как правильно пить"
+                        className={`absolute top-1.5 right-10 flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
+                          done
+                            ? 'bg-black/15 text-current'
+                            : 'bg-surface text-ink-subtle hover:text-ink'
+                        }`}
+                      >
+                        <Info className="h-3 w-3" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1107,6 +1198,25 @@ export function TodayPage({
           open={readinessOpen}
           report={readiness}
           onClose={() => setReadinessOpen(false)}
+        />
+      )}
+
+      {/* Шторка «Как правильно пить» для активных добавок */}
+      {protocolMounted && (
+        <SupplementProtocolSheet
+          item={protocolItem}
+          weightKg={currentWeightKg}
+          age={profile.age}
+          onClose={() => setProtocolItem(null)}
+        />
+      )}
+
+      {/* Шторка подробного «Итога недели» (ленивый mount) */}
+      {weeklyReviewMounted && (
+        <WeeklyReviewSheet
+          open={weeklyReviewOpen}
+          initialWeekOffset={weeklyPrompt.weekOffset}
+          onClose={() => setWeeklyReviewOpen(false)}
         />
       )}
     </div>

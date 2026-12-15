@@ -1,5 +1,5 @@
-import { Check, Pill, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Check, ChevronDown, Info, Pill, Plus, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   getSupplementColorMeta,
@@ -9,6 +9,8 @@ import {
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
 import type { SupplementColor, SupplementTiming } from '../../types/app';
+import { getLatestWeightKg } from '../../utils/autoNorms';
+import { computeSupplementAdvice, getSupplementProtocol } from '../../utils/supplementAdvisor';
 
 interface SupplementsCatalogModalProps {
   open: boolean;
@@ -18,19 +20,30 @@ interface SupplementsCatalogModalProps {
 const TIMING_OPTIONS: SupplementTiming[] = ['morning', 'day', 'evening', 'any'];
 
 /**
- * Шторка настройки ежедневных добавок (v4.2):
- * — встроенный каталог популярных добавок (Креатин, Витамин D3, Омега-3, Магний и др.);
- * — быстрая форма добавления своей добавки с дозировкой, временем приёма и цветовым маркером.
+ * Шторка настройки ежедневных добавок v5.0:
+ * — персональные рекомендации под цель, возраст и дефициты (со строгой защитой < 18 лет);
+ * — встроенный протокол «Как правильно пить» у КАЖДОЙ добавки (автодоза, время, усвоение, ошибки);
+ * — форма добавления своей добавки.
  */
 export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogModalProps) {
-  const { state, toggleSupplementEnabled, addCustomSupplement, removeCustomSupplement } = useApp();
+  const { state, todayKey, toggleSupplementEnabled, addCustomSupplement, removeCustomSupplement } =
+    useApp();
 
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [timing, setTiming] = useState<SupplementTiming>('morning');
   const [color, setColor] = useState<SupplementColor>('sage');
+  const [expandedProtocolId, setExpandedProtocolId] = useState<string | null>(null);
 
   const enabledCount = state.supplements.filter((s) => s.enabled).length;
+  const weightKg = getLatestWeightKg(state.weightEntries, state.profile.startWeightKg);
+  const age = state.profile.age;
+
+  const advice = useMemo(() => computeSupplementAdvice(state, todayKey), [state, todayKey]);
+  const recommendedIds = useMemo(
+    () => new Set(advice.recommendations.map((r) => r.supplementId)),
+    [advice.recommendations],
+  );
 
   const handleAddCustom = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,49 +63,116 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
       open={open}
       onClose={onClose}
       title="Ежедневные добавки"
-      subtitle={`Активно в чек-листе: ${enabledCount}`}
+      subtitle={`Активно: ${enabledCount} · дозы под ${weightKg.toFixed(0)} кг`}
     >
       {() => (
         <div className="space-y-4 pb-1">
-          {/* Каталог встроенных и пользовательских добавок */}
+          {/* Спокойное напоминание о безопасности для возраста < 18 */}
+          {advice.ageSafetyNote && (
+            <div className="flex items-start gap-2 rounded-2xl bg-sage-soft/65 px-3 py-2.5 text-[11px] leading-snug text-ink">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sage" />
+              <span>{advice.ageSafetyNote}</span>
+            </div>
+          )}
+
+          {/* Каталог встроенных и пользовательских добавок + протокол «Как правильно пить» */}
           <section className="divide-y divide-line rounded-[22px] bg-surface-raised/65 px-3.5">
             {state.supplements.map((item) => {
               const colorMeta = getSupplementColorMeta(item.color);
+              const protocol = getSupplementProtocol(item, weightKg, age);
+              const isOpen = expandedProtocolId === item.id;
+              const isRecommended = recommendedIds.has(item.id);
+              const displayDose =
+                item.id === 'creatine' ? `${state.profile.creatineGrams} г (авто)` : item.dose;
+
               return (
-                <div key={item.id} className="flex items-center justify-between gap-2.5 py-2.5">
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${colorMeta.softClass}`}
-                    >
-                      <Pill className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-extrabold text-ink">{item.name}</p>
-                      <p className="truncate text-[11px] text-ink-muted">
-                        <span className="font-mono font-semibold tabular-nums">{item.dose}</span>
-                        {' · '}
-                        {SUPPLEMENT_TIMING_LABELS[item.timing]}
-                      </p>
+                <div key={item.id} className="py-2.5">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${colorMeta.softClass}`}
+                      >
+                        <Pill className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-xs font-extrabold text-ink">{item.name}</p>
+                          {isRecommended && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-extrabold text-accent-bright">
+                              <Sparkles className="h-2.5 w-2.5" />
+                              Рекомендуем
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11px] text-ink-muted">
+                          <span className="font-mono font-semibold tabular-nums">
+                            {displayDose}
+                          </span>
+                          {' · '}
+                          {SUPPLEMENT_TIMING_LABELS[item.timing]}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedProtocolId(isOpen ? null : item.id)}
+                        aria-expanded={isOpen}
+                        aria-label={`Как пить ${item.name}`}
+                        className={`inline-flex h-8 items-center gap-1 rounded-full px-2 text-[10.5px] font-bold ${
+                          isOpen
+                            ? 'bg-accent-soft text-accent-bright'
+                            : 'bg-surface text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        <Info className="h-3 w-3" />
+                        <span className="hidden min-[360px]:inline">Как пить</span>
+                        <ChevronDown
+                          className={`h-3 w-3 transition-transform duration-150 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {item.isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => removeCustomSupplement(item.id)}
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
+                          aria-label={`Удалить ${item.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <ToggleSwitch
+                        checked={item.enabled}
+                        onChange={() => toggleSupplementEnabled(item.id)}
+                        label={`Включить ${item.name}`}
+                      />
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {item.isCustom && (
-                      <button
-                        type="button"
-                        onClick={() => removeCustomSupplement(item.id)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
-                        aria-label={`Удалить ${item.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                    <ToggleSwitch
-                      checked={item.enabled}
-                      onChange={() => toggleSupplementEnabled(item.id)}
-                      label={`Включить ${item.name}`}
-                    />
-                  </div>
+                  {isOpen && (
+                    <div className="animate-reveal mt-2.5 space-y-1.5 rounded-2xl bg-surface p-3 text-[11.5px] leading-snug">
+                      <p className="text-ink">
+                        <strong className="text-accent-bright">Дозировка: </strong>
+                        {protocol.exactDose}
+                      </p>
+                      <p className="text-ink-muted">
+                        <strong className="text-ink">Когда принимать: </strong>
+                        {protocol.whenToTake}
+                      </p>
+                      <p className="text-ink-muted">
+                        <strong className="text-ink">С чем и как усваивается: </strong>
+                        {protocol.howToTake}
+                      </p>
+                      <p className="text-ink-muted">
+                        <strong className="text-terracotta">Чего избегать: </strong>
+                        {protocol.avoidMistakes}
+                      </p>
+                    </div>
+                  )}
                 </div>
               );
             })}

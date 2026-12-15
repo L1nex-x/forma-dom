@@ -1,3 +1,52 @@
+export type FitnessGoal = 'bulk' | 'recomp' | 'strength' | 'cut' | 'tone';
+
+export type ExperienceLevel = 'beginner' | 'intermediate' | 'advanced';
+
+export type EquipmentCategory =
+  | 'dumbbell'
+  | 'barbell'
+  | 'kettlebell'
+  | 'pullup_bar'
+  | 'dip_bars'
+  | 'bands'
+  | 'bench'
+  | 'backpack'
+  | 'bodyweight'
+  | 'other';
+
+export interface EquipmentItem {
+  id: string;
+  name: string;
+  category: EquipmentCategory;
+  weightKg?: number;
+  isAdjustable?: boolean;
+  minWeightKg?: number;
+  maxWeightKg?: number;
+  quantity: 1 | 2;
+  notes?: string;
+}
+
+export interface GeneratedProgramDay {
+  weekdayIndex: number;
+  workoutId: WorkoutId;
+  title: string;
+  subtitle: string;
+  exerciseIds: string[];
+  targetSetsMap?: Record<string, number>;
+  targetRepsMap?: Record<string, string>;
+  targetLoadMap?: Record<string, string>;
+}
+
+export interface GeneratedProgram {
+  id: string;
+  createdAt: string;
+  source: 'ai' | 'offline';
+  goal: FitnessGoal;
+  workoutsPerWeek: number;
+  summary: string;
+  days: GeneratedProgramDay[];
+}
+
 export type TabId = 'today' | 'workout' | 'nutrition' | 'progress';
 
 export type WorkoutId = 'upper1' | 'lower1' | 'upper2' | 'lower2' | 'bonus' | 'planB';
@@ -243,6 +292,8 @@ export interface ActiveWorkoutSession {
   useBaselinePlan?: boolean;
   /** Запланированные цели движка на старт сессии (для сравнения «цель vs факт») */
   plannedTargets?: Record<string, PlannedExerciseTarget>;
+  /** Отметка выполненного подводящего разминочного подхода по упражнению (не влияет на статистику рабочих сетов) */
+  warmupSetsDone?: Record<string, boolean>;
   startedAt: string;
   isRampUp?: boolean;
   /** Разгрузочная сессия (−30% объёма для суперкомпенсации) */
@@ -379,11 +430,12 @@ export interface FreeFoodEntry {
   protein: number;
   fat: number;
   carbs: number;
-  /** Источник записи: текст, онлайн-поиск, фото-сканер ИИ, рецепт, комбо, добор, повтор или старая столовая */
+  /** Источник записи: текст, онлайн-поиск, фото-сканер ИИ, этикетка OCR, рецепт, комбо, добор, повтор или старая столовая */
   source?:
     | 'text'
     | 'online'
     | 'photo'
+    | 'label'
     | 'recipe'
     | 'combo'
     | 'topup'
@@ -456,6 +508,9 @@ export interface UserProfile {
   heightCm: number;
   startWeightKg: number;
   startDateKey: string;
+  goal: FitnessGoal;
+  experienceLevel: ExperienceLevel;
+  workoutsPerWeek: number;
   goalTitle: string;
   targetWeightMin: number;
   targetWeightMax: number;
@@ -547,6 +602,12 @@ export interface AppState {
   favoriteFoods: SavedFoodTemplate[];
   /** Пользовательские «комбо-блюда» из 2+ позиций для добавления в 1 тап */
   mealCombos: MealCombo[];
+  /** Реальный домашний инвентарь пользователя (ручной ввод + ИИ-камера) */
+  equipmentInventory: EquipmentItem[];
+  /** Последняя применённая персональная программа тренировок */
+  generatedProgram?: GeneratedProgram | null;
+  /** ISO-ключ недели (YYYY-Www), для которой пользователь уже посмотрел/свернул Итог недели */
+  lastViewedWeeklyReviewKey?: string | null;
   /** Настройки умного таймера отдыха */
   restTimerSettings: RestTimerSettings;
   /** Ежедневный список добавок (встроенный каталог + пользовательские) */

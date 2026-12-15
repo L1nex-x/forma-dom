@@ -1240,3 +1240,49 @@ input[type="number"] {
 html[data-motion="calm"] .scan-beam {
   animation-duration: 2.4s;
 }
+
+/* Двухфазная анимация векторной схемы техники (строго GPU opacity, 120 Гц) */
+@keyframes schematic-phase-a {
+  0%,
+  42%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  92% {
+    opacity: 0;
+  }
+}
+
+@keyframes schematic-phase-b {
+  0%,
+  42%,
+  100% {
+    opacity: 0;
+  }
+  50%,
+  92% {
+    opacity: 1;
+  }
+}
+
+.schematic-phase-a {
+  animation: schematic-phase-a 2.8s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.schematic-phase-b {
+  animation: schematic-phase-b 2.8s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schematic-phase-a {
+    animation: none;
+    opacity: 1;
+  }
+  .schematic-phase-b {
+    animation: none;
+    opacity: 0;
+  }
+}

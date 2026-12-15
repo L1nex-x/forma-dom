@@ -4,12 +4,14 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Dumbbell,
   Flame,
   Pencil,
   Play,
   Plus,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Timer,
   TrendingDown,
   TrendingUp,
@@ -31,6 +33,7 @@ import type {
   WorkoutId,
   WorkoutSummaryData,
 } from '../../types/app';
+import { getBestInventorySwapAlternatives } from '../../utils/programBuilder';
 import {
   computeAdaptationStatus,
   computeExerciseProgression,
@@ -44,9 +47,11 @@ import {
   resolveWorkoutExercises,
 } from '../../utils/workoutStats';
 import { CustomWorkoutModal } from './CustomWorkoutModal';
+import { EquipmentInventorySheet } from './EquipmentInventorySheet';
 import { ExerciseCard } from './ExerciseCard';
 import { ExerciseHistorySheet } from './ExerciseHistorySheet';
 import { ExercisePickerModal } from './ExercisePickerModal';
+import { ProgramGeneratorSheet } from './ProgramGeneratorSheet';
 import { ProgressionModal } from './ProgressionModal';
 import { WorkoutSummaryModal } from './WorkoutSummaryModal';
 
@@ -80,6 +85,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     swapExerciseInCustomWorkout,
     resetWorkoutOverrides,
     toggleWarmupItem,
+    toggleWarmupSetDone,
     updateSet,
     toggleSetComplete,
     setExerciseEffort,
@@ -113,17 +119,25 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const [builderMounted, setBuilderMounted] = useState(false);
   const [historyExercise, setHistoryExercise] = useState<Exercise | null>(null);
   const [historyMounted, setHistoryMounted] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventoryMounted, setInventoryMounted] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [generatorMounted, setGeneratorMounted] = useState(false);
   // Поэтапный рендер нижних упражнений (0 Long Tasks при 4× CPU throttling)
   const [mountStage, setMountStage] = useState(0);
 
   useEffect(() => {
     const t1 = window.setTimeout(() => setMountStage(1), 40);
-    const t2 = window.setTimeout(() => setMountStage(2), 95);
-    const t3 = window.setTimeout(() => setMountStage(3), 150);
+    const t2 = window.setTimeout(() => setMountStage(2), 115);
+    const t3 = window.setTimeout(() => setMountStage(3), 195);
+    const t4 = window.setTimeout(() => setMountStage(4), 275);
+    const t5 = window.setTimeout(() => setMountStage(5), 355);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
+      window.clearTimeout(t4);
+      window.clearTimeout(t5);
     };
   }, []);
 
@@ -147,7 +161,30 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     ? Boolean(activeSession?.useBaselinePlan)
     : previewBaselinePlan;
 
-  const adaptation = useMemo(() => computeAdaptationStatus(state, todayKey), [state, todayKey]);
+  const statsReady = mountStage >= 1;
+  const progReady = mountStage >= 2;
+  const historyStatsReady = mountStage >= 3;
+
+  const adaptation = useMemo(
+    () =>
+      statsReady
+        ? computeAdaptationStatus(state, todayKey)
+        : {
+            tone: 'optimal' as const,
+            shortBadge: 'Готов к росту',
+            headline: '',
+            avgSleep3DaysMin: null,
+            lowSleepRecovery: false,
+            daysSinceLastWorkout: null,
+            autoSoftReturn: false,
+            softReturnReason: null,
+            continuousActiveWeeks: 0,
+            deloadSuggested: false,
+            deloadReason: null,
+            deloadActive: Boolean(state.deloadActive),
+          },
+    [statsReady, state, todayKey],
+  );
 
   const isDeloadView = isCurrentPlanActive
     ? Boolean(activeSession?.isDeload)
@@ -159,14 +196,30 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
 
   const naturalDirective = useMemo(
     () =>
-      computeWorkoutSessionDirective(selectedWorkoutId, state, {
-        customWorkoutId: activeCustomTemplate?.id,
-        isRampUp: isRampUpView,
-        isDeload: isDeloadView,
-        forceBaseline: false,
-        adaptation,
-      }),
-    [selectedWorkoutId, state, activeCustomTemplate?.id, isRampUpView, isDeloadView, adaptation],
+      statsReady
+        ? computeWorkoutSessionDirective(selectedWorkoutId, state, {
+            customWorkoutId: activeCustomTemplate?.id,
+            isRampUp: isRampUpView,
+            isDeload: isDeloadView,
+            forceBaseline: false,
+            adaptation,
+          })
+        : {
+            mode: 'baseline' as const,
+            prevSessionFeel: null,
+            bannerTitle: null,
+            bannerDetail: null,
+            restDeltaSec: 0,
+          },
+    [
+      statsReady,
+      selectedWorkoutId,
+      state,
+      activeCustomTemplate?.id,
+      isRampUpView,
+      isDeloadView,
+      adaptation,
+    ],
   );
 
   const sessionDirective = useMemo(
@@ -219,22 +272,24 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const planOverrides = !isCustomView ? state.workoutOverrides[selectedWorkoutId] : undefined;
   const hasAnyOverride = Boolean(planOverrides && Object.keys(planOverrides).length > 0);
 
-  const smartWarmup = useMemo(() => buildSmartWarmupForExercises(exercises), [exercises]);
+  const smartWarmup = useMemo(
+    () =>
+      statsReady ? buildSmartWarmupForExercises(exercises) : { totalMinutes: 2, movements: [] },
+    [statsReady, exercises],
+  );
   const warmupDoneCount = isCurrentPlanActive
     ? smartWarmup.movements.filter((i) => activeSession?.warmupDone.includes(i.id)).length
     : 0;
 
-  const statsReady = mountStage >= 1;
-
   const weeklyMuscleMap = useMemo(() => {
-    if (!statsReady) return new Map();
+    if (!progReady) return new Map();
     const rows = computeWeeklyMuscleVolume(state.workoutHistory, state.customExercises, 7);
     return new Map(rows.map((r) => [r.group, r]));
-  }, [statsReady, state.workoutHistory, state.customExercises]);
+  }, [progReady, state.workoutHistory, state.customExercises]);
 
   const progressionMap = useMemo(() => {
     const map = new Map<string, ReturnType<typeof computeExerciseProgression>>();
-    if (!statsReady) return map;
+    if (!progReady) return map;
     for (const ex of exercises) {
       const vol = weeklyMuscleMap.get(ex.muscleGroup);
       map.set(
@@ -252,7 +307,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
     }
     return map;
   }, [
-    statsReady,
+    progReady,
     exercises,
     state,
     isRampUpView,
@@ -341,7 +396,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
         bestTotal: number;
       }
     >();
-    if (!statsReady) return map;
+    if (!historyStatsReady) return map;
     for (const ex of exercises) {
       map.set(ex.id, {
         historyEntries: getExerciseHistory(state.workoutHistory, ex.id, 5),
@@ -349,7 +404,9 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
       });
     }
     return map;
-  }, [statsReady, exercises, state.workoutHistory]);
+  }, [historyStatsReady, exercises, state.workoutHistory]);
+
+  const currentExerciseIds = useMemo(() => exercises.map((e) => e.id), [exercises]);
 
   const totalSetsCompleted = useMemo(() => {
     if (!isCurrentPlanActive || !activeSession) return 0;
@@ -624,6 +681,30 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
             Своя
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInventoryMounted(true);
+              setInventoryOpen(true);
+            }}
+            className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full bg-surface px-3 text-[11.5px] font-bold text-ink-muted hover:text-ink"
+          >
+            <Dumbbell className="h-3 w-3 text-accent-bright" />
+            <span>Инвентарь ({state.equipmentInventory.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setGeneratorMounted(true);
+              setGeneratorOpen(true);
+            }}
+            className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full bg-surface px-3 text-[11.5px] font-bold text-ink-muted hover:text-ink"
+          >
+            <Sparkles className="h-3 w-3 text-accent-bright" />
+            <span>Подобрать план</span>
           </button>
         </div>
 
@@ -918,59 +999,61 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
               )}
 
             {/* Умный бар автостарта таймера отдыха + быстрые пресеты (45с / 60с / 90с / 120с) */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface/85 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => updateRestTimerSettings({ autoStart: !restCfg.autoStart })}
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold"
-                aria-pressed={restCfg.autoStart}
-              >
-                <Timer
-                  className={`h-3.5 w-3.5 ${restCfg.autoStart ? 'text-accent-bright' : 'text-ink-subtle'}`}
-                />
-                <span className={restCfg.autoStart ? 'text-ink' : 'text-ink-subtle'}>
-                  Автоотдых {restCfg.autoStart ? 'вкл' : 'выкл'}
-                </span>
-              </button>
+            {statsReady && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface/85 px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => updateRestTimerSettings({ autoStart: !restCfg.autoStart })}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold"
+                  aria-pressed={restCfg.autoStart}
+                >
+                  <Timer
+                    className={`h-3.5 w-3.5 ${restCfg.autoStart ? 'text-accent-bright' : 'text-ink-subtle'}`}
+                  />
+                  <span className={restCfg.autoStart ? 'text-ink' : 'text-ink-subtle'}>
+                    Автоотдых {restCfg.autoStart ? 'вкл' : 'выкл'}
+                  </span>
+                </button>
 
-              <div className="flex items-center gap-1">
-                {REST_PRESETS.map((sec) => {
-                  const active = restCfg.overrideExerciseRest && restCfg.defaultSeconds === sec;
-                  return (
-                    <button
-                      key={sec}
-                      type="button"
-                      onClick={() => {
-                        if (active) {
-                          updateRestTimerSettings({ overrideExerciseRest: false });
-                        } else {
-                          updateRestTimerSettings({
-                            defaultSeconds: sec,
-                            overrideExerciseRest: true,
-                            autoStart: true,
-                          });
+                <div className="flex items-center gap-1">
+                  {REST_PRESETS.map((sec) => {
+                    const active = restCfg.overrideExerciseRest && restCfg.defaultSeconds === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          if (active) {
+                            updateRestTimerSettings({ overrideExerciseRest: false });
+                          } else {
+                            updateRestTimerSettings({
+                              defaultSeconds: sec,
+                              overrideExerciseRest: true,
+                              autoStart: true,
+                            });
+                          }
+                          if (isCurrentPlanActive) {
+                            handleQuickRestTimer(sec);
+                          }
+                        }}
+                        className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.93] ${
+                          active
+                            ? 'bg-accent text-accent-on'
+                            : 'bg-surface-raised text-ink-muted hover:text-ink'
+                        }`}
+                        title={
+                          isCurrentPlanActive
+                            ? `Запустить отдых ${sec}с и выбрать как пресет`
+                            : `Фиксировать отдых ${sec}с`
                         }
-                        if (isCurrentPlanActive) {
-                          handleQuickRestTimer(sec);
-                        }
-                      }}
-                      className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.93] ${
-                        active
-                          ? 'bg-accent text-accent-on'
-                          : 'bg-surface-raised text-ink-muted hover:text-ink'
-                      }`}
-                      title={
-                        isCurrentPlanActive
-                          ? `Запустить отдых ${sec}с и выбрать как пресет`
-                          : `Фиксировать отдых ${sec}с`
-                      }
-                    >
-                      {sec}с
-                    </button>
-                  );
-                })}
+                      >
+                        {sec}с
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </section>
@@ -978,43 +1061,47 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
       {!restDayItem && (
         <>
           {/* ==================== 2. БЫСТРЫЙ ГОРИЗОНТАЛЬНЫЙ НАВИГАТОР ПО УПРАЖНЕНИЯМ ==================== */}
-          <nav
-            aria-label="Навигатор упражнений"
-            className="no-scrollbar -mx-4 flex snap-x snap-proximity gap-1.5 overflow-x-auto border-y border-line bg-canvas px-4 py-2.5"
-          >
-            {exercises.map((ex, idx) => {
-              const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
-              const planned =
-                list.length > 0 ? list.length : (progressionMap.get(ex.id)?.targetSets ?? ex.sets);
-              const done = list.filter((s) => s.completed).length;
-              const isFinished = isCurrentPlanActive && planned > 0 && done >= planned;
-              const isCurrent = isCurrentPlanActive && idx === activeExerciseIndex;
+          {statsReady && (
+            <nav
+              aria-label="Навигатор упражнений"
+              className="no-scrollbar -mx-4 flex snap-x snap-proximity gap-1.5 overflow-x-auto border-y border-line bg-canvas px-4 py-2.5"
+            >
+              {exercises.map((ex, idx) => {
+                const list = isCurrentPlanActive ? (activeSession?.sets[ex.id] ?? []) : [];
+                const planned =
+                  list.length > 0
+                    ? list.length
+                    : (progressionMap.get(ex.id)?.targetSets ?? ex.sets);
+                const done = list.filter((s) => s.completed).length;
+                const isFinished = isCurrentPlanActive && planned > 0 && done >= planned;
+                const isCurrent = isCurrentPlanActive && idx === activeExerciseIndex;
 
-              return (
-                <button
-                  key={`nav-${ex.id}-${idx}`}
-                  type="button"
-                  onClick={() => handleJumpToExercise(ex.id)}
-                  className={`inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-transform duration-100 active:scale-[0.95] ${
-                    isFinished
-                      ? 'bg-sage-soft text-sage'
-                      : isCurrent
-                        ? 'btn-primary bg-accent text-accent-on'
-                        : 'bg-surface text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  {isFinished ? (
-                    <Check className="h-3 w-3 shrink-0 stroke-[3]" />
-                  ) : (
-                    <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                  )}
-                  <span className="max-w-[7.5rem] truncate">{shortExerciseLabel(ex.name)}</span>
-                </button>
-              );
-            })}
-          </nav>
+                return (
+                  <button
+                    key={`nav-${ex.id}-${idx}`}
+                    type="button"
+                    onClick={() => handleJumpToExercise(ex.id)}
+                    className={`inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-transform duration-100 active:scale-[0.95] ${
+                      isFinished
+                        ? 'bg-sage-soft text-sage'
+                        : isCurrent
+                          ? 'btn-primary bg-accent text-accent-on'
+                          : 'bg-surface text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {isFinished ? (
+                      <Check className="h-3 w-3 shrink-0 stroke-[3]" />
+                    ) : (
+                      <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                    )}
+                    <span className="max-w-[7.5rem] truncate">{shortExerciseLabel(ex.name)}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
 
           {/* ==================== 3. УМНАЯ РАЗМИНКА ПОД ГРУППЫ МЫШЦ (2–3 мин) ==================== */}
           {!warmupHidden && mountStage >= 1 && (
@@ -1113,27 +1200,34 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
 
           {/* ==================== 4. СПИСОК УПРАЖНЕНИЙ (чёткое зонирование: сейчас / готово / дальше) ==================== */}
           <section className="mt-4 space-y-5">
-            {(mountStage >= 3
+            {(mountStage >= 5
               ? exercises
-              : mountStage >= 2
-                ? exercises.slice(0, 3)
-                : mountStage >= 1
-                  ? exercises.slice(0, 1)
-                  : []
+              : mountStage >= 4
+                ? exercises.slice(0, 4)
+                : mountStage >= 3
+                  ? exercises.slice(0, 2)
+                  : mountStage >= 1
+                    ? exercises.slice(0, 1)
+                    : []
             ).map((exercise, idx) => {
               const defaultId = activeCustomTemplate
                 ? activeCustomTemplate.exerciseIds[idx]
                 : basePlan.exerciseIds[idx];
               const isReplaced = Boolean(defaultId && defaultId !== exercise.id);
-              const advice =
-                progressionMap.get(exercise.id) ??
-                computeExerciseProgression(exercise, state, {
-                  isRampUp: isRampUpView,
-                  isDeload: isDeloadView,
-                  forceBaseline: effectiveUseBaseline,
-                  sessionDirective,
-                  adaptation,
-                });
+              const advice = progressionMap.get(exercise.id) ?? {
+                exerciseId: exercise.id,
+                action: 'baseline' as const,
+                badge: 'Старт',
+                deltaSummary: null,
+                reason: '',
+                targetSets: exercise.sets,
+                targetReps: exercise.defaultReps,
+                targetLoad: exercise.defaultLoad,
+                targetRestSeconds: exercise.restSeconds,
+                readinessPct: 15,
+                tierLevel: 1,
+                tierTotal: 1,
+              };
 
               const sets: SetLog[] =
                 isCurrentPlanActive && activeSession?.sets[exercise.id]
@@ -1190,6 +1284,29 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                     setSwapMounted(true);
                     setSwapSlotIndex(idx);
                   }}
+                  getQuickSwapAlternatives={() =>
+                    getBestInventorySwapAlternatives(
+                      exercise,
+                      state.equipmentInventory,
+                      state.customExercises,
+                      currentExerciseIds,
+                      3,
+                    )
+                  }
+                  onQuickSwapToday={(newExId) => {
+                    if (activeCustomTemplate) {
+                      swapExerciseInCustomWorkout(activeCustomTemplate.id, idx, newExId, false);
+                    } else {
+                      swapExerciseInWorkout(selectedWorkoutId, idx, newExId, false);
+                    }
+                  }}
+                  showWarmupSet={
+                    idx === 0 &&
+                    !exercise.isTimed &&
+                    (isCustomView || selectedWorkoutId !== 'planB')
+                  }
+                  warmupSetDone={Boolean(activeSession?.warmupSetsDone?.[exercise.id])}
+                  onToggleWarmupSet={() => toggleWarmupSetDone(exercise.id)}
                   onOpenHistory={(ex) => {
                     setHistoryMounted(true);
                     setHistoryExercise(ex);
@@ -1284,6 +1401,20 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
             }
           }}
         />
+      )}
+      {inventoryMounted && (
+        <EquipmentInventorySheet
+          open={inventoryOpen}
+          onClose={() => setInventoryOpen(false)}
+          onOpenProgramGenerator={() => {
+            setInventoryOpen(false);
+            setGeneratorMounted(true);
+            setGeneratorOpen(true);
+          }}
+        />
+      )}
+      {generatorMounted && (
+        <ProgramGeneratorSheet open={generatorOpen} onClose={() => setGeneratorOpen(false)} />
       )}
     </div>
   );

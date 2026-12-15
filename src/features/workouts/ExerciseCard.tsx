@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   Eye,
+  Flame,
   Gauge,
   History,
   Minus,
@@ -21,7 +22,7 @@ import type { EffortRating, Exercise, SetLog } from '../../types/app';
 import { formatShortDate } from '../../utils/dates';
 import type { ExerciseProgressionAdvice } from '../../utils/progressionEngine';
 import type { ExerciseHistoryEntry } from '../../utils/workoutStats';
-import { ExerciseDiagram } from './ExerciseDiagram';
+import { ExerciseTechniqueSchematic } from './ExerciseTechniqueSchematic';
 import { StaticHoldTimer, TempoMetronome } from './TempoStaticTimer';
 
 interface ExerciseCardProps {
@@ -44,6 +45,11 @@ interface ExerciseCardProps {
   vibrationEnabled: boolean;
   onStartWorkout: () => void;
   onOpenSwap: () => void;
+  getQuickSwapAlternatives?: () => Exercise[];
+  onQuickSwapToday?: (newExId: string) => void;
+  showWarmupSet?: boolean;
+  warmupSetDone?: boolean;
+  onToggleWarmupSet?: () => void;
   onOpenHistory: (exercise: Exercise) => void;
   onUpdateSet: (exerciseId: string, setIndex: number, patch: Partial<SetLog>) => void;
   onToggleSetComplete: (
@@ -137,6 +143,11 @@ export const ExerciseCard = memo(function ExerciseCard({
   vibrationEnabled,
   onStartWorkout,
   onOpenSwap,
+  getQuickSwapAlternatives,
+  onQuickSwapToday,
+  showWarmupSet = false,
+  warmupSetDone = false,
+  onToggleWarmupSet,
   onOpenHistory,
   onUpdateSet,
   onToggleSetComplete,
@@ -151,6 +162,8 @@ export const ExerciseCard = memo(function ExerciseCard({
   const [techOpen, setTechOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
+  const [quickSwapOpen, setQuickSwapOpen] = useState(false);
+  const [quickSwapList, setQuickSwapList] = useState<Exercise[]>([]);
   const [expandedDone, setExpandedDone] = useState(false);
   const hasTempoCue = /темп|пауза/i.test(
     `${progression.targetLoad} ${sets[0]?.load ?? ''} ${exercise.shortCue}`,
@@ -337,18 +350,81 @@ export const ExerciseCard = memo(function ExerciseCard({
           )}
           <button
             type="button"
-            onClick={onOpenSwap}
-            className={`btn-subtle flex h-9 items-center justify-center gap-1.5 rounded-full bg-surface-raised text-[11px] font-bold text-ink-muted hover:text-ink ${
-              isSessionActive ? 'w-9' : 'px-3'
-            }`}
+            onClick={() => {
+              if (getQuickSwapAlternatives && onQuickSwapToday) {
+                if (!quickSwapOpen) {
+                  const alts = getQuickSwapAlternatives();
+                  if (alts.length > 0) {
+                    setQuickSwapList(alts);
+                    setQuickSwapOpen(true);
+                  } else {
+                    onOpenSwap();
+                  }
+                } else {
+                  setQuickSwapOpen(false);
+                }
+              } else {
+                onOpenSwap();
+              }
+            }}
+            aria-expanded={quickSwapOpen}
+            className={`btn-subtle flex h-9 items-center justify-center gap-1.5 rounded-full text-[11px] font-bold ${
+              quickSwapOpen
+                ? 'bg-accent-soft text-accent-bright'
+                : 'bg-surface-raised text-ink-muted hover:text-ink'
+            } ${isSessionActive ? 'w-9' : 'px-3'}`}
             aria-label={`Заменить упражнение ${exercise.name}`}
-            title="Заменить упражнение"
+            title="Заменить на сегодня"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
             {!isSessionActive && <span className="hidden min-[360px]:inline">Заменить</span>}
           </button>
         </div>
       </div>
+
+      {/* Быстрая 1-тап замена упражнения на сегодня (3 аналога из текущего инвентаря) */}
+      {quickSwapOpen && quickSwapList.length > 0 && onQuickSwapToday && (
+        <div className="animate-reveal mt-2.5 rounded-2xl bg-surface-raised/85 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold text-ink">
+              Заменить на сегодня (из инвентаря)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setQuickSwapOpen(false);
+                onOpenSwap();
+              }}
+              className="text-[11px] font-bold text-accent-bright hover:underline"
+            >
+              Весь каталог
+            </button>
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {quickSwapList.map((alt) => (
+              <button
+                key={alt.id}
+                type="button"
+                onClick={() => {
+                  onQuickSwapToday(alt.id);
+                  setQuickSwapOpen(false);
+                }}
+                className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl bg-surface px-2.5 py-1.5 text-left transition-transform duration-100 active:scale-[0.98]"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-extrabold text-ink">{alt.name}</p>
+                  <p className="truncate text-[10.5px] text-ink-muted">
+                    {alt.equipment} · {alt.sets}×{alt.repsLabel}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-extrabold text-accent-bright">
+                  Выбрать
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Раскрывающаяся в 1 строку причина адаптации (по тапу на бейдж) */}
       {reasonOpen && (
@@ -492,6 +568,53 @@ export const ExerciseCard = memo(function ExerciseCard({
             <span>{exercise.isTimed ? 'Секунды' : 'Повторения и нагрузка'}</span>
             <span className="text-center">Готово</span>
           </div>
+
+          {/* Умный разминочный подход перед первым тяжёлым движением (не идёт в зачёт рабочих подходов) */}
+          {showWarmupSet && !exercise.isTimed && onToggleWarmupSet && (
+            <div
+              className={`mt-1.5 mb-1 grid grid-cols-[2rem_1fr_3.4rem] items-center gap-2 rounded-2xl px-2 py-2 ${
+                warmupSetDone ? 'bg-sage-soft/50' : 'bg-surface-raised/65'
+              }`}
+            >
+              <span
+                className={`flex items-center justify-center font-mono text-[11px] font-extrabold ${
+                  warmupSetDone ? 'text-sage' : 'text-accent-bright'
+                }`}
+                title="Разминочный подход"
+              >
+                <Flame className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0">
+                <p
+                  className={`truncate text-xs font-extrabold ${
+                    warmupSetDone ? 'text-ink-subtle line-through' : 'text-ink'
+                  }`}
+                >
+                  Разминочный · 1×10
+                </p>
+                <p className="truncate text-[10.5px] text-ink-muted">
+                  Лёгкий темп / половина веса · не в статистике
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleWarmupSet}
+                aria-pressed={warmupSetDone}
+                aria-label={
+                  warmupSetDone
+                    ? 'Снять отметку разминочного подхода'
+                    : 'Отметить разминочный подход выполненным'
+                }
+                className={`flex h-9 w-full items-center justify-center rounded-xl transition-transform duration-100 active:scale-[0.9] ${
+                  warmupSetDone
+                    ? 'bg-sage text-sage-on'
+                    : 'bg-surface text-ink-muted hover:text-ink'
+                }`}
+              >
+                <Check className="h-4 w-4 stroke-[2.75]" />
+              </button>
+            </div>
+          )}
 
           <div className="divide-y divide-line">
             {sets.map((set, setIdx) => {
@@ -705,7 +828,7 @@ export const ExerciseCard = memo(function ExerciseCard({
 
           {techOpen && (
             <div className="mt-2.5 space-y-3 pb-1">
-              <ExerciseDiagram kind={exercise.diagram} />
+              <ExerciseTechniqueSchematic exercise={exercise} />
 
               <div>
                 <p className="text-xs font-extrabold text-ink">Как выполнять</p>
