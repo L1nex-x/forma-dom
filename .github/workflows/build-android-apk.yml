@@ -30,6 +30,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Setup Gradle & cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Setup Android SDK & accept licenses
         run: |
           if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
@@ -97,8 +100,25 @@ jobs:
       - name: Build signed Release APK
         working-directory: android
         run: |
+          cat > "$RUNNER_TEMP/maven-mirror.init.gradle" <<'EOF'
+          def gcsMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def rewriteRepos = { repos ->
+            repos.all { repo ->
+              if (repo instanceof MavenArtifactRepository) {
+                def u = repo.url?.toString() ?: ''
+                if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) {
+                  repo.url = uri(gcsMirror)
+                }
+              }
+            }
+          }
+          allprojects {
+            buildscript { rewriteRepos(repositories) }
+            rewriteRepos(repositories)
+          }
+          EOF
           chmod +x ./gradlew
-          ./gradlew clean assembleRelease -PandroidVersionCode=${{ steps.version.outputs.version_code }}
+          ./gradlew --init-script "$RUNNER_TEMP/maven-mirror.init.gradle" clean assembleRelease -PandroidVersionCode=${{ steps.version.outputs.version_code }}
 
       - name: Package named APK
         run: |
