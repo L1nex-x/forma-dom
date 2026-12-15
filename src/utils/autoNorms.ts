@@ -1,10 +1,12 @@
 import type {
   AppState,
+  AthleticBackground,
   ExperienceLevel,
   FitnessGoal,
   UserProfile,
   WeightEntry,
 } from '../types/app';
+import { analyzeAthleticBackground } from './athleticBackgroundEngine';
 
 export const FITNESS_GOAL_META: Record<
   FitnessGoal,
@@ -125,19 +127,30 @@ export function computeAutoCreatineGrams(weightKg: number): 3 | 4 | 5 {
  * Авто-норма воды по весу и типу дня:
  * базовая 35 мл × вес (безопасный коридор 1,8–4,0 л) + бонус +400–500 мл в день тренировки.
  */
-export function computeAutoWaterNorm(weightKg: number, isWorkoutDay: boolean): AutoWaterNorm {
+export function computeAutoWaterNorm(
+  weightKg: number,
+  isWorkoutDay: boolean,
+  extraSportWaterMl = 0,
+): AutoWaterNorm {
   const safeWeight = Math.max(35, Math.min(160, weightKg));
   const rawBaseLiters = (safeWeight * 35) / 1000;
   const baseLiters = Math.round(Math.max(1.8, Math.min(3.6, rawBaseLiters)) * 10) / 10;
-  const bonusMl = isWorkoutDay ? (safeWeight >= 72 ? 500 : 400) : 0;
+  const workoutBonus = isWorkoutDay ? (safeWeight >= 72 ? 500 : 400) : 0;
+  const sportBonus = Math.max(0, Math.min(500, Math.round(extraSportWaterMl)));
+  const bonusMl = workoutBonus + sportBonus;
   const effectiveLiters =
-    Math.round(Math.max(1.8, Math.min(4.0, baseLiters + bonusMl / 1000)) * 10) / 10;
+    Math.round(Math.max(1.8, Math.min(4.2, baseLiters + bonusMl / 1000)) * 10) / 10;
   const effectiveMl = Math.round(effectiveLiters * 1000);
 
   const fmt = (n: number) => n.toFixed(1).replace('.', ',');
-  const reasonShort = isWorkoutDay
-    ? `Авто · ${fmt(effectiveLiters)} л (день тренировки)`
-    : `Авто · ${fmt(effectiveLiters)} л (по весу ${fmt(safeWeight)} кг)`;
+  const reasonShort =
+    isWorkoutDay && sportBonus > 0
+      ? `Авто · ${fmt(effectiveLiters)} л (тренировка + спорт)`
+      : isWorkoutDay
+        ? `Авто · ${fmt(effectiveLiters)} л (день тренировки)`
+        : sportBonus > 0
+          ? `Авто · ${fmt(effectiveLiters)} л (по весу + спорт)`
+          : `Авто · ${fmt(effectiveLiters)} л (по весу ${fmt(safeWeight)} кг)`;
 
   return {
     baseLiters,
@@ -151,7 +164,7 @@ export function computeAutoWaterNorm(weightKg: number, isWorkoutDay: boolean): A
 
 /**
  * Единый научный расчёт суточных норм КБЖУ, воды и креатина
- * на основе веса, роста, возраста, цели и числа тренировок в неделю
+ * на основе веса, роста, возраста, цели, числа тренировок и активного спорта
  * (Миффлин–Сан Жеор с поправкой на возраст и физическую активность).
  */
 export function computeAutoNorms(input: {
@@ -160,11 +173,13 @@ export function computeAutoNorms(input: {
   age: number;
   goal: FitnessGoal;
   workoutsPerWeek: number;
+  athleticBackground?: AthleticBackground;
 }): AutoNormsResult {
   const w = Math.max(35, Math.min(160, input.weightKg));
   const h = Math.max(130, Math.min(220, input.heightCm));
   const age = Math.max(13, Math.min(90, Math.round(input.age)));
   const days = Math.max(2, Math.min(6, Math.round(input.workoutsPerWeek)));
+  const bg = analyzeAthleticBackground({ athleticBackground: input.athleticBackground });
 
   // Формула Миффлина–Сан Жеора (базовый обмен)
   const bmr = 10 * w + 6.25 * h - 5 * age + 5;
@@ -177,7 +192,7 @@ export function computeAutoNorms(input: {
     6: 1.7,
   };
   const teenGrowthBonus = age < 19 ? 1.04 : 1.0;
-  const tdee = bmr * (activityByDays[days] ?? 1.52) * teenGrowthBonus;
+  const tdee = bmr * (activityByDays[days] ?? 1.52) * teenGrowthBonus + bg.activeSportBonusKcal;
 
   let goalMultiplier = 1.0;
   let proteinPerKgMin = 1.65;
@@ -255,12 +270,12 @@ export function computeAutoNorms(input: {
     Math.round((kcalMax - proteinMax * 4 - fatMin * 9) / 4 / 5) * 5,
   );
 
-  const waterBase = computeAutoWaterNorm(w, false);
-  const waterWorkout = computeAutoWaterNorm(w, true);
+  const waterBase = computeAutoWaterNorm(w, false, bg.activeSportBonusWaterMl);
+  const waterWorkout = computeAutoWaterNorm(w, true, bg.activeSportBonusWaterMl);
 
   return {
     weightKg: w,
-    waterBaseLiters: waterBase.baseLiters,
+    waterBaseLiters: waterBase.effectiveLiters,
     waterWorkoutLiters: waterWorkout.effectiveLiters,
     creatineGrams: computeAutoCreatineGrams(w),
     kcalMin,
@@ -288,6 +303,7 @@ export function applyAutoNormsToProfile(
     age: profile.age,
     goal: profile.goal,
     workoutsPerWeek: profile.workoutsPerWeek,
+    athleticBackground: profile.athleticBackground,
   });
   const goalMeta = FITNESS_GOAL_META[profile.goal];
   return {
@@ -312,5 +328,6 @@ export function applyAutoNormsToProfile(
 /** Быстрый хелпер получения авто-нормы воды на текущий день с учётом расписания и завершённых тренировок */
 export function getTodayAutoWaterNorm(state: AppState, isWorkoutDayToday: boolean): AutoWaterNorm {
   const currentWeight = getLatestWeightKg(state.weightEntries, state.profile.startWeightKg);
-  return computeAutoWaterNorm(currentWeight, isWorkoutDayToday);
+  const bg = analyzeAthleticBackground(state.profile);
+  return computeAutoWaterNorm(currentWeight, isWorkoutDayToday, bg.activeSportBonusWaterMl);
 }

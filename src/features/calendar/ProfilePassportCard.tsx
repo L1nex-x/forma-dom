@@ -1,7 +1,8 @@
-import { Pencil, TrendingUp } from 'lucide-react';
-import { memo } from 'react';
+import { Award, Pencil, TrendingUp } from 'lucide-react';
+import { memo, useMemo } from 'react';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import type { UserProfile } from '../../types/app';
+import { analyzeAthleticBackground } from '../../utils/athleticBackgroundEngine';
 import { formatShortDate } from '../../utils/dates';
 
 interface ProfilePassportCardProps {
@@ -38,12 +39,17 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
   const goalWidthPct = Math.max(8, ((targetMax - targetMin) / fullTrackSpan) * 100);
 
   const inGoalRange = currentWeightKg >= targetMin && currentWeightKg <= targetMax;
+  const bg = useMemo(() => analyzeAthleticBackground(profile), [profile]);
 
   return (
     <section className="-mx-4 -mt-2 px-4 pt-2 pb-5 hero-aura-accent">
-      {/* Верхняя строка: профиль и кнопка редактирования */}
+      {/* Верхняя строка: профиль и 1-тап переход в Профиль тела */}
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <button
+          type="button"
+          onClick={onEditProfile}
+          className="min-w-0 flex-1 text-left transition-transform duration-100 active:scale-[0.99]"
+        >
           <p className="text-[13px] font-bold text-accent-bright">{profile.goalTitle}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11.5px] text-ink-muted tabular-nums">
             <span>
@@ -53,16 +59,22 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
             <span className="text-ink-subtle">·</span>
             <span>старт {formatShortDate(profile.startDateKey)}</span>
           </p>
-        </div>
+          {bg.summaryBadge && (
+            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-[10.5px] font-bold text-ink">
+              <Award className="h-3 w-3 shrink-0 text-accent-bright" />
+              {bg.summaryBadge}
+            </span>
+          )}
+        </button>
 
         <button
           type="button"
           onClick={onEditProfile}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-[11px] font-bold text-ink-muted hover:text-ink active:scale-[0.94]"
-          aria-label="Редактировать мои показатели"
+          className="btn-subtle flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-[11px] font-bold text-ink-muted hover:text-ink"
+          aria-label="Открыть профиль тела и спортивный опыт"
         >
           <Pencil className="h-3.5 w-3.5" />
-          <span className="hidden min-[360px]:inline">Изм.</span>
+          <span className="hidden min-[360px]:inline">Профиль</span>
         </button>
       </div>
 

@@ -4,6 +4,8 @@ import type {
   AccentId,
   AppearancePreferences,
   AppState,
+  AthleticBackground,
+  BodyFactorId,
   BodyMeasurementEntry,
   CafeteriaLogEntry,
   CalorieCoachAdjustment,
@@ -34,6 +36,9 @@ import type {
   SessionEffortRating,
   SickModeState,
   SleepLog,
+  SportExperienceEntry,
+  SportKind,
+  SportStatus,
   SupplementColor,
   SupplementItem,
   SupplementTiming,
@@ -43,16 +48,22 @@ import type {
   WorkoutId,
 } from '../types/app';
 import {
+  BODY_FACTOR_ORDER,
+  createEmptyAthleticBackground,
+  SPORT_KIND_ORDER,
+  SPORT_STATUS_ORDER,
+} from '../utils/athleticBackgroundEngine';
+import {
   applyAutoNormsToProfile,
   computeAutoCreatineGrams,
   computeAutoWaterNorm,
   getLatestWeightKg,
 } from '../utils/autoNorms';
 import { normalizeHex } from '../utils/colorMath';
-import { getDefaultMealPlanForDate, toDateKey } from '../utils/dates';
+import { getDefaultMealPlanForDate, parseDateKey, toDateKey } from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 14;
+export const CURRENT_SCHEMA_VERSION = 15;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -83,7 +94,72 @@ const VALID_COLOR_MODES: ColorMode[] = ['vivid', 'uniform'];
 const VALID_MOTION_INTENSITIES: MotionIntensity[] = ['max', 'moderate', 'calm'];
 const VALID_DENSITIES: DensityMode[] = ['standard', 'compact'];
 const VALID_FONT_SIZES: FontSizeMode[] = ['normal', 'large'];
-const VALID_MEAL_PLANS: MealPlanId[] = ['classic', 'lavash', 'homestyle', 'weekend'];
+const VALID_MEAL_PLANS: MealPlanId[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+function normalizeMealPlanId(raw: unknown, dateKey: string): MealPlanId {
+  if (typeof raw === 'string' && VALID_MEAL_PLANS.includes(raw as MealPlanId)) {
+    return raw as MealPlanId;
+  }
+  // Безопасная миграция старых ключей v1–v14 ('classic' | 'lavash' | 'homestyle' | 'weekend') в чистые дни недели
+  if (raw === 'classic') return 'mon';
+  if (raw === 'lavash') return 'tue';
+  if (raw === 'homestyle') return 'wed';
+  if (raw === 'weekend') return 'sat';
+  try {
+    return getDefaultMealPlanForDate(parseDateKey(dateKey));
+  } catch {
+    return getDefaultMealPlanForDate();
+  }
+}
+
+function normalizeAthleticBackground(raw: unknown): AthleticBackground {
+  if (!raw || typeof raw !== 'object') return createEmptyAthleticBackground();
+  const obj = raw as Partial<AthleticBackground>;
+  const sportHistory: SportExperienceEntry[] = [];
+  if (Array.isArray(obj.sportHistory)) {
+    for (const item of obj.sportHistory) {
+      if (!item || typeof item !== 'object') continue;
+      const e = item as Partial<SportExperienceEntry>;
+      const sport: SportKind = e.sport && SPORT_KIND_ORDER.includes(e.sport) ? e.sport : 'custom';
+      const status: SportStatus =
+        e.status && SPORT_STATUS_ORDER.includes(e.status) ? e.status : 'medium_break';
+      const durationMonths =
+        typeof e.durationMonths === 'number' && Number.isFinite(e.durationMonths)
+          ? Math.max(1, Math.min(360, Math.round(e.durationMonths)))
+          : 12;
+      sportHistory.push({
+        id:
+          typeof e.id === 'string' && e.id.trim()
+            ? e.id.trim()
+            : `sp-${sport}-${sportHistory.length + 1}`,
+        sport,
+        customName:
+          typeof e.customName === 'string' && e.customName.trim()
+            ? e.customName.trim().slice(0, 40)
+            : undefined,
+        durationMonths,
+        status,
+      });
+    }
+  }
+  const bodyFactors: BodyFactorId[] = Array.isArray(obj.bodyFactors)
+    ? Array.from(
+        new Set(
+          obj.bodyFactors.filter((f): f is BodyFactorId =>
+            BODY_FACTOR_ORDER.includes(f as BodyFactorId),
+          ),
+        ),
+      )
+    : [];
+  const experienceNote =
+    typeof obj.experienceNote === 'string' ? obj.experienceNote.trim().slice(0, 320) : '';
+
+  return {
+    sportHistory: sportHistory.slice(0, 8),
+    bodyFactors,
+    experienceNote,
+  };
+}
 const VALID_WORKOUT_IDS: WorkoutId[] = ['upper1', 'lower1', 'upper2', 'lower2', 'bonus', 'planB'];
 const VALID_FITNESS_GOALS: FitnessGoal[] = ['bulk', 'recomp', 'strength', 'cut', 'tone'];
 const VALID_EXPERIENCE_LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'advanced'];
@@ -193,6 +269,7 @@ export function createDefaultProfile(startDateKey: string = toDateKey()): UserPr
     carbsMax: 415,
     waterLiters: computeAutoWaterNorm(58.5, false).baseLiters,
     creatineGrams: computeAutoCreatineGrams(58.5),
+    athleticBackground: createEmptyAthleticBackground(),
   };
   return applyAutoNormsToProfile(base, 58.5);
 }
@@ -602,9 +679,10 @@ function normalizeProfile(
     fatMax: clampNum(obj.fatMax, d.fatMax, 25, 220, 0),
     carbsMin: clampNum(obj.carbsMin, d.carbsMin, 80, 900, 0),
     carbsMax: clampNum(obj.carbsMax, d.carbsMax, 80, 950, 0),
-    // Вода и креатин в v5.0 всегда рассчитываются автоматически от актуального веса тела
+    // Вода и креатин всегда рассчитываются автоматически от актуального веса тела и активного спорта
     waterLiters: computeAutoWaterNorm(weightForNorms, false).baseLiters,
     creatineGrams: computeAutoCreatineGrams(weightForNorms),
+    athleticBackground: normalizeAthleticBackground(obj.athleticBackground),
   };
 }
 
@@ -683,6 +761,11 @@ function normalizeGeneratedProgram(raw: unknown): GeneratedProgram | null {
     goal: obj.goal && VALID_FITNESS_GOALS.includes(obj.goal) ? obj.goal : 'bulk',
     workoutsPerWeek: clampNum(obj.workoutsPerWeek, days.length, 2, 6, 0),
     summary: typeof obj.summary === 'string' ? obj.summary.slice(0, 260) : '',
+    backgroundAdaptations: Array.isArray(obj.backgroundAdaptations)
+      ? obj.backgroundAdaptations
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .slice(0, 6)
+      : undefined,
     days,
   };
 }
@@ -996,10 +1079,7 @@ export function migrateState(parsed: Partial<AppState>): AppState {
   if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') {
     for (const [dateKey, rawLog] of Object.entries(parsed.dailyLogs)) {
       if (!rawLog || typeof rawLog !== 'object') continue;
-      const planId =
-        rawLog.selectedMealPlanId && VALID_MEAL_PLANS.includes(rawLog.selectedMealPlanId)
-          ? rawLog.selectedMealPlanId
-          : 'classic';
+      const planId = normalizeMealPlanId(rawLog.selectedMealPlanId, dateKey);
 
       const normalizedFree = normalizeFreeFoodEntries(rawLog.freeFoodEntries);
       const migratedCafeteria = convertLegacyCafeteriaToFreeFood(rawLog.cafeteriaEntries);
@@ -1124,7 +1204,11 @@ export function loadState(): AppState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<AppState>;
-    return migrateState(parsed);
+    const migrated = migrateState(parsed);
+    if (parsed.schemaVersion !== CURRENT_SCHEMA_VERSION) {
+      saveState(migrated);
+    }
+    return migrated;
   } catch {
     return createInitialState();
   }

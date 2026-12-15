@@ -37,6 +37,47 @@ export interface GeneratedProgramDay {
   targetLoadMap?: Record<string, string>;
 }
 
+export type SportKind =
+  | 'football'
+  | 'basketball'
+  | 'volleyball'
+  | 'swimming'
+  | 'martial_arts'
+  | 'running'
+  | 'calisthenics'
+  | 'gym'
+  | 'cycling'
+  | 'tennis'
+  | 'gymnastics'
+  | 'custom';
+
+export type SportStatus = 'active' | 'recent_break' | 'medium_break' | 'long_break';
+
+export interface SportExperienceEntry {
+  id: string;
+  sport: SportKind;
+  customName?: string;
+  /** Стаж в месяцах (например 6 мес или 60 мес = 5 лет) */
+  durationMonths: number;
+  status: SportStatus;
+}
+
+export type BodyFactorId =
+  | 'strong_legs_focus_upper'
+  | 'sensitive_knees'
+  | 'sensitive_ankles'
+  | 'sensitive_shoulders'
+  | 'sensitive_lower_back'
+  | 'sensitive_wrists'
+  | 'good_cardio'
+  | 'long_break_gentle_return';
+
+export interface AthleticBackground {
+  sportHistory: SportExperienceEntry[];
+  bodyFactors: BodyFactorId[];
+  experienceNote: string;
+}
+
 export interface GeneratedProgram {
   id: string;
   createdAt: string;
@@ -44,6 +85,8 @@ export interface GeneratedProgram {
   goal: FitnessGoal;
   workoutsPerWeek: number;
   summary: string;
+  /** Конкретные пункты «Как учтён твой опыт» (спорт, перерыв, суставы) */
+  backgroundAdaptations?: string[];
   days: GeneratedProgramDay[];
 }
 
@@ -346,7 +389,7 @@ export interface WorkoutSummaryData {
   newPrs: WorkoutPrItem[];
 }
 
-export type MealPlanId = 'classic' | 'lavash' | 'homestyle' | 'weekend';
+export type MealPlanId = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export interface MealItem {
   id: string;
@@ -362,9 +405,12 @@ export interface MealItem {
 
 export interface MealPlan {
   id: MealPlanId;
+  /** 0 = Вс, 1 = Пн ... 6 = Сб */
+  weekdayIndex: number;
   name: string;
   shortName: string;
-  tag: string;
+  totalKcal: number;
+  totalProtein: number;
   totals: string;
   meals: MealItem[];
 }
@@ -525,6 +571,7 @@ export interface UserProfile {
   carbsMax: number;
   waterLiters: number;
   creatineGrams: number;
+  athleticBackground?: AthleticBackground;
 }
 
 export interface BodyMeasurementEntry {

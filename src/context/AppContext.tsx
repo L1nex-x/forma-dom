@@ -1789,7 +1789,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         patch.age !== undefined ||
         patch.heightCm !== undefined ||
         patch.workoutsPerWeek !== undefined ||
-        patch.startWeightKg !== undefined;
+        patch.startWeightKg !== undefined ||
+        patch.athleticBackground !== undefined;
       const explicitManualMacros =
         patch.kcalMin !== undefined ||
         patch.kcalMax !== undefined ||

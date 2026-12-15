@@ -23,6 +23,7 @@ import {
   SUBSTITUTIONS,
 } from '../../data/nutrition';
 import { RECIPES } from '../../data/recipes';
+import { getScheduleForWeekday } from '../../data/workouts';
 import { ActivityRings } from '../../design-system/ActivityRings';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
@@ -30,6 +31,7 @@ import { RollingNumber } from '../../design-system/RollingNumber';
 import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
 import type { FreeFoodEntry, MealCombo } from '../../types/app';
 import { computeCalorieCoach } from '../../utils/calorieCoach';
+import { findDislikedFoodHitsInText } from '../../utils/dislikedFoodsMatcher';
 import { CalorieCoachBanner } from './CalorieCoachBanner';
 import { DislikesEditor } from './DislikesEditor';
 import { EveningTopUpSheet } from './EveningTopUpSheet';
@@ -145,7 +147,9 @@ export function NutritionPage({
     });
     setGoalEditorOpen(false);
   };
-  const activePlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.classic;
+  const activePlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.mon;
+  const activePlanSchedule = getScheduleForWeekday(activePlan.weekdayIndex);
+  const activePlanIsWorkoutDay = activePlanSchedule.workoutId !== null;
   const totals = calculateDailyNutritionTotals(
     todayLog.selectedMealPlanId,
     todayLog.mealsDone,
@@ -463,40 +467,73 @@ export function NutritionPage({
 
         {subTab === 'plans' && (
           <div className="space-y-5">
-            {/* Конструкторы рациона */}
-            <div className="no-scrollbar flex snap-x snap-proximity gap-2 overflow-x-auto pb-0.5">
+            {/* Чистая 7-дневная полоса дней недели Пн–Вс (в едином стиле с вкладкой «Тренировка») */}
+            <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="Дни недели">
               {MEAL_PLAN_ORDER.map((id) => {
                 const plan = MEAL_PLANS[id];
                 const active = todayLog.selectedMealPlanId === id;
+                const isWorkoutDay = getScheduleForWeekday(plan.weekdayIndex).workoutId !== null;
                 return (
                   <button
                     key={id}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={plan.name}
                     onClick={() => setMealPlan(id)}
-                    className={`shrink-0 snap-start rounded-2xl px-4 py-2.5 text-left ${
+                    className={`flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 transition-transform duration-100 active:scale-[0.94] ${
                       active
                         ? 'btn-primary bg-accent text-accent-on'
                         : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <p className="text-xs font-extrabold">{plan.shortName}</p>
-                    <p className="mt-0.5 text-[10.5px] opacity-80">{plan.tag}</p>
+                    <span className="text-xs font-extrabold">{plan.shortName}</span>
+                    <span className="mt-1 flex h-1.5 w-1.5 items-center justify-center">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isWorkoutDay
+                            ? active
+                              ? 'bg-accent-on'
+                              : 'bg-accent'
+                            : active
+                              ? 'bg-accent-on/55'
+                              : 'bg-ink-subtle/35'
+                        }`}
+                      />
+                    </span>
                   </button>
                 );
               })}
             </div>
 
             <div>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2">
-                <h2 className="font-display text-lg font-extrabold text-ink">{activePlan.name}</h2>
-                <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
-                  {activePlan.totals}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-extrabold text-ink">
+                    {activePlan.name}
+                  </h2>
+                  <p className="mt-0.5 font-mono text-xs font-semibold text-ink-muted tabular-nums">
+                    {activePlan.totals}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+                    activePlanIsWorkoutDay
+                      ? 'bg-accent-soft text-accent-bright'
+                      : 'bg-sage-soft text-sage'
+                  }`}
+                >
+                  {activePlanIsWorkoutDay ? 'День тренировки' : 'День отдыха'}
                 </span>
               </div>
 
               <div className="divide-y divide-line border-y border-line">
                 {activePlan.meals.map((meal) => {
                   const done = Boolean(todayLog.mealsDone[meal.id]);
+                  const dislikedHits = findDislikedFoodHitsInText(
+                    meal.description,
+                    state.dislikedFoods,
+                  );
                   return (
                     <button
                       key={meal.id}
@@ -543,7 +580,7 @@ export function NutritionPage({
                           {meal.description}
                         </p>
 
-                        {(meal.hasCreatine || meal.tip) && (
+                        {(meal.hasCreatine || meal.tip || dislikedHits.length > 0) && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {meal.hasCreatine && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-creatine-soft px-2.5 py-0.5 text-[11px] font-bold text-creatine-bright">
@@ -553,6 +590,11 @@ export function NutritionPage({
                             {meal.tip && (
                               <span className="rounded-full bg-surface-raised px-2.5 py-0.5 text-[11px] text-ink-muted">
                                 {meal.tip}
+                              </span>
+                            )}
+                            {dislikedHits.length > 0 && (
+                              <span className="rounded-full bg-terracotta-soft px-2.5 py-0.5 text-[11px] font-bold text-terracotta">
+                                Заменить ({dislikedHits.join(', ')}) — см. замены ниже
                               </span>
                             )}
                           </div>

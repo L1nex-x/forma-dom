@@ -10,6 +10,11 @@ import type {
   UserProfile,
   WorkoutId,
 } from '../types/app';
+import {
+  analyzeAthleticBackground,
+  checkExerciseJointSafety,
+  type SensitiveJointFlags,
+} from './athleticBackgroundEngine';
 import { FITNESS_GOAL_META } from './autoNorms';
 
 export const EQUIPMENT_CATEGORY_LABELS: Record<EquipmentCategory, string> = {
@@ -181,11 +186,12 @@ export function getBestInventorySwapAlternatives(
   customExercises: Exercise[],
   excludeIds: string[] = [],
   limit = 3,
+  sensitiveJoints?: SensitiveJointFlags,
 ): Exercise[] {
   const excludeSet = new Set([exercise.id, ...excludeIds]);
   const all = getAllExercises(customExercises);
 
-  const candidates = all.filter(
+  const rawCandidates = all.filter(
     (ex) =>
       !excludeSet.has(ex.id) &&
       ex.muscleGroup === exercise.muscleGroup &&
@@ -193,13 +199,21 @@ export function getBestInventorySwapAlternatives(
       isExerciseCompatibleWithInventory(ex, inventory),
   );
 
-  // Сортируем: приоритет упражнениям с тем же типом движения (или с реальным инвентарём вместо голого пола)
+  // Если указаны чувствительные суставы — отсеиваем травмоопасные варианты, когда есть безопасные аналоги
+  const safeOnly = sensitiveJoints
+    ? rawCandidates.filter((ex) => !checkExerciseJointSafety(ex, sensitiveJoints).avoid)
+    : rawCandidates;
+  const candidates = safeOnly.length > 0 ? safeOnly : rawCandidates;
+
+  // Сортируем: приоритет безопасным, с тем же типом движения и с реальным инвентарём
   candidates.sort((a, b) => {
+    const aPenalty = sensitiveJoints ? checkExerciseJointSafety(a, sensitiveJoints).penalty : 0;
+    const bPenalty = sensitiveJoints ? checkExerciseJointSafety(b, sensitiveJoints).penalty : 0;
     const aSameDiagram = a.diagram === exercise.diagram ? -2 : 0;
     const bSameDiagram = b.diagram === exercise.diagram ? -2 : 0;
     const aLoaded = a.equipment.toLowerCase().includes('свой вес') ? 1 : 0;
     const bLoaded = b.equipment.toLowerCase().includes('свой вес') ? 1 : 0;
-    return aSameDiagram + aLoaded - (bSameDiagram + bLoaded);
+    return aPenalty + aSameDiagram + aLoaded - (bPenalty + bSameDiagram + bLoaded);
   });
 
   return candidates.slice(0, limit);
@@ -376,38 +390,98 @@ export function buildOfflineProgram(
   const compatible = all.filter((ex) => isExerciseCompatibleWithInventory(ex, inventory));
   const goalMeta = FITNESS_GOAL_META[profile.goal];
   const isTeen = profile.age < 18;
+  const bg = analyzeAthleticBackground(profile);
 
-  const baseSetsForLevel =
+  const rawBaseSets =
     profile.experienceLevel === 'beginner' ? 3 : profile.experienceLevel === 'intermediate' ? 3 : 4;
+  // При возврате после долгого перерыва или активной мышечной памяти не завышаем стартовый объём > 3 подходов
+  const baseSetsForLevel = bg.muscleMemoryActive || bg.gentleReturnSuggested ? 3 : rawBaseSets;
   // Для подростков (< 18) даже при цели «Сила» держим безопасный коридор 8–12 без экстремальных проходок
   const targetRepRange = isTeen && profile.goal === 'strength' ? '8–12' : goalMeta.repRangeLabel;
 
+  const scoreCandidate = (ex: Exercise, group: MuscleGroup, slotIdx: number): number => {
+    const safety = checkExerciseJointSafety(ex, bg.sensitiveJoints);
+    let score = safety.penalty;
+    // Приоритет реальному инвентарю, если он есть
+    if (ex.equipment.toLowerCase().includes('свой вес')) score += 6;
+    // При беговом/игровом спорте или чувствительных коленях — приоритет задней цепи и ягодицам в ногах
+    if (group === 'legs' && bg.posteriorChainPriority) {
+      if (ex.diagram === 'rdl' || ex.diagram === 'glute-bridge') {
+        score -= slotIdx <= 1 ? 18 : 10;
+      }
+      if (/присед.*своим весом|воздушн/i.test(ex.name)) {
+        score += 14;
+      }
+    }
+    // Приоритет профилактике спины/задних дельт при плавании/единоборствах
+    if (bg.rotatorCuffPriority && (group === 'shoulders' || group === 'back')) {
+      if (/задн|тяга|развед|лопат|лицу/i.test(ex.name)) {
+        score -= 8;
+      }
+    }
+    return score;
+  };
+
   const days: GeneratedProgramDay[] = templates.map((tpl) => {
     const basePlan = WORKOUT_PLANS[tpl.workoutId];
+    // Адаптируем раскладку групп под спортивный фон (например, у футболиста — акцент на верх + заднюю цепь)
+    const adaptedGroups: MuscleGroup[] = [...tpl.groups];
+    let adaptedSubtitle = tpl.subtitle;
+
+    if (bg.upperBodyEmphasis) {
+      if (tpl.workoutId === 'lower1' && adaptedGroups.filter((g) => g === 'legs').length >= 4) {
+        adaptedGroups[3] = 'back';
+        adaptedSubtitle = 'Силовые ноги, задняя цепь + верх спины и кор';
+      } else if (tpl.workoutId === 'lower2') {
+        adaptedGroups[2] = 'shoulders';
+        adaptedSubtitle = 'Задняя цепь, ягодицы, плечи и кор';
+      } else if (tpl.workoutId === 'bonus') {
+        adaptedSubtitle = 'Подтягиваем верх: плечи, спина, грудь и руки';
+      }
+    } else if (bg.lowerBodyEmphasis) {
+      if (tpl.workoutId === 'upper2' && adaptedGroups[4] === 'triceps') {
+        adaptedGroups[4] = 'legs';
+        adaptedSubtitle = 'Сбалансированный верх + доп. база на ноги';
+      }
+    }
+
     const pickedIds: string[] = [];
     const targetSetsMap: Record<string, number> = {};
     const targetRepsMap: Record<string, string> = {};
     const targetLoadMap: Record<string, string> = {};
 
-    tpl.groups.forEach((group, slotIdx) => {
-      // 1. Если штатное упражнение слота из WORKOUT_PLANS совместимо с инвентарём и подходит группе — предпочитаем его для стабильности
+    adaptedGroups.forEach((group, slotIdx) => {
+      // 1. Штатное упражнение из WORKOUT_PLANS берём только если оно безопасно для суставов и не противоречит акценту
       const defaultId = basePlan?.exerciseIds[slotIdx];
       const defaultEx = defaultId
         ? compatible.find(
-            (e) => e.id === defaultId && e.muscleGroup === group && !pickedIds.includes(e.id),
+            (e) =>
+              e.id === defaultId &&
+              e.muscleGroup === group &&
+              !pickedIds.includes(e.id) &&
+              !checkExerciseJointSafety(e, bg.sensitiveJoints).avoid,
           )
         : undefined;
 
-      let chosen = defaultEx;
+      // Если для футбола/коленей в 1-й слот ног просится задняя цепь — перевыбираем из пула с учётом приоритета
+      const preferRearChainOverride =
+        group === 'legs' &&
+        bg.posteriorChainPriority &&
+        slotIdx === 0 &&
+        defaultEx &&
+        defaultEx.diagram !== 'rdl' &&
+        defaultEx.diagram !== 'glute-bridge' &&
+        bg.sensitiveJoints.knees;
+
+      let chosen = preferRearChainOverride ? undefined : defaultEx;
       if (!chosen) {
-        // 2. Иначе выбираем лучшее совместимое упражнение на эту группу (с приоритетом реального инвентаря)
         const pool = compatible.filter((e) => e.muscleGroup === group && !pickedIds.includes(e.id));
-        pool.sort((a, b) => {
-          const aHasGear = !a.equipment.toLowerCase().includes('свой вес') ? 0 : 1;
-          const bHasGear = !b.equipment.toLowerCase().includes('свой вес') ? 0 : 1;
-          return aHasGear - bHasGear;
-        });
-        chosen = pool[0];
+        const safePool = pool.filter((e) => !checkExerciseJointSafety(e, bg.sensitiveJoints).avoid);
+        const workingPool = safePool.length > 0 ? safePool : pool;
+        workingPool.sort(
+          (a, b) => scoreCandidate(a, group, slotIdx) - scoreCandidate(b, group, slotIdx),
+        );
+        chosen = workingPool[0];
       }
       if (!chosen) {
         chosen = compatible.find((e) => !pickedIds.includes(e.id));
@@ -415,10 +489,13 @@ export function buildOfflineProgram(
 
       if (chosen) {
         pickedIds.push(chosen.id);
-        targetSetsMap[chosen.id] =
-          slotIdx === 0
-            ? Math.min(4, baseSetsForLevel + (profile.goal === 'bulk' ? 1 : 0))
-            : baseSetsForLevel;
+        const setsForSlot =
+          bg.muscleMemoryActive || bg.gentleReturnSuggested
+            ? 3
+            : slotIdx === 0
+              ? Math.min(4, baseSetsForLevel + (profile.goal === 'bulk' ? 1 : 0))
+              : baseSetsForLevel;
+        targetSetsMap[chosen.id] = setsForSlot;
         targetRepsMap[chosen.id] = chosen.isTimed ? chosen.repsLabel : targetRepRange;
         targetLoadMap[chosen.id] = suggestLoadLabelFromInventory(chosen, inventory);
       }
@@ -428,7 +505,7 @@ export function buildOfflineProgram(
       weekdayIndex: tpl.weekdayIndex,
       workoutId: tpl.workoutId,
       title: tpl.title,
-      subtitle: tpl.subtitle,
+      subtitle: adaptedSubtitle,
       exerciseIds: pickedIds,
       targetSetsMap,
       targetRepsMap,
@@ -452,8 +529,9 @@ export function buildOfflineProgram(
     goal: profile.goal,
     workoutsPerWeek: daysCount,
     summary: `${goalMeta.label} · ${daysCount} дн/нед · инвентарь: ${gearSummary}${
-      isTeen ? ' · безопасный объём и техника' : ''
-    }`,
+      bg.summaryBadge ? ` · ${bg.summaryBadge}` : ''
+    }${isTeen ? ' · безопасный объём и техника' : ''}`,
+    backgroundAdaptations: bg.programInsights,
     days,
   };
 }

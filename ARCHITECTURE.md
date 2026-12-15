@@ -1,9 +1,9 @@
-# Архитектура приложения «Форма» v5.0
+# Архитектура приложения «Форма» v5.1
 
 «Форма» — персональное мобильное приложение для домашних тренировок, питания и восстановления, рассчитывающее нагрузку и суточные нормы от реальных данных пользователя:
-- **Профиль, авто-нормы и умный инвентарь:** цель (`bulk | recomp | strength | cut | tone`), уровень подготовки, реальный домашний инвентарь (`equipmentInventory`) с ИИ-камерой распознавания снарядов и веса (`EquipmentCameraModal`), гибридный генератор программ тренировок (`programBuilder` + `aiProgramCoach` + `ProgramGeneratorSheet`), полностью автоматический расчёт норм воды (35 мл/кг + бонус в дни тренировок), креатина (3/4/5 г по весу) и КБЖУ (`autoNorms`) без ручных заглушек.
-- **Тренировки и техника:** переработанная двусторонняя адаптация (`progressionEngine`) со строгими здоровыми лимитами отдыха (45–75с изоляция/кор, 75–120с база), биомеханической регрессией и шагами реального инвентаря, двухфазные векторные SVG-схемы техники (`ExerciseTechniqueSchematic` + `exerciseSchematics`), 1-тап замена упражнения на сегодня из инвентаря, умный разминочный подход, 120 Гц таймер статики/темпа и нативный таймер отдыха в шторке уведомлений Android (`RestTimerPlugin` + `RestTimerService`).
-- **Питание:** встроенная камера с двумя режимами «Блюдо» и «Состав / Этикетка» (OCR с проверкой нелюбимых продуктов и автосохранением в локальный кэш), свои «комбо-блюда» в 1 тап (`mealCombos`), офлайн «Добор дня» (`eveningTopUp`), гибридный интернет-поиск брендов, 80 рецептов без блендера с морфологическим фильтром (`dislikedFoodsMatcher`), адаптивный коуч калорий.
+- **Быстрый «Профиль тела» в 1 тап, спортивный опыт и авто-нормы:** вынесенная шторка `BodyProfileSheet` (1 тап из верхней шапки, с Паспорта в «Прогрессе» и по ссылке из Настроек) с 3 сегментами (`Тело и цель`, `Опыт и тело`, `Инвентарь`); структурированный учёт прошлого/текущего спортивного опыта и чувствительных суставов (`athleticBackgroundEngine`: например, 5 лет футбола с перерывом, акцент на верх тела, задняя цепь, мышечная память и защита суставов); автоматический расчёт норм воды (35 мл/кг + бонусы дня тренировки и активного спорта), креатина и КБЖУ (`autoNorms`).
+- **Тренировки и объёмная анатомическая графика:** переработанная двусторонняя адаптация (`progressionEngine`) со строгими здоровыми лимитами отдыха (45–75с изоляция/кор, 75–120с база), учётом мышечной памяти и безопасности суставов; анатомические 120 Гц векторные иллюстрации техники с объёмной фигурой человека, разделением переднего/дальнего плана конечностей, активной подсветкой работающих мышц и живым индикатором дыхания (`ExerciseTechniqueSchematic` + `exerciseSchematics`); умная разминка с профильными движениями (`smartWarmup`), 1-тап замена из инвентаря и нативный таймер отдыха в шторке уведомлений Android (`RestTimerPlugin` + `RestTimerService`).
+- **Питание:** чистая 7-дневная сетка рационов по дням недели (`Пн–Вс` без лишних заголовков с автовыбором текущего дня и проверкой `dislikedFoodsMatcher`), встроенная камера с двумя режимами «Блюдо» и «Состав / Этикетка» (OCR), свои «комбо-блюда» в 1 тап (`mealCombos`), офлайн «Добор дня» (`eveningTopUp`), гибридный интернет-поиск брендов, 80 рецептов без блендера, адаптивный коуч калорий.
 - **Прогресс, советники и «Итог недели»:** подробный «Итог недели» с архивом недель, 4 кольцами метрик и личным разбором от ИИ-тренера (`weeklyReviewEngine` + `WeeklyReviewSheet`), советники инвентаря (`gearAdvisor`) и добавок (`supplementAdvisor`) с полным протоколом «Как правильно пить» и строгой защитой возраста `< 18` лет, индекс готовности дня (`readinessEngine`), анатомическая SVG-карта 10 мышечных зон (`MuscleMapCard`), 6 замеров тела и приватное «До / После» на IndexedDB (`photoDb`).
 
 Работает в двух форматах из одной кодовой базы:
@@ -17,9 +17,9 @@
 ```text
 src/
 ├── design-system/      # 8 тем × 12 акцентов + 120 Гц Canvas RGB ColorWheelPicker, ActivityRings, ParticleLayer, RollingNumber, BrandMark, BottomNav, ModalDialog
-├── data/               # Типизированные данные отдельно от UI (85+ упражнений, граф ступеней, 29 двухфазных SVG-схем техники, 80 рецептов, 125+ офлайн-продуктов, 9 добавок)
+├── data/               # Типизированные данные отдельно от UI (85+ упражнений, граф ступеней, 30 объёмных анатомических SVG-сцен техники, 7-дневные рационы Пн–Вс, 80 рецептов, 125+ офлайн-продуктов, 9 добавок)
 ├── storage/            # Хранилище, миграции и нативные мосты
-│   ├── storage.ts      # schemaVersion: 14 (userProfile v5, equipmentInventory, generatedProgram, lastViewedWeeklyReviewKey, warmupSetsDone, source: 'label', миграции v1–v13 → v14 без потерь)
+│   ├── storage.ts      # schemaVersion: 15 (userProfile.athleticBackground, MealPlanId mon..sun, backgroundAdaptations, миграции v1–v14 → v15 без потерь)
 │   ├── photoDb.ts      # Локальная IndexedDB (forma_private_photos_v1) для сжатых JPEG-фото «До / После»
 │   ├── native.ts       # Capacitor StatusBar, Haptics, KeepAwake, кнопка «Назад» Android
 │   └── updater.ts      # Прямой OTA-канал https://l1nex-x.github.io/forma-dom/ota/manifest.json + SHA-256
@@ -30,9 +30,10 @@ src/
 │   ├── today/          # Hero + авто-вода + добавки с протоколом «Как правильно пить» (SupplementProtocolSheet), ReadinessSheet, баннер «Итог недели»
 │   ├── workouts/       # WorkoutPage, ExerciseCard, ExerciseTechniqueSchematic, EquipmentInventorySheet, EquipmentCameraModal, ProgramGeneratorSheet, ExerciseHistorySheet, TempoStaticTimer
 │   ├── nutrition/      # NutritionPage, FreeFoodSection, FoodPhotoScannerModal (Блюдо + Состав/Этикетка OCR), MealComboModal, EveningTopUpSheet, RecipesSection
-│   ├── calendar/       # ProgressPage, WeeklyReviewSheet, RecommendationsCard, MuscleMapCard, BodyMeasurementsCard, ProgressPhotosSheet, WeightChart, BodyDevelopmentCard
-│   └── settings/       # Вид · Режим (профиль тела, авто-нормы, инвентарь, генератор плана) · Данные, 120 Гц RGB-круг, OTA
-└── utils/              # autoNorms, programBuilder, aiProgramCoach, progressionEngine, gearAdvisor, supplementAdvisor, weeklyReviewEngine, readinessEngine, eveningTopUp, muscleMapStats, dislikedFoodsMatcher, nativeRestTimer, onlineFoodSearch, foodVision, calorieCoach, smartWarmup, milestones, colorMath, sleep, weeklyAnalytics, foodParser, recipeMatcher, workoutStats, dates, feedback
+│   ├── profile/        # BodyProfileSheet (быстрый 1-тап профиль тела, цели, спортивный опыт, суставы и инвентарь)
+│   ├── calendar/       # ProgressPage, ProfilePassportCard (1-тап профиль + бейдж опыта), WeeklyReviewSheet, RecommendationsCard, MuscleMapCard, BodyMeasurementsCard, ProgressPhotosSheet, WeightChart, BodyDevelopmentCard
+│   └── settings/       # Вид · Режим (ссылка в Профиль тела, таймер, нелюбимые) · Данные, 120 Гц RGB-круг, OTA
+└── utils/              # athleticBackgroundEngine, autoNorms, programBuilder, aiProgramCoach, progressionEngine, gearAdvisor, supplementAdvisor, weeklyReviewEngine, readinessEngine, eveningTopUp, muscleMapStats, dislikedFoodsMatcher, nativeRestTimer, onlineFoodSearch, foodVision, calorieCoach, smartWarmup, milestones, colorMath, sleep, weeklyAnalytics, foodParser, recipeMatcher, workoutStats, dates, feedback
 
 android/app/src/main/java/app/forma/dom/
 ├── MainActivity.java       # Регистрация RestTimerPlugin до super.onCreate + очистка уведомления «Отдых завершён» при возврате
@@ -50,5 +51,5 @@ android/app/src/main/java/app/forma/dom/
 ---
 
 ## 3. Версионирование и релиз
-- `schemaVersion: 14`, ключ `forma_pwa_state_v1`, 100% обратная совместимость `v1–v13 → v14`.
+- `schemaVersion: 15`, ключ `forma_pwa_state_v1`, 100% обратная совместимость `v1–v14 → v15`.
 - Проверка перед пушем: `pnpm exec tsc -b && pnpm exec biome check . && pnpm build:android && pnpm exec cap sync android && pnpm build`.

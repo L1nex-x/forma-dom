@@ -1,6 +1,7 @@
 import { getExerciseById } from '../data/exercises';
 import { calculateDailyNutritionTotals } from '../data/nutrition';
 import type { AppState, CompletedWorkoutLog } from '../types/app';
+import { analyzeAthleticBackground } from './athleticBackgroundEngine';
 import { computeAutoWaterNorm, FITNESS_GOAL_META, getLatestWeightKg } from './autoNorms';
 import { formatShortDate, getIsoWeekKey, parseDateKey, toDateKey } from './dates';
 import { SYSTEM_GEMINI_MODEL } from './foodVision';
@@ -136,7 +137,12 @@ export function computeWeeklyReview(
 
   // Агрегация дневников питания, воды, сна и добавок за выбранную неделю
   const weightKg = getLatestWeightKg(state.weightEntries, state.profile.startWeightKg);
-  const baseWaterMl = computeAutoWaterNorm(weightKg, false).effectiveMl;
+  const athleticBg = analyzeAthleticBackground(state.profile);
+  const baseWaterMl = computeAutoWaterNorm(
+    weightKg,
+    false,
+    athleticBg.activeSportBonusWaterMl,
+  ).effectiveMl;
 
   let foodDays = 0;
   let kcalSum = 0;
@@ -343,6 +349,12 @@ export function computeWeeklyReview(
   if (prNames.length > 0) {
     wins.push(
       `Новые личные рекорды (${prNames.length}): ${prNames.slice(0, 2).join(', ')}${prNames.length > 2 ? ' и др.' : ''}.`,
+    );
+  }
+
+  if (athleticBg.muscleMemoryActive && state.workoutHistory.length <= 8 && workoutsDone >= 2) {
+    wins.push(
+      `Уверенный возврат после спортивного опыта (${athleticBg.summaryBadge ?? 'мышечная память'}) — тело быстро вспоминает ритм.`,
     );
   }
 
@@ -554,10 +566,12 @@ export async function generateAiWeeklyCoachComment(
   }
 
   const goalLabel = FITNESS_GOAL_META[state.profile.goal ?? 'tone'].label;
+  const athleticBg = analyzeAthleticBackground(state.profile);
+  const bgLine = athleticBg.hasBackground ? `\n- Спортивный фон: ${athleticBg.promptSummary}` : '';
   const prompt = `Ты — спокойный, честный и практичный персональный тренер (без воды, канцеляризмов и фальшивой патетики).
 Дай короткий живой разбор недели (ровно 3–4 коротких предложения на русском, без списков и markdown) по реальным цифрам подопечного:
 - Период: ${review.rangeLabel}
-- Возраст: ${state.profile.age} лет, цель: ${goalLabel}
+- Возраст: ${state.profile.age} лет, цель: ${goalLabel}${bgLine}
 - Тренировки: ${review.metrics.workoutsDone} из ${review.metrics.workoutsTarget} (${review.metrics.totalSets} подходов, PR: ${review.metrics.prCount}, на пределе: ${review.metrics.limitExercisesCount})
 - Среднее питание: ${review.metrics.avgKcal ?? 'нет данных'} ккал, белок ${review.metrics.avgProtein ?? 'нет данных'} г (цель от ${state.profile.proteinMin} г)
 - Средняя вода: ${review.metrics.avgWaterLiters ?? 'нет данных'} л, сон: ${review.metrics.avgSleepHours ?? 'нет данных'} ч

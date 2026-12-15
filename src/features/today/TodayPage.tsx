@@ -140,7 +140,7 @@ export function TodayPage({
     }
   }
 
-  const selectedMealPlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.classic;
+  const selectedMealPlan = MEAL_PLANS[todayLog.selectedMealPlanId] ?? MEAL_PLANS.mon;
   const nutritionTotals = calculateDailyNutritionTotals(
     todayLog.selectedMealPlanId,
     todayLog.mealsDone,
@@ -1075,7 +1075,7 @@ export function TodayPage({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="font-display text-lg font-extrabold text-ink">
-                Питание · {selectedMealPlan.shortName}
+                Питание · {selectedMealPlan.name}
               </h2>
               <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-xs text-ink-muted tabular-nums">
                 <span className="whitespace-nowrap">
@@ -1140,7 +1140,7 @@ export function TodayPage({
             })}
           </div>
 
-          <div className="no-scrollbar mt-3.5 flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mt-3.5 grid grid-cols-7 gap-1.5">
             {MEAL_PLAN_ORDER.map((id) => {
               const p = MEAL_PLANS[id];
               const active = todayLog.selectedMealPlanId === id;
@@ -1149,7 +1149,8 @@ export function TodayPage({
                   key={id}
                   type="button"
                   onClick={() => setMealPlan(id)}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
+                  aria-label={p.name}
+                  className={`flex min-h-9 items-center justify-center rounded-2xl text-xs font-extrabold transition-transform duration-100 active:scale-[0.94] ${
                     active
                       ? 'btn-primary bg-accent text-accent-on'
                       : 'btn-subtle bg-surface text-ink-muted hover:text-ink'

@@ -33,6 +33,7 @@ import type {
   WorkoutId,
   WorkoutSummaryData,
 } from '../../types/app';
+import { analyzeAthleticBackground } from '../../utils/athleticBackgroundEngine';
 import { getBestInventorySwapAlternatives } from '../../utils/programBuilder';
 import {
   computeAdaptationStatus,
@@ -272,10 +273,14 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const planOverrides = !isCustomView ? state.workoutOverrides[selectedWorkoutId] : undefined;
   const hasAnyOverride = Boolean(planOverrides && Object.keys(planOverrides).length > 0);
 
+  const athleticBg = useMemo(() => analyzeAthleticBackground(state.profile), [state.profile]);
+
   const smartWarmup = useMemo(
     () =>
-      statsReady ? buildSmartWarmupForExercises(exercises) : { totalMinutes: 2, movements: [] },
-    [statsReady, exercises],
+      statsReady
+        ? buildSmartWarmupForExercises(exercises, state.profile)
+        : { totalMinutes: 2, movements: [] },
+    [statsReady, exercises, state.profile],
   );
   const warmupDoneCount = isCurrentPlanActive
     ? smartWarmup.movements.filter((i) => activeSession?.warmupDone.includes(i.id)).length
@@ -1291,6 +1296,7 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                       state.customExercises,
                       currentExerciseIds,
                       3,
+                      athleticBg.sensitiveJoints,
                     )
                   }
                   onQuickSwapToday={(newExId) => {

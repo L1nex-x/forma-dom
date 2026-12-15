@@ -1,4 +1,5 @@
 import type { AppState, SessionEffortRating } from '../types/app';
+import { analyzeAthleticBackground } from './athleticBackgroundEngine';
 import { daysBetween, parseDateKey, toDateKey } from './dates';
 import { inferSessionEffortFromExercises } from './progressionEngine';
 import { formatSleepDuration } from './sleep';
@@ -270,21 +271,28 @@ export function computeDailyReadiness(
   let shortLabel: string;
   let advice: string;
 
+  const bg = analyzeAthleticBackground(state.profile);
+  const earlyReturn =
+    (bg.muscleMemoryActive || bg.gentleReturnSuggested) && state.workoutHistory.length < 6;
+
   if (cappedScore >= 80) {
     tier = 'peak';
     statusLabel = 'Пик формы';
     shortLabel = 'Пик';
-    advice =
-      effectiveSleepMin && !sleepFromBackground
+    advice = earlyReturn
+      ? 'Свежее восстановление — мышечная память поможет уверенно втянуться без перегруза.'
+      : effectiveSleepMin && !sleepFromBackground
         ? `Сон ${formatSleepDuration(effectiveSleepMin)} и свежее восстановление — отличный день для прогрессии.`
         : 'Свежее восстановление — можно уверенно работать и добавлять повторения.';
   } else if (cappedScore >= 60) {
     tier = 'steady';
     statusLabel = 'Ровный ритм';
     shortLabel = 'Ровно';
-    advice = sleepFromBackground
-      ? 'Хороший рабочий фон — держи план и отметь сон, чтобы индекс был ещё точнее.'
-      : 'Ровный рабочий день — иди по базовому плану с запасом 1–2 повтора.';
+    advice = earlyReturn
+      ? 'Возврат после спортивного опыта — держи чистую технику с запасом 2 повторения.'
+      : sleepFromBackground
+        ? 'Хороший рабочий фон — держи план и отметь сон, чтобы индекс был ещё точнее.'
+        : 'Ровный рабочий день — иди по базовому плану с запасом 1–2 повтора.';
   } else if (cappedScore >= 40) {
     tier = 'gentle';
     statusLabel = 'Бережный темп';

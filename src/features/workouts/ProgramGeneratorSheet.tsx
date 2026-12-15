@@ -1,10 +1,11 @@
-import { Check, Dumbbell, RefreshCw, Sparkles, Zap } from 'lucide-react';
+import { Award, Check, Dumbbell, RefreshCw, Sparkles, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getExerciseById } from '../../data/exercises';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import type { GeneratedProgram } from '../../types/app';
 import { generateAiWorkoutProgram } from '../../utils/aiProgramCoach';
+import { analyzeAthleticBackground } from '../../utils/athleticBackgroundEngine';
 import {
   EXPERIENCE_LEVEL_LABELS,
   FITNESS_GOAL_META,
@@ -41,6 +42,7 @@ export function ProgramGeneratorSheet({
   );
 
   const goalMeta = FITNESS_GOAL_META[state.profile.goal];
+  const bg = useMemo(() => analyzeAthleticBackground(state.profile), [state.profile]);
 
   const handleBuildOffline = () => {
     setStatusNote(null);
@@ -103,6 +105,12 @@ export function ProgramGeneratorSheet({
             {state.profile.age} лет
             {state.profile.age < 18 ? ' · бережная техника (<18)' : ''}
           </p>
+          {bg.summaryBadge && (
+            <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent-bright">
+              <Award className="h-3 w-3 shrink-0" />
+              {bg.summaryBadge}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
             <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
               <Dumbbell className="h-3.5 w-3.5 text-accent-bright" />
@@ -169,6 +177,27 @@ export function ProgramGeneratorSheet({
               </span>
             </div>
             <p className="text-[11.5px] leading-snug text-ink-muted">{preview.summary}</p>
+
+            {/* Прозрачный блок «Как учтён твой опыт» */}
+            {preview.backgroundAdaptations && preview.backgroundAdaptations.length > 0 && (
+              <div className="space-y-1.5 rounded-2xl bg-accent-soft/65 p-3">
+                <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-accent-bright">
+                  <Award className="h-3.5 w-3.5 shrink-0" />
+                  Как учтён твой опыт
+                </p>
+                <ul className="space-y-1 text-[11px] leading-snug text-ink">
+                  {preview.backgroundAdaptations.map((line) => (
+                    <li key={line} className="flex items-start gap-1.5">
+                      <span
+                        className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                        aria-hidden="true"
+                      />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="max-h-64 space-y-2.5 overflow-y-auto pr-0.5">
               {preview.days.map((day) => (

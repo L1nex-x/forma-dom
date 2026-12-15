@@ -12,6 +12,7 @@ import type {
   SessionEffortRating,
   WorkoutId,
 } from '../types/app';
+import { analyzeAthleticBackground, checkExerciseJointSafety } from './athleticBackgroundEngine';
 import { FITNESS_GOAL_META } from './autoNorms';
 import { daysBetween, getIsoWeekKey, parseDateKey, toDateKey } from './dates';
 import {
@@ -346,13 +347,18 @@ function findInventoryLoadStep(
     : getPreviousEasierLoadOption(exercise, currentLoad);
 }
 
-/** Подбирает совместимую с инвентарём биомеханическую регрессию (из графа или из 3 лучших аналогов) */
+/** Подбирает совместимую с инвентарём и суставами биомеханическую регрессию (из графа или из 3 лучших аналогов) */
 function findCompatibleRegressionExercise(exercise: Exercise, state: AppState): Exercise | null {
+  const bg = analyzeAthleticBackground(state.profile);
   const tierInfo = getExerciseTierInfo(exercise.id);
   const prevId = tierInfo?.prevExerciseId ?? null;
   if (prevId) {
     const prevEx = getExerciseById(prevId, state.customExercises);
-    if (prevEx && isExerciseCompatibleWithInventory(prevEx, state.equipmentInventory)) {
+    if (
+      prevEx &&
+      isExerciseCompatibleWithInventory(prevEx, state.equipmentInventory) &&
+      !checkExerciseJointSafety(prevEx, bg.sensitiveJoints).avoid
+    ) {
       return prevEx;
     }
   }
@@ -362,6 +368,7 @@ function findCompatibleRegressionExercise(exercise: Exercise, state: AppState): 
     state.customExercises,
     [],
     3,
+    bg.sensitiveJoints,
   );
   // Предпочитаем аналог с меньшим весом / более доступной биомеханикой (свой вес или опора)
   const easier = alts.find(
@@ -795,6 +802,10 @@ export function computeExerciseProgression(
   } = {},
 ): ExerciseProgressionAdvice {
   const adaptation = options.adaptation ?? computeAdaptationStatus(state);
+  const athleticBg = analyzeAthleticBackground(state.profile);
+  const inMuscleMemoryReturn =
+    (athleticBg.muscleMemoryActive || athleticBg.gentleReturnSuggested) &&
+    state.workoutHistory.length < 6;
   const tierInfo = getExerciseTierInfo(exercise.id);
   const tierLevel = tierInfo?.tierLevel ?? 1;
   const tierTotal = tierInfo?.total ?? 1;
@@ -902,13 +913,16 @@ export function computeExerciseProgression(
       };
     }
 
+    const startSets = inMuscleMemoryReturn ? Math.min(3, exercise.sets) : exercise.sets;
     return {
       exerciseId: exercise.id,
       action: 'baseline',
-      badge: 'Старт',
+      badge: inMuscleMemoryReturn ? 'Мышечная память' : 'Старт',
       deltaSummary: null,
-      reason: `Базовая точка: ${exercise.sets}×${Math.min(range.max, exercise.defaultReps)}${unitSuffix}, отдых ${healthyBaseRest}с`,
-      targetSets: exercise.sets,
+      reason: inMuscleMemoryReturn
+        ? `Мягкий вход после перерыва в спорте: ${startSets}×${Math.min(range.max, exercise.defaultReps)}${unitSuffix}, отдых ${healthyBaseRest}с`
+        : `Базовая точка: ${startSets}×${Math.min(range.max, exercise.defaultReps)}${unitSuffix}, отдых ${healthyBaseRest}с`,
+      targetSets: startSets,
       targetReps: Math.min(range.max, exercise.defaultReps),
       targetLoad: exercise.defaultLoad,
       targetRestSeconds: healthyBaseRest,
@@ -1249,10 +1263,12 @@ export function computeExerciseProgression(
   const nextExId = tierInfo?.nextExerciseId ?? null;
   const rawNextEx = nextExId ? getExerciseById(nextExId, state.customExercises) : undefined;
   const nextEx =
-    rawNextEx && isExerciseCompatibleWithInventory(rawNextEx, state.equipmentInventory)
+    rawNextEx &&
+    isExerciseCompatibleWithInventory(rawNextEx, state.equipmentInventory) &&
+    !checkExerciseJointSafety(rawNextEx, athleticBg.sensitiveJoints).avoid
       ? rawNextEx
       : undefined;
-  const maxSetsForExercise = Math.min(4, exercise.sets + 1);
+  const maxSetsForExercise = inMuscleMemoryReturn ? 3 : Math.min(4, exercise.sets + 1);
   const weeklySets = options.weeklyMuscleSets ?? 0;
   const weeklyMax = options.weeklyTargetMax ?? 16;
 

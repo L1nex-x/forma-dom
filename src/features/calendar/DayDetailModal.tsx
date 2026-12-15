@@ -98,9 +98,7 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
         dailyLog.freeFoodEntries,
       )
     : null;
-  const mealPlan = dailyLog
-    ? (MEAL_PLANS[dailyLog.selectedMealPlanId] ?? MEAL_PLANS.classic)
-    : null;
+  const mealPlan = dailyLog ? (MEAL_PLANS[dailyLog.selectedMealPlanId] ?? MEAL_PLANS.mon) : null;
 
   const handleSaveNote = () => {
     if (!activeDateKey) return;

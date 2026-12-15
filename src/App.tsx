@@ -1,4 +1,4 @@
-import { Settings, Sparkles } from 'lucide-react';
+import { Settings, Sparkles, User } from 'lucide-react';
 import { startTransition, useCallback, useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { TimerProvider } from './context/TimerContext';
@@ -10,14 +10,18 @@ import { WakeLockIndicator } from './design-system/WakeLockIndicator';
 import { ProgressPage } from './features/calendar/ProgressPage';
 import { FoodPhotoScannerModal } from './features/nutrition/FoodPhotoScannerModal';
 import { NutritionPage, type NutritionTab } from './features/nutrition/NutritionPage';
+import { BodyProfileSheet, type BodyProfileTab } from './features/profile/BodyProfileSheet';
 import { SettingsModal } from './features/settings/SettingsModal';
 import { UpdateSheet } from './features/settings/UpdateSheet';
 import { TodayPage } from './features/today/TodayPage';
 import { ActiveTimerBar } from './features/workouts/ActiveTimerBar';
+import { EquipmentInventorySheet } from './features/workouts/EquipmentInventorySheet';
+import { ProgramGeneratorSheet } from './features/workouts/ProgramGeneratorSheet';
 import { WorkoutPage } from './features/workouts/WorkoutPage';
 import { isNativeApp, registerAndroidBackHandler } from './storage/native';
 import { APP_VERSION, type AppUpdateInfo, checkForAppUpdate } from './storage/updater';
 import type { TabId, WorkoutId } from './types/app';
+import { getLatestWeightKg } from './utils/autoNorms';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -30,8 +34,15 @@ function AppShell() {
   const [nutritionTab, setNutritionTab] = useState<NutritionTab>('log');
   const [nutritionFocusSignal, setNutritionFocusSignal] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsFocusProfile, setSettingsFocusProfile] = useState(false);
+  const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [profileSheetMounted, setProfileSheetMounted] = useState(false);
+  const [profileSheetTab, setProfileSheetTab] = useState<BodyProfileTab>('body');
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventoryMounted, setInventoryMounted] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [generatorMounted, setGeneratorMounted] = useState(false);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const currentWeightKg = getLatestWeightKg(state.weightEntries, state.profile.startWeightKg);
 
   // Глобальная шторка ИИ-сканера еды по фото (доступна с «Сегодня» и «Питания»)
   const [photoScannerOpen, setPhotoScannerOpen] = useState(false);
@@ -84,6 +95,18 @@ function AppShell() {
         openDialog.close();
         return true;
       }
+      if (generatorOpen) {
+        setGeneratorOpen(false);
+        return true;
+      }
+      if (inventoryOpen) {
+        setInventoryOpen(false);
+        return true;
+      }
+      if (profileSheetOpen) {
+        setProfileSheetOpen(false);
+        return true;
+      }
       if (photoScannerOpen) {
         setPhotoScannerOpen(false);
         setPhotoScannerFile(null);
@@ -103,7 +126,15 @@ function AppShell() {
       }
       return false;
     });
-  }, [activeTab, photoScannerOpen, settingsOpen, updateSheetOpen]);
+  }, [
+    activeTab,
+    generatorOpen,
+    inventoryOpen,
+    photoScannerOpen,
+    profileSheetOpen,
+    settingsOpen,
+    updateSheetOpen,
+  ]);
 
   const handleInstallPwa = useCallback(async () => {
     if (!installEvent) return;
@@ -148,12 +179,22 @@ function AppShell() {
 
   const handleCloseSettings = useCallback(() => {
     setSettingsOpen(false);
-    setSettingsFocusProfile(false);
   }, []);
 
-  const handleOpenProfileSettings = useCallback(() => {
-    setSettingsFocusProfile(true);
-    setSettingsOpen(true);
+  const handleOpenBodyProfile = useCallback((initialTab: BodyProfileTab = 'body') => {
+    setProfileSheetTab(initialTab);
+    setProfileSheetMounted(true);
+    setProfileSheetOpen(true);
+  }, []);
+
+  const handleOpenInventory = useCallback(() => {
+    setInventoryMounted(true);
+    setInventoryOpen(true);
+  }, []);
+
+  const handleOpenProgramGenerator = useCallback(() => {
+    setGeneratorMounted(true);
+    setGeneratorOpen(true);
   }, []);
 
   const handleManualUpdateFound = useCallback((info: AppUpdateInfo, version: string) => {
@@ -193,10 +234,18 @@ function AppShell() {
               <WakeLockIndicator />
               <button
                 type="button"
-                onClick={() => {
-                  setSettingsFocusProfile(false);
-                  setSettingsOpen(true);
-                }}
+                onClick={() => handleOpenBodyProfile('body')}
+                className="btn-subtle flex h-10 items-center gap-1.5 rounded-full bg-surface px-3 text-ink hover:text-accent-bright"
+                aria-label="Профиль тела и спортивный опыт"
+              >
+                <User className="h-4 w-4 text-accent-bright" />
+                <span className="font-mono text-xs font-extrabold tabular-nums">
+                  {currentWeightKg.toFixed(1).replace('.', ',')} кг
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
                 className="btn-subtle relative flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
                 aria-label="Настройки и оформление"
               >
@@ -238,7 +287,7 @@ function AppShell() {
               />
             )}
             {activeTab === 'progress' && (
-              <ProgressPage onOpenProfileSettings={handleOpenProfileSettings} />
+              <ProgressPage onOpenProfileSettings={() => handleOpenBodyProfile('body')} />
             )}
           </div>
         </main>
@@ -263,17 +312,45 @@ function AppShell() {
           onClose={handleClosePhotoScanner}
         />
 
-        {/* Шторка настроек, тем, RGB-акцента и показателей */}
+        {/* Шторка настроек, тем, RGB-акцента и резервной копии */}
         <SettingsModal
           open={settingsOpen}
-          initialExpandProfile={settingsFocusProfile}
           runningVersion={runningVersion}
           availableUpdate={availableUpdate}
           onUpdateFound={handleManualUpdateFound}
+          onOpenBodyProfile={() => handleOpenBodyProfile('body')}
           onClose={handleCloseSettings}
           canInstallPwa={Boolean(installEvent)}
           onInstallPwa={handleInstallPwa}
         />
+
+        {/* Быстрая 1-тап шторка «Профиль тела, цель и спортивный опыт» (lazy) */}
+        {profileSheetMounted && (
+          <BodyProfileSheet
+            open={profileSheetOpen}
+            initialTab={profileSheetTab}
+            onClose={() => setProfileSheetOpen(false)}
+            onOpenInventory={handleOpenInventory}
+            onOpenProgramGenerator={handleOpenProgramGenerator}
+          />
+        )}
+
+        {/* Глобальная шторка инвентаря (запускается из Профиля тела) */}
+        {inventoryMounted && (
+          <EquipmentInventorySheet
+            open={inventoryOpen}
+            onClose={() => setInventoryOpen(false)}
+            onOpenProgramGenerator={() => {
+              setInventoryOpen(false);
+              handleOpenProgramGenerator();
+            }}
+          />
+        )}
+
+        {/* Глобальный генератор программы (запускается из Профиля тела / Инвентаря) */}
+        {generatorMounted && (
+          <ProgramGeneratorSheet open={generatorOpen} onClose={() => setGeneratorOpen(false)} />
+        )}
 
         {/* Шторка доступного обновления */}
         <UpdateSheet

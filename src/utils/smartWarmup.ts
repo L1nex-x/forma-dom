@@ -1,4 +1,5 @@
-import type { Exercise, MuscleGroup } from '../types/app';
+import type { Exercise, MuscleGroup, UserProfile } from '../types/app';
+import { analyzeAthleticBackground } from './athleticBackgroundEngine';
 
 export interface SmartWarmupMovement {
   id: string;
@@ -128,9 +129,12 @@ const GENERAL_FALLBACK: SmartWarmupMovement[] = [
 
 /**
  * Умная 2–3 минутная разминка, собранная динамически под реальные мышечные группы
- * упражнений текущей тренировки (работает с заменами и своими шаблонами).
+ * упражнений текущей тренировки + целевые акценты из спортивного опыта и суставов пользователя.
  */
-export function buildSmartWarmupForExercises(exercises: Exercise[]): {
+export function buildSmartWarmupForExercises(
+  exercises: Exercise[],
+  profile?: Pick<UserProfile, 'athleticBackground'>,
+): {
   movements: SmartWarmupMovement[];
   totalMinutes: number;
 } {
@@ -146,12 +150,19 @@ export function buildSmartWarmupForExercises(exercises: Exercise[]): {
 
   const picked: SmartWarmupMovement[] = [];
   const usedIds = new Set<string>();
+  const bgExtras = profile ? analyzeAthleticBackground(profile).extraWarmupMovements : [];
+  const maxItems = bgExtras.length > 0 ? 5 : 4;
 
   const tryAdd = (m: SmartWarmupMovement) => {
-    if (picked.length >= 4 || usedIds.has(m.id)) return;
+    if (picked.length >= maxItems || usedIds.has(m.id)) return;
     usedIds.add(m.id);
     picked.push(m);
   };
+
+  // Профильные движения из спортивного опыта/суставов (например, голеностоп/колени для футбола)
+  for (const extra of bgExtras) {
+    tryAdd(extra);
+  }
 
   // Первый проход: по 1 ключевому движению на каждую ведущую группу мышц
   for (const group of sortedGroups) {

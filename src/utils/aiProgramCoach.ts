@@ -6,6 +6,7 @@ import type {
   GeneratedProgram,
   UserProfile,
 } from '../types/app';
+import { analyzeAthleticBackground, checkExerciseJointSafety } from './athleticBackgroundEngine';
 import { FITNESS_GOAL_META } from './autoNorms';
 import { type CompressedPhoto, SYSTEM_GEMINI_MODEL } from './foodVision';
 import {
@@ -224,8 +225,13 @@ export async function generateAiWorkoutProgram(
     };
   }
 
+  const bg = analyzeAthleticBackground(profile);
   const all = getAllExercises(customExercises);
-  const compatible = all.filter((ex) => isExerciseCompatibleWithInventory(ex, inventory));
+  const compatibleRaw = all.filter((ex) => isExerciseCompatibleWithInventory(ex, inventory));
+  const safeCompatible = compatibleRaw.filter(
+    (ex) => !checkExerciseJointSafety(ex, bg.sensitiveJoints).avoid,
+  );
+  const compatible = safeCompatible.length >= 15 ? safeCompatible : compatibleRaw;
   const compatibleIds = new Set(compatible.map((e) => e.id));
   const byId = new Map(compatible.map((e) => [e.id, e]));
 
@@ -249,11 +255,19 @@ export async function generateAiWorkoutProgram(
       ? 'ВАЖНО: пользователю меньше 18 лет — строго безопасная нагрузка с акцентом на технику, умеренный диапазон 8–15 повторений, БЕЗ предельных 1ПМ-проходок и осевой перегрузки.'
       : 'Используй научно обоснованный недельный объём 10–16 подходов на крупные группы.';
 
+  const backgroundBlock = bg.hasBackground
+    ? `\n- Прошлый/текущий спортивный опыт и особенности тела (ОБЯЗАТЕЛЬНО УЧТИ В ПРОГРАММЕ): ${bg.promptSummary}${
+        bg.programInsights.length > 0
+          ? `\n  Требуемые акценты: ${bg.programInsights.join(' ')}`
+          : ''
+      }`
+    : '';
+
   const prompt = `Ты — опытный спортивный физиолог и персональный тренер.
 Составь персональный недельный план тренировок на ${baseline.days.length} дн/нед под пользователя:
 - Цель: ${goalMeta.label} (${profile.goal})
 - Возраст: ${profile.age} лет, Рост: ${profile.heightCm} см, Вес: ${currentWeightKg} кг, Уровень: ${profile.experienceLevel}
-- ${ageSafety}
+- ${ageSafety}${backgroundBlock}
 - Реальный инвентарь:
 ${inventoryLines}
 
@@ -371,6 +385,7 @@ ${catalogLines}
         id: `prog-ai-${Date.now()}`,
         source: 'ai',
         summary,
+        backgroundAdaptations: bg.programInsights,
         days: mergedDays,
       },
       usedFallback: false,

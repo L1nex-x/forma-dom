@@ -72,12 +72,18 @@ export function formatMonthYear(year: number, monthIndex: number): string {
   return `${MONTHS_NOMINATIVE[monthIndex]} ${year}`;
 }
 
+const WEEKDAY_MEAL_PLAN_MAP: Record<number, MealPlanId> = {
+  0: 'sun',
+  1: 'mon',
+  2: 'tue',
+  3: 'wed',
+  4: 'thu',
+  5: 'fri',
+  6: 'sat',
+};
+
 export function getDefaultMealPlanForDate(date: Date = new Date()): MealPlanId {
-  const day = date.getDay();
-  if (day === 0 || day === 6) return 'weekend';
-  if (day === 2 || day === 4) return 'lavash';
-  if (day === 3 || day === 5) return 'homestyle';
-  return 'classic';
+  return WEEKDAY_MEAL_PLAN_MAP[date.getDay()] ?? 'mon';
 }
 
 export function formatSeconds(totalSeconds: number): string {
