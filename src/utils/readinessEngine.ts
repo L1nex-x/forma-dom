@@ -148,7 +148,7 @@ export function computeDailyReadiness(
         loadTone = 'good';
       } else {
         loadDelta += 2;
-        loadValue = 'вчера «Норм»';
+        loadValue = 'вчера «Оптимально»';
         loadTone = 'neutral';
       }
     } else if (daysSinceLast === 2) {
@@ -189,7 +189,7 @@ export function computeDailyReadiness(
     tone: loadTone,
   });
 
-  // ==================== 3. РЕЖИМ (Болезнь / Пауза / Вкатывание / Разгрузка) ====================
+  // ==================== 3. РЕЖИМ (Болезнь / Пауза / Плавный возврат / Разгрузка) ====================
   let modeDelta = 0;
   let modeValue = 'обычный режим';
   let modeTone: ReadinessFactor['tone'] = 'neutral';
@@ -280,7 +280,7 @@ export function computeDailyReadiness(
     statusLabel = 'Пик формы';
     shortLabel = 'Пик';
     advice = earlyReturn
-      ? 'Свежее восстановление — мышечная память поможет уверенно втянуться без перегруза.'
+      ? 'Свежее восстановление — мышечная память поможет спокойно вернуться к нагрузкам без перегрузки.'
       : effectiveSleepMin && !sleepFromBackground
         ? `Сон ${formatSleepDuration(effectiveSleepMin)} и свежее восстановление — отличный день для прогрессии.`
         : 'Свежее восстановление — можно уверенно работать и добавлять повторения.';

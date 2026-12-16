@@ -41,16 +41,16 @@ export const SPORT_KIND_ORDER: SportKind[] = [
 
 export const SPORT_STATUS_LABELS: Record<SportStatus, string> = {
   active: 'Занимаюсь сейчас',
-  recent_break: 'Перерыв < 6 мес',
-  medium_break: 'Забросил 6–18 мес назад',
-  long_break: 'Забросил > 1,5 лет назад',
+  recent_break: 'Небольшой перерыв (до 6 мес)',
+  medium_break: 'Перерыв в занятиях (6–18 мес)',
+  long_break: 'Занимался ранее (перерыв более 1,5 лет)',
 };
 
 export const SPORT_STATUS_SHORT: Record<SportStatus, string> = {
-  active: 'сейчас',
-  recent_break: 'перерыв <6м',
-  medium_break: 'перерыв 6–18м',
-  long_break: 'перерыв >1,5г',
+  active: 'Сейчас',
+  recent_break: 'Перерыв до 6 мес',
+  medium_break: 'Перерыв 6–18 мес',
+  long_break: 'Ранее (> 1,5 лет)',
 };
 
 export const SPORT_STATUS_ORDER: SportStatus[] = [
@@ -61,14 +61,14 @@ export const SPORT_STATUS_ORDER: SportStatus[] = [
 ];
 
 export const BODY_FACTOR_LABELS: Record<BodyFactorId, string> = {
-  strong_legs_focus_upper: 'Сильные ноги / подтянуть верх',
+  strong_legs_focus_upper: 'Сильные ноги / укрепление верха',
   sensitive_knees: 'Чувствительные колени',
   sensitive_ankles: 'Чувствительный голеностоп',
   sensitive_shoulders: 'Чувствительные плечи',
   sensitive_lower_back: 'Чувствительная поясница',
   sensitive_wrists: 'Чувствительные запястья',
   good_cardio: 'Хорошая выносливость',
-  long_break_gentle_return: 'Длинный перерыв — мягкий вход',
+  long_break_gentle_return: 'Длинный перерыв — плавный возврат',
 };
 
 export const BODY_FACTOR_ORDER: BodyFactorId[] = [
@@ -145,7 +145,7 @@ export interface AthleticAdaptationProfile {
   hasBackground: boolean;
   /** Активна мышечная память (был стаж 1+ год, сейчас возврат после перерыва) */
   muscleMemoryActive: boolean;
-  /** Нужен бережный вход на первые 1–2 недели без жёсткой крепатуры */
+  /** Нужен бережный вход на первые 1–2 недели без сильной мышечной усталости */
   gentleReturnSuggested: boolean;
   /** Есть активный спорт сейчас (добавляет расход энергии и воды) */
   hasActiveSport: boolean;
@@ -174,7 +174,7 @@ export interface AthleticAdaptationProfile {
 
 /**
  * Разбирает структурированный спортивный опыт, теги и свободную заметку пользователя
- * (например: «5 лет занимался футболом, потом забросил — хочу подтянуть верх и беречь колени»)
+ * (например: «5 лет занимался футболом, затем был перерыв — хочу вернуть форму и укрепить верх тела»)
  * в конкретные правила для программ, прогрессии, разминки и авто-норм.
  */
 export function analyzeAthleticBackground(
@@ -189,10 +189,11 @@ export function analyzeAthleticBackground(
   const noteMentionsFootballRunCycle = /(футбол|бег|легк.*атлет|вело|хоккей|баскетбол)/i.test(note);
   const noteMentionsSwimPull = /(плаван|гребл|воркаут|турник|гимнаст|скалолаз)/i.test(note);
   const noteMentionsMartial = /(бокс|борьб|единобор|самбо|дзюдо|мма|карат|тхэквонд)/i.test(note);
-  const noteMentionsBreak = /(заброс|перерыв|давно не|вернут|после пауз|бросил)/i.test(note);
+  const noteMentionsBreak = /(перерыв|давно не|вернут|после пауз|не занима|брос)/i.test(note);
   const noteMentionsActiveNow =
     /(сейчас.*трениру|хожу на секц|играю сейчас|занимаюсь сейчас)/i.test(note);
-  const noteMentionsUpperFocus = /(подтянуть верх|слаб.*верх|сильн.*ног|акцент.*верх)/i.test(note);
+  const noteMentionsUpperFocus =
+    /(подтянуть верх|укрепить верх|слаб.*верх|сильн.*ног|акцент.*верх)/i.test(note);
 
   const legDominantSports: SportKind[] = [
     'football',
@@ -291,12 +292,12 @@ export function analyzeAthleticBackground(
       ? getSportGenitiveName(legSportEntry)
       : 'бегового/игрового спорта';
     programInsights.push(
-      `Сильная база ног после ${sportLabel} — добавили акцент на подтягивание верха тела (спина, грудь, плечи, руки).`,
+      `Сильная база ног после ${sportLabel} — добавили акцент на развитие верха тела (спина, грудь, плечи, руки).`,
     );
   }
   if (posteriorChainPriority) {
     programInsights.push(
-      'В дни ног вместо пустых многоповторных приседаний — силовая база, задняя поверхность бедра, ягодицы и стабилизация коленей/голеностопа.',
+      'В дни ног вместо избыточных многоповторных приседаний — силовая база, задняя поверхность бедра, ягодицы и стабилизация коленей и голеностопа.',
     );
   }
   if (lowerBodyEmphasis) {
@@ -306,11 +307,11 @@ export function analyzeAthleticBackground(
   }
   if (muscleMemoryActive) {
     programInsights.push(
-      'Включён режим мышечной памяти: старт первые 1–2 недели без убийственного объёма (3 рабочих подхода), но с уверенным возвратом к весам.',
+      'Учтена мышечная память: на первые 1–2 недели заложен умеренный объём (3 рабочих подхода) для уверенного возврата к рабочим весам.',
     );
   } else if (gentleReturnSuggested) {
     programInsights.push(
-      'После перерыва заложен мягкий вход с запасом 2–3 повторения в подходе, чтобы втянуться без жёсткой крепатуры.',
+      'После перерыва заложен плавный возврат с запасом 2–3 повторения в подходе, чтобы избежать сильной мышечной усталости.',
     );
   }
   if (controlledTempoPriority) {

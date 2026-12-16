@@ -79,7 +79,7 @@ export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
     durationLabel: '~40 мин',
     warmupType: 'lower',
     weekdayIndex: 5,
-    note: 'Ключевая фишка пятницы — контроль на опускании и плотная работа на заднюю цепь и пресс.',
+    note: 'Главный акцент пятницы — подконтрольное опускание и плотная работа на заднюю цепь и кор.',
     exerciseIds: ['rdl-slow', 'reverse-lunge', 'glute-bridge', 'leg-raises', 'crunches'],
   },
 
@@ -102,7 +102,7 @@ export const WORKOUT_PLANS: Record<WorkoutId, WorkoutPlan> = {
     shortTitle: 'План Б',
     dayBadge: 'Б',
     title: 'План Б · 15 мин',
-    subtitle: '3 круга на всё тело · сохраняешь ритм без перегруза',
+    subtitle: '3 круга на всё тело · сохраняешь ритм без перегрузки',
     durationLabel: '15–20 мин',
     warmupType: 'full',
     isPlanB: true,

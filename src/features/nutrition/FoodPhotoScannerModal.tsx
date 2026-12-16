@@ -3,10 +3,13 @@ import {
   AlertTriangle,
   Ban,
   Camera,
+  Check,
   FileText,
   Flashlight,
   FlashlightOff,
   ImagePlus,
+  Pencil,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -27,8 +30,65 @@ import {
   compressImageForVision,
   type FoodLabelAnalysisResult,
   type FoodPhotoAnalysisResult,
+  type RecognizedOrderItem,
 } from '../../utils/foodVision';
 import { saveProductsToCache } from '../../utils/onlineFoodSearch';
+
+interface OrderDraftItem {
+  id: string;
+  name: string;
+  portionLabel?: string;
+  unit: 'g' | 'ml';
+  baseGrams: number;
+  baseKcal: number;
+  baseProtein: number;
+  baseFat: number;
+  baseCarbs: number;
+  selected: boolean;
+  multiplier: number;
+  gramsOverride: number | null;
+  gramsText: string;
+  gramsEditorOpen: boolean;
+}
+
+const ORDER_QUICK_MULTIPLIERS = [0.5, 1, 2];
+
+function computeOrderDraftMetrics(item: OrderDraftItem) {
+  const grams =
+    item.gramsOverride !== null
+      ? item.gramsOverride
+      : Math.max(5, Math.round(item.baseGrams * item.multiplier));
+  const ratio = item.baseGrams > 0 ? grams / item.baseGrams : item.multiplier;
+  return {
+    grams,
+    kcal: Math.round(item.baseKcal * ratio),
+    protein: Math.round(item.baseProtein * ratio),
+    fat: Math.round(item.baseFat * ratio),
+    carbs: Math.round(item.baseCarbs * ratio),
+  };
+}
+
+function buildOrderDrafts(items: RecognizedOrderItem[]): OrderDraftItem[] {
+  return items.map((it) => {
+    const initialGrams = Math.max(5, Math.round(it.grams * it.qty));
+    return {
+      id: it.id,
+      name: it.name,
+      portionLabel: it.portionLabel,
+      unit: it.unit,
+      baseGrams: it.grams,
+      baseKcal: it.kcal,
+      baseProtein: it.protein,
+      baseFat: it.fat,
+      baseCarbs: it.carbs,
+      selected: true,
+      multiplier: it.qty,
+      gramsOverride: null,
+      gramsText: String(initialGrams),
+      gramsEditorOpen: false,
+    };
+  });
+}
 
 interface FoodPhotoScannerModalProps {
   open: boolean;
@@ -86,6 +146,7 @@ export function FoodPhotoScannerModal({
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<FoodPhotoAnalysisResult | null>(null);
+  const [orderDrafts, setOrderDrafts] = useState<OrderDraftItem[]>([]);
   const [labelResult, setLabelResult] = useState<FoodLabelAnalysisResult | null>(null);
   const [dishName, setDishName] = useState('');
   const [scale, setScale] = useState(1);
@@ -178,6 +239,7 @@ export function FoodPhotoScannerModal({
       const activeMode = modeOverride ?? scanMode;
       setErrorMsg(null);
       setResult(null);
+      setOrderDrafts([]);
       setLabelResult(null);
       setScale(1);
       setGramsOverride(null);
@@ -206,6 +268,13 @@ export function FoodPhotoScannerModal({
           if (analyzed.isEdible) {
             setDishName(analyzed.dishName);
             setGramsText(String(analyzed.grams));
+            if (
+              analyzed.inputKind === 'order_screenshot' &&
+              analyzed.orderItems &&
+              analyzed.orderItems.length > 0
+            ) {
+              setOrderDrafts(buildOrderDrafts(analyzed.orderItems));
+            }
           }
           setStatus('ready');
         }
@@ -309,6 +378,7 @@ export function FoodPhotoScannerModal({
   const handleRetake = () => {
     setPhoto(null);
     setResult(null);
+    setOrderDrafts([]);
     setLabelResult(null);
     setErrorMsg(null);
     setScale(1);
@@ -470,6 +540,119 @@ export function FoodPhotoScannerModal({
     }
   };
 
+  const isOrderScreenshotResult = Boolean(
+    status === 'ready' &&
+      result?.isEdible &&
+      result.inputKind === 'order_screenshot' &&
+      orderDrafts.length > 0,
+  );
+
+  const orderTotals = useMemo(() => {
+    let selectedCount = 0;
+    let kcal = 0;
+    let protein = 0;
+    let fat = 0;
+    let carbs = 0;
+    for (const d of orderDrafts) {
+      if (!d.selected) continue;
+      const m = computeOrderDraftMetrics(d);
+      selectedCount += 1;
+      kcal += m.kcal;
+      protein += m.protein;
+      fat += m.fat;
+      carbs += m.carbs;
+    }
+    return { selectedCount, kcal, protein, fat, carbs };
+  }, [orderDrafts]);
+
+  const toggleOrderItemSelected = (id: string) => {
+    setOrderDrafts((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item)),
+    );
+  };
+
+  const setOrderItemMultiplier = (id: string, mult: number) => {
+    setOrderDrafts((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextGrams = Math.max(5, Math.round(item.baseGrams * mult));
+        return {
+          ...item,
+          selected: true,
+          multiplier: mult,
+          gramsOverride: null,
+          gramsText: String(nextGrams),
+        };
+      }),
+    );
+  };
+
+  const toggleOrderItemGramsEditor = (id: string) => {
+    setOrderDrafts((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, gramsEditorOpen: !item.gramsEditorOpen } : item,
+      ),
+    );
+  };
+
+  const updateOrderItemGrams = (id: string, rawStr: string) => {
+    const digits = rawStr.replace(/[^\d]/g, '').slice(0, 4);
+    setOrderDrafts((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        if (!digits) return { ...item, gramsText: '' };
+        const parsed = Number.parseInt(digits, 10);
+        if (!Number.isFinite(parsed) || parsed <= 0) return { ...item, gramsText: digits };
+        const clamped = Math.max(5, Math.min(3000, parsed));
+        return {
+          ...item,
+          selected: true,
+          gramsOverride: clamped,
+          gramsText: digits,
+        };
+      }),
+    );
+  };
+
+  const handleConfirmAddOrder = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!result?.isEdible || orderTotals.selectedCount === 0) return;
+    const merchantPrefix = result.merchantName ? `${result.merchantName}: ` : '';
+    const entries = orderDrafts
+      .filter((d) => d.selected)
+      .map((d) => {
+        const m = computeOrderDraftMetrics(d);
+        const unitLabel = d.unit === 'ml' ? 'мл' : 'г';
+        const multLabel =
+          d.gramsOverride === null && d.multiplier !== 1
+            ? ` (×${String(d.multiplier).replace('.', ',')})`
+            : '';
+        return {
+          name: `${merchantPrefix}${d.name}${multLabel}`,
+          grams: m.grams,
+          unitSummary: `${m.grams} ${unitLabel}`,
+          kcal: m.kcal,
+          protein: m.protein,
+          fat: m.fat,
+          carbs: m.carbs,
+          source: 'photo' as const,
+          confidence: result.confidence,
+        };
+      });
+
+    if (entries.length === 0) return;
+    addFreeFoodEntries(entries);
+    emitParticlesFromEvent(e, 'meal');
+    stopCameraStream();
+    setPhoto(null);
+    setResult(null);
+    setOrderDrafts([]);
+    setCompositionText('');
+    setCompositionOpen(false);
+    setStatus('camera');
+    onSaved?.();
+    onClose();
+  };
+
   const handleConfirmAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!result?.isEdible) return;
     addFreeFoodEntries([
@@ -490,6 +673,7 @@ export function FoodPhotoScannerModal({
     stopCameraStream();
     setPhoto(null);
     setResult(null);
+    setOrderDrafts([]);
     setCompositionText('');
     setCompositionOpen(false);
     setStatus('camera');
@@ -503,6 +687,7 @@ export function FoodPhotoScannerModal({
     setErrorMsg(null);
     setPhoto(null);
     setResult(null);
+    setOrderDrafts([]);
     setLabelResult(null);
     setStatus('camera');
     onClose();
@@ -516,19 +701,23 @@ export function FoodPhotoScannerModal({
         status === 'camera'
           ? scanMode === 'label'
             ? 'Сканер этикетки'
-            : 'Камера блюда'
+            : 'Камера и чеки'
           : scanMode === 'label'
             ? 'Состав и КБЖУ с упаковки'
-            : 'Разбор блюда'
+            : isOrderScreenshotResult
+              ? 'Распознан заказ'
+              : 'Разбор блюда'
       }
       subtitle={
         status === 'camera'
           ? scanMode === 'label'
             ? 'Сними состав и таблицу КБЖУ на упаковке'
-            : 'Наведи на тарелку и сними'
-          : photo
-            ? `Снимок ${photo.sizeKb} КБ · ${photo.width}×${photo.height}`
-            : 'Оценка КБЖУ'
+            : 'Сними блюдо или выбери скриншот заказа из галереи'
+          : isOrderScreenshotResult && result?.merchantName
+            ? `${result.merchantName} · ${orderDrafts.length} поз.`
+            : photo
+              ? `Снимок ${photo.sizeKb} КБ · ${photo.width}×${photo.height}`
+              : 'Оценка КБЖУ'
       }
     >
       {() => (
@@ -544,7 +733,7 @@ export function FoodPhotoScannerModal({
                 }`}
               >
                 <Utensils className="h-3.5 w-3.5" />
-                Блюдо
+                Блюдо / Чек
               </button>
               <button
                 type="button"
@@ -618,7 +807,7 @@ export function FoodPhotoScannerModal({
                 {cameraState === 'live' && (
                   <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
                     <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white/90">
-                      {scanMode === 'label' ? 'Наведи на состав и КБЖУ' : 'Наведи на блюдо'}
+                      {scanMode === 'label' ? 'Наведи на состав и КБЖУ' : 'Блюдо, заказ или чек'}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {torchSupported && (
@@ -778,10 +967,10 @@ export function FoodPhotoScannerModal({
                   <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-extrabold text-ink">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
                     {status === 'compressing'
-                      ? 'Подготавливаю фото…'
+                      ? 'Подготавливаю изображение…'
                       : scanMode === 'label'
                         ? 'Читаю состав и КБЖУ с этикетки…'
-                        : 'Анализирую блюдо и КБЖУ…'}
+                        : 'Разбираю блюдо или позиции заказа…'}
                   </div>
                 </div>
               )}
@@ -875,8 +1064,240 @@ export function FoodPhotoScannerModal({
             </div>
           )}
 
-          {/* ==================== 5. РЕЗУЛЬТАТ СЪЕДОБНОГО БЛЮДА ==================== */}
-          {status === 'ready' && result && result.isEdible && (
+          {/* ==================== 5A. МУЛЬТИ-РЕЗУЛЬТАТ СКРИНШОТА ЗАКАЗА / ЧЕКА ==================== */}
+          {isOrderScreenshotResult && result && (
+            <div className="animate-reveal space-y-3.5">
+              {/* Шапка заказа: сеть + точность + переснять/галерея */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-extrabold text-accent-bright">
+                    <ReceiptText className="h-3 w-3 shrink-0" />
+                    {result.merchantName ?? 'Заказ из приложения'}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      CONFIDENCE_LABELS[result.confidence].cls
+                    }`}
+                  >
+                    {CONFIDENCE_LABELS[result.confidence].text}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleRetake}
+                    className="text-[11px] font-bold text-ink-muted hover:text-ink"
+                  >
+                    Переснять
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="text-[11px] font-bold text-ink-muted hover:text-ink"
+                  >
+                    Галерея
+                  </button>
+                </div>
+              </div>
+
+              {/* Живой итог по отмеченным позициям */}
+              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center font-mono tabular-nums">
+                <div>
+                  <p className="text-lg font-extrabold text-accent-bright">{orderTotals.kcal}</p>
+                  <p className="text-[10px] text-ink-subtle">ккал</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{orderTotals.protein} г</p>
+                  <p className="text-[10px] text-ink-subtle">белки</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{orderTotals.fat} г</p>
+                  <p className="text-[10px] text-ink-subtle">жиры</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-ink">{orderTotals.carbs} г</p>
+                  <p className="text-[10px] text-ink-subtle">углев.</p>
+                </div>
+              </div>
+
+              {/* Список позиций заказа с чекбоксами, множителями и ручными граммами */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <span className="text-[11px] font-bold text-ink-muted">
+                    Позиции заказа ({orderTotals.selectedCount} из {orderDrafts.length})
+                  </span>
+                  {orderDrafts.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected = orderTotals.selectedCount === orderDrafts.length;
+                        setOrderDrafts((prev) =>
+                          prev.map((item) => ({ ...item, selected: !allSelected })),
+                        );
+                      }}
+                      className="text-[11px] font-bold text-accent-bright"
+                    >
+                      {orderTotals.selectedCount === orderDrafts.length
+                        ? 'Снять все'
+                        : 'Выбрать все'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-[38dvh] space-y-2 overflow-y-auto pr-0.5">
+                  {orderDrafts.map((item) => {
+                    const m = computeOrderDraftMetrics(item);
+                    const unitLabel = item.unit === 'ml' ? 'мл' : 'г';
+                    const dislikedHits = findDislikedFoodHitsInText(item.name, state.dislikedFoods);
+                    const extraQtyChip =
+                      !ORDER_QUICK_MULTIPLIERS.includes(item.multiplier) &&
+                      item.gramsOverride === null
+                        ? item.multiplier
+                        : null;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-2xl bg-surface-raised/65 p-3 transition-opacity duration-150 ${
+                          item.selected ? 'opacity-100' : 'opacity-50'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <button
+                            type="button"
+                            aria-pressed={item.selected}
+                            aria-label={`Выбрать ${item.name}`}
+                            onClick={() => toggleOrderItemSelected(item.id)}
+                            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-transform duration-100 active:scale-90 ${
+                              item.selected
+                                ? 'bg-accent text-accent-on'
+                                : 'border border-line-strong bg-surface text-transparent'
+                            }`}
+                          >
+                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                          </button>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleOrderItemSelected(item.id)}
+                                className="min-w-0 flex-1 text-left"
+                              >
+                                <p className="text-xs leading-snug font-extrabold text-ink">
+                                  {item.name}
+                                </p>
+                                <p className="mt-0.5 font-mono text-[10.5px] text-ink-muted tabular-nums">
+                                  {m.grams} {unitLabel} · Б {m.protein} · Ж {m.fat} · У {m.carbs}
+                                </p>
+                              </button>
+                              <span className="shrink-0 font-mono text-xs font-extrabold text-accent-bright tabular-nums">
+                                {m.kcal} ккал
+                              </span>
+                            </div>
+
+                            {dislikedHits.length > 0 && (
+                              <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2 py-0.5 text-[10px] font-bold text-terracotta">
+                                <AlertTriangle className="h-3 w-3 shrink-0" />
+                                Исключения: {dislikedHits.join(', ')}
+                              </p>
+                            )}
+
+                            {/* Быстрые доли/множители + кнопка ручного ввода граммов */}
+                            <div className="mt-2 flex flex-wrap items-center gap-1">
+                              {ORDER_QUICK_MULTIPLIERS.map((mult) => {
+                                const active =
+                                  item.gramsOverride === null && item.multiplier === mult;
+                                return (
+                                  <button
+                                    key={mult}
+                                    type="button"
+                                    onClick={() => setOrderItemMultiplier(item.id, mult)}
+                                    className={`rounded-lg px-2 py-1 font-mono text-[10.5px] font-extrabold tabular-nums transition-transform duration-100 active:scale-95 ${
+                                      active
+                                        ? 'bg-accent text-accent-on'
+                                        : 'bg-surface text-ink-muted hover:text-ink'
+                                    }`}
+                                  >
+                                    ×{String(mult).replace('.', ',')}
+                                  </button>
+                                );
+                              })}
+                              {extraQtyChip !== null && (
+                                <span className="rounded-lg bg-accent px-2 py-1 font-mono text-[10.5px] font-extrabold text-accent-on tabular-nums">
+                                  ×{extraQtyChip}
+                                </span>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => toggleOrderItemGramsEditor(item.id)}
+                                className={`ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums ${
+                                  item.gramsEditorOpen || item.gramsOverride !== null
+                                    ? 'bg-accent-soft text-accent-bright'
+                                    : 'bg-surface text-ink-muted hover:text-ink'
+                                }`}
+                                aria-label={`Изменить вес позиции ${item.name}`}
+                              >
+                                <Pencil className="h-2.5 w-2.5" />
+                                {m.grams} {unitLabel}
+                              </button>
+                            </div>
+
+                            {item.gramsEditorOpen && (
+                              <div className="animate-reveal mt-2 flex items-center gap-2">
+                                <span className="text-[10.5px] font-semibold text-ink-muted">
+                                  Точный вес ({unitLabel}):
+                                </span>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
+                                  value={item.gramsText}
+                                  onChange={(e) => updateOrderItemGrams(item.id, e.target.value)}
+                                  onBlur={() =>
+                                    setOrderDrafts((prev) =>
+                                      prev.map((row) =>
+                                        row.id === item.id
+                                          ? {
+                                              ...row,
+                                              gramsText: String(
+                                                computeOrderDraftMetrics(row).grams,
+                                              ),
+                                            }
+                                          : row,
+                                      ),
+                                    )
+                                  }
+                                  aria-label={`Вес для ${item.name}`}
+                                  className="h-8 w-20 rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {result.note && <p className="text-[11px] text-ink-subtle">{result.note}</p>}
+
+              <button
+                type="button"
+                disabled={orderTotals.selectedCount === 0}
+                onClick={handleConfirmAddOrder}
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on disabled:opacity-45"
+              >
+                <Sparkles className="h-4 w-4" />
+                Добавить выбранное ({orderTotals.selectedCount}) · +{orderTotals.kcal} ккал
+              </button>
+            </div>
+          )}
+
+          {/* ==================== 5B. РЕЗУЛЬТАТ СЪЕДОБНОГО БЛЮДА ==================== */}
+          {status === 'ready' && result && result.isEdible && !isOrderScreenshotResult && (
             <div className="animate-reveal space-y-3.5">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">

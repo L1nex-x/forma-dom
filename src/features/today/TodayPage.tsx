@@ -3,6 +3,7 @@ import {
   BedDouble,
   Camera,
   Check,
+  Clock,
   Droplets,
   Flame,
   HeartPulse,
@@ -22,7 +23,13 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { calculateDailyNutritionTotals, MEAL_PLAN_ORDER, MEAL_PLANS } from '../../data/nutrition';
-import { getSupplementColorMeta, SUPPLEMENT_TIMING_LABELS } from '../../data/supplements';
+import {
+  getSupplementColorMeta,
+  getSupplementTimingDetail,
+  SUPPLEMENT_TIMING_LABELS,
+  SUPPLEMENT_TIMING_ORDER,
+  sortSupplementsChronologically,
+} from '../../data/supplements';
 import { getScheduleForWeekday, WEEKLY_SCHEDULE, WORKOUT_PLANS } from '../../data/workouts';
 import { ActivityRings } from '../../design-system/ActivityRings';
 import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-system/ParticleLayer';
@@ -169,9 +176,20 @@ export function TodayPage({
   const filledWaterSegments = Math.min(10, Math.round(waterProgress * 10));
 
   const enabledSupplements = useMemo(
-    () => state.supplements.filter((s) => s.enabled),
+    () => sortSupplementsChronologically(state.supplements.filter((s) => s.enabled)),
     [state.supplements],
   );
+  const supplementGroups = useMemo(() => {
+    const groups: { timing: SupplementItem['timing']; label: string; items: SupplementItem[] }[] =
+      [];
+    for (const slot of SUPPLEMENT_TIMING_ORDER) {
+      const items = enabledSupplements.filter((s) => s.timing === slot);
+      if (items.length > 0) {
+        groups.push({ timing: slot, label: SUPPLEMENT_TIMING_LABELS[slot], items });
+      }
+    }
+    return groups;
+  }, [enabledSupplements]);
   const isSupplementDone = (item: SupplementItem) =>
     item.id === 'creatine'
       ? Boolean(todayLog.creatineDone || todayLog.supplementsDone?.creatine)
@@ -327,7 +345,7 @@ export function TodayPage({
                     ? ` · ${latestTodayWorkout.durationMinutes} мин`
                     : ''}
                   {latestTodayWorkout.isPlanB ? ' · План Б' : ''}
-                  {latestTodayWorkout.isRampUp ? ' · Вкатывание' : ''}
+                  {latestTodayWorkout.isRampUp ? ' · Плавный возврат' : ''}
                 </p>
               </>
             ) : effectivePlan ? (
@@ -336,7 +354,7 @@ export function TodayPage({
                   {todayLog.planBActive
                     ? 'План Б · 15 мин'
                     : rampUpRemaining > 0
-                      ? `Вкатывание · ост. ${rampUpRemaining}`
+                      ? `Возврат · ост. ${rampUpRemaining}`
                       : effectivePlan.durationLabel}
                 </span>
                 <h1 className="font-display mt-1.5 text-[32px] leading-[1.04] font-extrabold tracking-[-0.03em] text-ink">
@@ -447,7 +465,7 @@ export function TodayPage({
               {activeSession?.workoutId === effectiveWorkoutId
                 ? `Продолжить · ${activeSetsDone}/${activeSetsTotal}`
                 : rampUpRemaining > 0
-                  ? 'Начать вкатывание'
+                  ? 'Начать возврат к нагрузкам'
                   : todayLog.planBActive
                     ? 'Начать План Б'
                     : 'Начать тренировку'}
@@ -498,7 +516,7 @@ export function TodayPage({
             {rampUpRemaining > 0 && (
               <div className="flex items-center justify-between gap-3 py-2.5">
                 <p className="text-[13px] font-bold text-pause-bright">
-                  Вкатывание · ост. {rampUpRemaining}
+                  Возврат · ост. {rampUpRemaining}
                 </p>
                 <button
                   type="button"
@@ -808,11 +826,11 @@ export function TodayPage({
                           </span>
                         </div>
                         <p
-                          className={`mt-0.5 text-[11px] font-bold ${
+                          className={`mt-0.5 truncate text-[10.5px] font-semibold ${
                             done ? 'opacity-90' : 'text-ink-muted'
                           }`}
                         >
-                          {done ? 'Принят ✓' : 'Отметить'}
+                          {done ? 'Принят ✓' : getSupplementTimingDetail(single)}
                         </p>
                       </div>
                     </button>
@@ -953,68 +971,90 @@ export function TodayPage({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                {enabledSupplements.map((item) => {
-                  const done = isSupplementDone(item);
-                  const cMeta = getSupplementColorMeta(item.color);
-                  const animTick = suppAnimKey[item.id] ?? 0;
-                  return (
-                    <div key={item.id} className="relative">
-                      <button
-                        type="button"
-                        onClick={(e) => handleSupplementTap(item, e)}
-                        className={`flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition-transform duration-100 active:scale-[0.96] ${
-                          done
-                            ? `btn-primary ${cMeta.activeClass}`
-                            : 'btn-subtle bg-surface-raised text-ink'
-                        }`}
-                      >
-                        <div className="min-w-0 pr-5">
-                          <p className="truncate text-xs font-extrabold">{item.name}</p>
-                          <p
-                            className={`truncate font-mono text-[10px] font-semibold tabular-nums ${
-                              done ? 'opacity-90' : 'text-ink-subtle'
-                            }`}
-                          >
-                            {item.id === 'creatine' ? `${profile.creatineGrams} г` : item.dose}
-                            {' · '}
-                            {SUPPLEMENT_TIMING_LABELS[item.timing]}
-                          </p>
-                        </div>
-                        <span
-                          key={`chip-chk-${item.id}-${animTick}`}
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-                            done
-                              ? 'animate-check-pop bg-black/15 text-current'
-                              : `${cMeta.softClass}`
-                          }`}
-                        >
-                          {done ? (
-                            <Check className="h-3.5 w-3.5 stroke-[3]" />
-                          ) : (
-                            <Pill className="h-3 w-3" />
-                          )}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProtocolMounted(true);
-                          setProtocolItem(item);
-                        }}
-                        aria-label={`Как правильно пить ${item.name}`}
-                        title="Как правильно пить"
-                        className={`absolute top-1.5 right-10 flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
-                          done
-                            ? 'bg-black/15 text-current'
-                            : 'bg-surface text-ink-subtle hover:text-ink'
-                        }`}
-                      >
-                        <Info className="h-3 w-3" />
-                      </button>
+              <div className="space-y-3">
+                {supplementGroups.map((group) => (
+                  <div key={group.timing} className="space-y-1.5">
+                    {supplementGroups.length > 1 && (
+                      <p className="inline-flex items-center gap-1 px-0.5 text-[10.5px] font-bold text-ink-subtle">
+                        <Clock className="h-3 w-3 text-accent-bright" />
+                        {group.label}
+                      </p>
+                    )}
+                    <div className="space-y-1.5">
+                      {group.items.map((item) => {
+                        const done = isSupplementDone(item);
+                        const cMeta = getSupplementColorMeta(item.color);
+                        const animTick = suppAnimKey[item.id] ?? 0;
+                        const doseLabel =
+                          item.id === 'creatine' ? `${profile.creatineGrams} г` : item.dose;
+                        const timingDetail = getSupplementTimingDetail(item);
+                        return (
+                          <div key={item.id} className="relative">
+                            <button
+                              type="button"
+                              onClick={(e) => handleSupplementTap(item, e)}
+                              className={`flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-left transition-transform duration-100 active:scale-[0.98] ${
+                                done
+                                  ? `btn-primary ${cMeta.activeClass}`
+                                  : 'btn-subtle bg-surface-raised text-ink'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1 pr-8">
+                                <div className="flex items-baseline gap-1.5">
+                                  <p className="truncate text-xs font-extrabold">{item.name}</p>
+                                  <span
+                                    className={`shrink-0 font-mono text-[10.5px] font-bold tabular-nums ${
+                                      done ? 'opacity-90' : 'text-ink-muted'
+                                    }`}
+                                  >
+                                    {doseLabel}
+                                  </span>
+                                </div>
+                                <p
+                                  className={`mt-0.5 truncate text-[10.5px] font-semibold ${
+                                    done ? 'opacity-90' : 'text-ink-subtle'
+                                  }`}
+                                >
+                                  {done ? `Принят ✓ · ${timingDetail}` : timingDetail}
+                                </p>
+                              </div>
+                              <span
+                                key={`chip-chk-${item.id}-${animTick}`}
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                                  done
+                                    ? 'animate-check-pop bg-black/15 text-current'
+                                    : `${cMeta.softClass}`
+                                }`}
+                              >
+                                {done ? (
+                                  <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                ) : (
+                                  <Pill className="h-3.5 w-3.5" />
+                                )}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProtocolMounted(true);
+                                setProtocolItem(item);
+                              }}
+                              aria-label={`Как правильно принимать ${item.name}`}
+                              title="Как правильно принимать"
+                              className={`absolute top-1/2 right-12 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full ${
+                                done
+                                  ? 'bg-black/15 text-current'
+                                  : 'bg-surface text-ink-subtle hover:text-ink'
+                              }`}
+                            >
+                              <Info className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             </div>
 

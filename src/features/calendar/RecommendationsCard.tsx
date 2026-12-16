@@ -1,4 +1,12 @@
-import { ChevronDown, Dumbbell, Pill, ShieldCheck, ShoppingBag, Sparkles } from 'lucide-react';
+import {
+  ChevronDown,
+  Clock,
+  Dumbbell,
+  Pill,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+} from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { computeGearRecommendations } from '../../utils/gearAdvisor';
@@ -125,6 +133,10 @@ export const RecommendationsCard = memo(function RecommendationsCard({
                       {rec.priorityLabel}
                     </span>
                     <p className="mt-1 text-xs font-extrabold text-ink">{rec.title}</p>
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] font-semibold text-accent-bright">
+                      <Clock className="h-3 w-3 shrink-0" />
+                      {rec.protocol.timingBadge}
+                    </p>
                   </div>
 
                   {existing && (

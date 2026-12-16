@@ -27,15 +27,15 @@ const SESSION_EFFORT_OPTIONS: {
   activeCls: string;
 }[] = [
   { id: 'easy', label: 'Легко', activeCls: 'bg-sage text-sage-on' },
-  { id: 'normal', label: 'Норм', activeCls: 'bg-accent text-accent-on' },
+  { id: 'normal', label: 'Оптимально', activeCls: 'bg-accent text-accent-on' },
   { id: 'hard', label: 'Тяжело', activeCls: 'bg-water text-water-on' },
   { id: 'too-hard', label: 'Слишком тяжело', activeCls: 'bg-terracotta text-white' },
 ];
 
 /**
- * Экран итогов завершённой тренировки v4.4:
+ * Экран итогов завершённой тренировки:
  * — живой одометр цифр, шиммер новых PR;
- * — 1-тап оценка ощущения всей тренировки («Легко · Норм · Тяжело · Слишком тяжело»);
+ * — 1-тап оценка ощущения всей тренировки («Легко · Оптимально · Тяжело · Слишком тяжело»);
  * — живое превью «Что изменится в следующий раз» (вверх / вниз), обновляемое сразу по клику.
  */
 export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalProps) {
@@ -90,9 +90,9 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                 {shown.isDeload
                   ? 'Разгрузка выполнена'
                   : shown.isRampUp
-                    ? 'Мягкое вкатывание'
+                    ? 'Плавный возврат выполнен'
                     : shown.isPlanB
-                      ? 'План Б закрыт'
+                      ? 'План Б выполнен'
                       : 'Тренировка выполнена'}
               </p>
               <p className="mt-0.5 text-xs text-ink-muted">Добавлено в календарь</p>

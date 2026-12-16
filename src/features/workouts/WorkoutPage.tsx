@@ -18,7 +18,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTimerActions } from '../../context/TimerContext';
 import { getExerciseById } from '../../data/exercises';
@@ -59,6 +59,8 @@ import { WorkoutSummaryModal } from './WorkoutSummaryModal';
 interface WorkoutPageProps {
   selectedWorkoutId: WorkoutId;
   onSelectWorkoutId: (id: WorkoutId) => void;
+  selectedRestWeekday: number | null;
+  onSelectRestWeekday: (weekdayIndex: number | null) => void;
 }
 
 const REST_PRESETS: RestTimerPreset[] = [45, 60, 90, 120];
@@ -75,7 +77,12 @@ function shortExerciseLabel(name: string): string {
  * — горизонтальный навигатор по упражнениям в 1 тап (без длинного скролла);
  * — чёткое зонирование активного, завершённых и предстоящих упражнений.
  */
-export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPageProps) {
+export function WorkoutPage({
+  selectedWorkoutId,
+  onSelectWorkoutId,
+  selectedRestWeekday,
+  onSelectRestWeekday: setSelectedRestWeekday,
+}: WorkoutPageProps) {
   const {
     state,
     todayKey,
@@ -105,7 +112,6 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const [selectedCustomId, setSelectedCustomId] = useState<string | null>(
     () => state.activeSession?.customWorkoutId ?? null,
   );
-  const [selectedRestWeekday, setSelectedRestWeekday] = useState<number | null>(null);
   const [progressionOpen, setProgressionOpen] = useState(false);
   const [summaryData, setSummaryData] = useState<WorkoutSummaryData | null>(null);
   const [warmupOpen, setWarmupOpen] = useState(false);
@@ -124,23 +130,27 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   const [inventoryMounted, setInventoryMounted] = useState(false);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [generatorMounted, setGeneratorMounted] = useState(false);
-  // Поэтапный рендер нижних упражнений (0 Long Tasks при 4× CPU throttling)
+  // Поэтапный рендер нижних упражнений (0 Long Tasks при 4× CPU throttling, включая выход с дня отдыха)
   const [mountStage, setMountStage] = useState(0);
+  const isViewingRestDay = selectedRestWeekday !== null && !selectedCustomId;
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setMountStage(1), 40);
-    const t2 = window.setTimeout(() => setMountStage(2), 115);
-    const t3 = window.setTimeout(() => setMountStage(3), 195);
-    const t4 = window.setTimeout(() => setMountStage(4), 275);
-    const t5 = window.setTimeout(() => setMountStage(5), 355);
+    if (isViewingRestDay) {
+      setMountStage(1);
+      return;
+    }
+    setMountStage(1);
+    const t2 = window.setTimeout(() => setMountStage(2), 55);
+    const t3 = window.setTimeout(() => setMountStage(3), 125);
+    const t4 = window.setTimeout(() => setMountStage(4), 205);
+    const t5 = window.setTimeout(() => setMountStage(5), 290);
     return () => {
-      window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
       window.clearTimeout(t4);
       window.clearTimeout(t5);
     };
-  }, []);
+  }, [isViewingRestDay]);
 
   useEffect(() => {
     setPreviewBaselinePlan(false);
@@ -495,11 +505,13 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
   );
 
   const handleStartCurrent = () => {
-    if (activeCustomTemplate) {
-      startCustomWorkout(activeCustomTemplate.id, effectiveUseBaseline);
-    } else {
-      startWorkout(selectedWorkoutId, undefined, effectiveUseBaseline);
-    }
+    startTransition(() => {
+      if (activeCustomTemplate) {
+        startCustomWorkout(activeCustomTemplate.id, effectiveUseBaseline);
+      } else {
+        startWorkout(selectedWorkoutId, undefined, effectiveUseBaseline);
+      }
+    });
   };
 
   const handleToggleBaselinePlan = () => {
@@ -579,13 +591,15 @@ export function WorkoutPage({ selectedWorkoutId, onSelectWorkoutId }: WorkoutPag
                 aria-selected={selected}
                 aria-label={day.fullDay}
                 onClick={() => {
-                  setSelectedCustomId(null);
-                  if (day.workoutId) {
-                    setSelectedRestWeekday(null);
-                    onSelectWorkoutId(day.workoutId);
-                  } else {
-                    setSelectedRestWeekday(day.weekdayIndex);
-                  }
+                  startTransition(() => {
+                    setSelectedCustomId(null);
+                    if (day.workoutId) {
+                      setSelectedRestWeekday(null);
+                      onSelectWorkoutId(day.workoutId);
+                    } else {
+                      setSelectedRestWeekday(day.weekdayIndex);
+                    }
+                  });
                 }}
                 className={`flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 transition-transform duration-100 active:scale-[0.94] ${
                   selected

@@ -602,7 +602,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                             )}
                             {log.isRampUp && (
                               <span className="rounded-full bg-pause-soft px-2 py-0.5 text-[10px] font-bold text-pause-bright">
-                                Вкатывание
+                                Плавный возврат
                               </span>
                             )}
                             {log.isDeload && (

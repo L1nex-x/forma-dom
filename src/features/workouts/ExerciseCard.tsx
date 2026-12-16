@@ -70,14 +70,14 @@ interface ExerciseCardProps {
 
 const EFFORT_OPTIONS: { id: EffortRating; label: string; activeCls: string }[] = [
   { id: 'easy', label: 'Легко', activeCls: 'bg-sage-soft text-sage' },
-  { id: 'normal', label: 'Норм', activeCls: 'bg-accent-soft text-accent-bright' },
+  { id: 'normal', label: 'Оптимально', activeCls: 'bg-accent-soft text-accent-bright' },
   { id: 'hard', label: 'Тяжело', activeCls: 'bg-terracotta-soft text-terracotta' },
   { id: 'limit', label: 'Предел', activeCls: 'bg-terracotta text-white' },
 ];
 
 const EFFORT_SHORT_LABEL: Record<EffortRating, string> = {
   easy: 'Легко',
-  normal: 'Норм',
+  normal: 'Оптимально',
   hard: 'Тяжело',
   limit: 'Предел',
 };
@@ -766,7 +766,7 @@ export const ExerciseCard = memo(function ExerciseCard({
             })}
           </div>
 
-          {/* 4-кнопочная быстрая оценка тяжести (RPE — можно пропустить, по умолчанию «Норм») */}
+          {/* 4-кнопочная быстрая оценка тяжести (RPE — можно пропустить, по умолчанию «Оптимально») */}
           {(completedCount > 0 || isCurrentActive) && (
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
               <span className="text-[11px] font-semibold text-ink-subtle">Ощущение</span>

@@ -1,10 +1,17 @@
 import { getExerciseById } from '../data/exercises';
 import { calculateDailyNutritionTotals } from '../data/nutrition';
+import { getSupplementTimingDetail } from '../data/supplements';
 import type { AppState, CompletedWorkoutLog } from '../types/app';
 import { analyzeAthleticBackground } from './athleticBackgroundEngine';
-import { computeAutoWaterNorm, FITNESS_GOAL_META, getLatestWeightKg } from './autoNorms';
+import {
+  computeAutoCreatineGrams,
+  computeAutoWaterNorm,
+  FITNESS_GOAL_META,
+  getLatestWeightKg,
+} from './autoNorms';
 import { formatShortDate, getIsoWeekKey, parseDateKey, toDateKey } from './dates';
 import { SYSTEM_GEMINI_MODEL } from './foodVision';
+import { computeGearRecommendations } from './gearAdvisor';
 
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
 
@@ -15,6 +22,19 @@ export interface WeeklyMetricRing {
   subText: string;
   progress: number;
   colorVar: string;
+}
+
+export type WeeklyActionKind = 'supplement' | 'gear' | 'routine';
+
+export interface WeeklyActionRecommendation {
+  id: string;
+  kind: WeeklyActionKind;
+  kindLabel: 'Добавка' | 'Инвентарь' | 'Режим';
+  title: string;
+  detail: string;
+  supplementId?: string;
+  timingBadge?: string;
+  spec?: string;
 }
 
 export interface WeeklyReviewReport {
@@ -33,6 +53,12 @@ export interface WeeklyReviewReport {
   growth: string[];
   gaps: string[];
   nextWeekFocus: string[];
+  /** Конкретные предметные шаги по инвентарю и добавкам на основе цифр недели (1–3 шт) */
+  actionSteps: WeeklyActionRecommendation[];
+  /** Спокойная заметка, если по инвентарю и добавкам всё уже покрыто */
+  actionAllCoveredNote: string | null;
+  /** Возрастная пометка безопасности для < 18 лет при наличии рекомендаций добавок */
+  ageSafetyNote: string | null;
   /** Сырые метрики для ИИ-комментария */
   metrics: {
     workoutsDone: number;
@@ -208,8 +234,10 @@ export function computeWeeklyReview(
 
   const prNames: string[] = [];
   const limitNames: string[] = [];
+  const easyCeilingNames: string[] = [];
   const seenPr = new Set<string>();
   const seenLimit = new Set<string>();
+  const seenEasy = new Set<string>();
 
   for (const log of workoutsThisWeek) {
     for (const exId of Object.keys(log.exercises)) {
@@ -227,6 +255,14 @@ export function computeWeeklyReview(
       if (effort === 'limit' && !seenLimit.has(exId)) {
         seenLimit.add(exId);
         limitNames.push(exName);
+      }
+
+      const completedSets = (log.exercises[exId] ?? []).filter((s) => s.completed);
+      const hitHighReps =
+        !exObj?.isTimed && completedSets.length >= 2 && completedSets.every((s) => s.reps >= 14);
+      if ((effort === 'easy' || hitHighReps) && !seenEasy.has(exId)) {
+        seenEasy.add(exId);
+        easyCeilingNames.push(exName);
       }
     }
   }
@@ -321,7 +357,7 @@ export function computeWeeklyReview(
   const gaps: string[] = [];
   const nextWeekFocus: string[] = [];
 
-  // 1. Где ты молодец
+  // 1. Сильные стороны недели
   if (workoutsDone >= workoutsTarget) {
     wins.push(
       `Закрыт полный план тренировок: ${workoutsDone} из ${workoutsTarget} (${totalSets} рабочих подходов).`,
@@ -423,11 +459,11 @@ export function computeWeeklyReview(
 
   if (avgKcal !== null && avgKcal < state.profile.kcalMin - 200) {
     gaps.push(
-      `Калорийность просела: ~${avgKcal} ккал/день при коридоре ${state.profile.kcalMin}–${state.profile.kcalMax}.`,
+      `Снижение калорийности: ~${avgKcal} ккал/день при целевом коридоре ${state.profile.kcalMin}–${state.profile.kcalMax}.`,
     );
   } else if (avgKcal !== null && avgKcal > state.profile.kcalMax + 250) {
     gaps.push(
-      `Калорийность выше коридора: ~${avgKcal} ккал/день (норма до ${state.profile.kcalMax}).`,
+      `Калорийность выше коридора: ~${avgKcal} ккал/день (ориентир до ${state.profile.kcalMax}).`,
     );
   }
 
@@ -488,16 +524,125 @@ export function computeWeeklyReview(
     );
   }
 
+  // ==================== 5. ПРЕДМЕТНЫЙ БЛОК «ЧТО СТОИТ ПРЕДПРИНЯТЬ» (ИНВЕНТАРЬ И ДОБАВКИ) ====================
+  const actionSteps: WeeklyActionRecommendation[] = [];
+  const enabledSuppIds = new Set(state.supplements.filter((s) => s.enabled).map((s) => s.id));
+  const goal = state.profile.goal ?? 'tone';
+  const dislikesFish = state.dislikedFoods.some((f) => /рыб|лосос|тунец|скумбр|сельдь/i.test(f));
+  const hardSessionsCount = workoutsThisWeek.filter(
+    (w) => w.sessionEffort === 'hard' || w.sessionEffort === 'too-hard',
+  ).length;
+
+  // А) Рекомендации по добавкам — строго привязаны к дефицитам и цифрам этой недели
+  const proteinDeficit = avgProtein !== null ? proteinTargetMin - avgProtein : 0;
+  if (proteinDeficit >= 15 && !enabledSuppIds.has('protein')) {
+    actionSteps.push({
+      id: 'act-supp-protein',
+      kind: 'supplement',
+      kindLabel: 'Добавка',
+      title: 'Рассмотреть сывороточный протеин',
+      detail: `За неделю средний белок составил ${avgProtein} г при цели от ${proteinTargetMin} г (недостаёт ~${proteinDeficit} г/день). Одна порция закрывает 20–24 г белка без лишней готовки.`,
+      supplementId: 'protein',
+      timingBadge: getSupplementTimingDetail({ id: 'protein', timing: 'post_workout' }),
+    });
+  }
+
+  const sleepLowThisWeek = avgSleepMin !== null && avgSleepMin < 420;
+  const fatigueHighThisWeek = limitNames.length > 0 || hardSessionsCount >= 2;
+  if ((sleepLowThisWeek || fatigueHighThisWeek) && !enabledSuppIds.has('magnesium')) {
+    const sleepReason =
+      sleepLowThisWeek && avgSleepHours !== null
+        ? `Средний сон за неделю составил ${avgSleepHours.toFixed(1).replace('.', ',')} ч`
+        : 'За неделю зафиксирована повышенная тренировочная усталость';
+    actionSteps.push({
+      id: 'act-supp-magnesium',
+      kind: 'supplement',
+      kindLabel: 'Добавка',
+      title: 'Добавить магний вечером',
+      detail: `${sleepReason} — вечерний приём магния (глицинат или цитрат) помогает нервной системе быстрее восстанавливаться.`,
+      supplementId: 'magnesium',
+      timingBadge: getSupplementTimingDetail({ id: 'magnesium', timing: 'evening' }),
+    });
+  }
+
+  if (actionSteps.length < 2 && (workoutsDone >= 3 || goal === 'bulk' || goal === 'strength')) {
+    if (!enabledSuppIds.has('creatine')) {
+      const grams = computeAutoCreatineGrams(weightKg);
+      actionSteps.push({
+        id: 'act-supp-creatine',
+        kind: 'supplement',
+        kindLabel: 'Добавка',
+        title: `Подключить креатин (${grams} г/день)`,
+        detail:
+          'При регулярных тренировках моногидрат креатина — самая изученная базовая добавка для роста силовых показателей и выносливости подходов.',
+        supplementId: 'creatine',
+        timingBadge: getSupplementTimingDetail({ id: 'creatine', timing: 'post_workout' }),
+      });
+    } else if (dislikesFish && !enabledSuppIds.has('omega-3')) {
+      actionSteps.push({
+        id: 'act-supp-omega3',
+        kind: 'supplement',
+        kindLabel: 'Добавка',
+        title: 'Добавить Омега-3 к обеду',
+        detail:
+          'В списке исключений указана рыба — капсулы Омега-3 восполняют полезные жирные кислоты и поддерживают суставы при тренировках.',
+        supplementId: 'omega-3',
+        timingBadge: getSupplementTimingDetail({ id: 'omega-3', timing: 'day' }),
+      });
+    } else if (!enabledSuppIds.has('vitamin-d3')) {
+      actionSteps.push({
+        id: 'act-supp-d3',
+        kind: 'supplement',
+        kindLabel: 'Добавка',
+        title: 'Рассмотреть витамин D3 утром',
+        detail:
+          'Базовая поддержка иммунитета, тонуса и усвоения кальция при высокой учебной или рабочей нагрузке в помещении.',
+        supplementId: 'vitamin-d3',
+        timingBadge: getSupplementTimingDetail({ id: 'vitamin-d3', timing: 'morning' }),
+      });
+    }
+  }
+
+  // Б) Рекомендации по инвентарю — привязаны к потолку упражнений за неделю + gearAdvisor
+  const gearRecs = computeGearRecommendations(state);
+  const gearSlotsRemaining = Math.max(1, 3 - actionSteps.length);
+  for (const gear of gearRecs.slice(0, gearSlotsRemaining)) {
+    const ceilingContext =
+      easyCeilingNames.length > 0
+        ? `В «${easyCeilingNames[0]}» текущий вес уже даётся легко. `
+        : '';
+    actionSteps.push({
+      id: `act-gear-${gear.id}`,
+      kind: 'gear',
+      kindLabel: 'Инвентарь',
+      title: `Докупить: ${gear.title.toLowerCase()}`,
+      detail: `${ceilingContext}${gear.why}`,
+      spec: gear.recommendedSpec,
+    });
+    if (actionSteps.length >= 3) break;
+  }
+
+  const finalActionSteps = actionSteps.slice(0, 3);
+  const hasSupplementSteps = finalActionSteps.some((s) => s.kind === 'supplement');
+  const actionAllCoveredNote =
+    finalActionSteps.length === 0
+      ? 'Текущий инвентарь и набор базовых добавок полностью покрывают задачи на этом этапе.'
+      : null;
+  const ageSafetyNote =
+    state.profile.age < 18 && hasSupplementSteps
+      ? 'До 18 лет главный приоритет — основной рацион, вода и сон. Никаких стимуляторов и предтреников; перед приёмом добавок проконсультируйтесь с родителями или врачом.'
+      : null;
+
   // Итоговый вердикт недели
   let tone: WeeklyReviewReport['tone'] = 'good';
-  let verdictTitle = 'Рабочая сильная неделя';
-  let verdictSummary = 'База выполнена, форма стабильно движется вверх.';
+  let verdictTitle = 'Уверенная рабочая неделя';
+  let verdictSummary = 'Базовый план выполнен, форма стабильно движется вверх.';
 
   if (!hasAnyData) {
     tone = 'recovery';
     verdictTitle = 'За эту неделю пока мало записей';
     verdictSummary =
-      'Отмечай тренировки, воду, сон и еду — и здесь появится честный разбор по цифрам.';
+      'Отмечайте тренировки, воду, сон и питание — здесь появится точный разбор по цифрам.';
   } else if (state.sickMode.active) {
     tone = 'recovery';
     verdictTitle = 'Неделя восстановления';
@@ -505,7 +650,7 @@ export function computeWeeklyReview(
       'Серия защищена паузой — главный фокус сейчас на воде, сне и спокойном возврате.';
   } else if (overallScore >= 82) {
     tone = 'great';
-    verdictTitle = 'Мощная неделя — почти идеальный ритм';
+    verdictTitle = 'Сильная неделя — устойчивый ритм';
     verdictSummary = `Индекс недели ${overallScore}/100: отличная дисциплина по нагрузке и режиму.`;
   } else if (overallScore >= 60) {
     tone = 'good';
@@ -513,8 +658,8 @@ export function computeWeeklyReview(
     verdictSummary = `Индекс ${overallScore}/100 — фундамент на месте, есть 1–2 понятные точки роста.`;
   } else {
     tone = 'mixed';
-    verdictTitle = 'Непростая неделя — перезапускаем ритм';
-    verdictSummary = `Индекс ${overallScore}/100: без чувства вины, берём фокус на 2 простых шага ниже.`;
+    verdictTitle = 'Снижение темпа — возвращаем ритм';
+    verdictSummary = `Индекс ${overallScore}/100: без лишнего давления — достаточно сфокусироваться на 2 простых шагах ниже.`;
   }
 
   return {
@@ -533,6 +678,9 @@ export function computeWeeklyReview(
     growth: growth.slice(0, 4),
     gaps: gaps.slice(0, 4),
     nextWeekFocus: nextWeekFocus.slice(0, 3),
+    actionSteps: finalActionSteps,
+    actionAllCoveredNote,
+    ageSafetyNote,
     metrics: {
       workoutsDone,
       workoutsTarget,
@@ -568,17 +716,21 @@ export async function generateAiWeeklyCoachComment(
   const goalLabel = FITNESS_GOAL_META[state.profile.goal ?? 'tone'].label;
   const athleticBg = analyzeAthleticBackground(state.profile);
   const bgLine = athleticBg.hasBackground ? `\n- Спортивный фон: ${athleticBg.promptSummary}` : '';
-  const prompt = `Ты — спокойный, честный и практичный персональный тренер (без воды, канцеляризмов и фальшивой патетики).
-Дай короткий живой разбор недели (ровно 3–4 коротких предложения на русском, без списков и markdown) по реальным цифрам подопечного:
+  const actionsLine =
+    review.actionSteps.length > 0
+      ? `\n- Возможные шаги по инвентарю и добавкам: ${review.actionSteps.map((s) => `${s.kindLabel}: ${s.title}`).join('; ')}`
+      : '';
+  const prompt = `Ты — спокойный, грамотный и практичный персональный тренер. Пиши на чистом, уважительном и нормативном русском языке без сленга, просторечий, воды и фальшивой патетики.
+Дай короткий разбор недели (ровно 3–4 ясных предложения на русском, без списков и markdown) по реальным цифрам подопечного:
 - Период: ${review.rangeLabel}
 - Возраст: ${state.profile.age} лет, цель: ${goalLabel}${bgLine}
 - Тренировки: ${review.metrics.workoutsDone} из ${review.metrics.workoutsTarget} (${review.metrics.totalSets} подходов, PR: ${review.metrics.prCount}, на пределе: ${review.metrics.limitExercisesCount})
 - Среднее питание: ${review.metrics.avgKcal ?? 'нет данных'} ккал, белок ${review.metrics.avgProtein ?? 'нет данных'} г (цель от ${state.profile.proteinMin} г)
 - Средняя вода: ${review.metrics.avgWaterLiters ?? 'нет данных'} л, сон: ${review.metrics.avgSleepHours ?? 'нет данных'} ч
-- Плюсы недели: ${review.wins.join(' ')}
-- Пробелы: ${review.gaps.join(' ')}
+- Сильные стороны: ${review.wins.join(' ')}
+- Зоны внимания: ${review.gaps.join(' ')}${actionsLine}
 
-Похвали за конкретный факт, честно назови главный рычаг на следующую неделю и дай один практичный совет. Если возраст < 18 — тон особенно бережный и без крайностей.`;
+Отметь конкретный сильный факт, назови главный рычаг на следующую неделю и при необходимости аккуратно упомяни один разумный шаг по инвентарю или базовым добавкам. Если возраст < 18 — строго без стимуляторов и с приоритетом обычного рациона и сна.`;
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 20000);

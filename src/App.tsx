@@ -29,7 +29,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 function AppShell() {
-  const { state } = useApp();
+  const { state, todayKey } = useApp();
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [nutritionTab, setNutritionTab] = useState<NutritionTab>('log');
   const [nutritionFocusSignal, setNutritionFocusSignal] = useState(0);
@@ -53,11 +53,34 @@ function AppShell() {
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null);
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false);
 
-  const initialWorkoutId: WorkoutId =
-    state.activeSession?.workoutId ??
-    getScheduleForWeekday(new Date().getDay()).workoutId ??
-    'upper1';
-  const [selectedWorkoutId, setSelectedWorkoutId] = useState<WorkoutId>(initialWorkoutId);
+  const resolveTodayWorkoutTarget = useCallback((): {
+    workoutId: WorkoutId;
+    restWeekday: number | null;
+  } => {
+    const todaySched = getScheduleForWeekday(new Date().getDay());
+    return {
+      workoutId: todaySched.workoutId ?? 'upper1',
+      restWeekday: todaySched.workoutId === null ? todaySched.weekdayIndex : null,
+    };
+  }, []);
+
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<WorkoutId>(() => {
+    if (state.activeSession) return state.activeSession.workoutId;
+    return getScheduleForWeekday(new Date().getDay()).workoutId ?? 'upper1';
+  });
+  const [selectedRestWeekday, setSelectedRestWeekday] = useState<number | null>(() => {
+    if (state.activeSession) return null;
+    const todaySched = getScheduleForWeekday(new Date().getDay());
+    return todaySched.workoutId === null ? todaySched.weekdayIndex : null;
+  });
+
+  // При смене календарной даты (если нет незавершённой тренировки) автоматически переключаемся на новый сегодняшний день
+  useEffect(() => {
+    if (state.activeSession) return;
+    const target = resolveTodayWorkoutTarget();
+    setSelectedWorkoutId(target.workoutId);
+    setSelectedRestWeekday(target.restWeekday);
+  }, [todayKey, state.activeSession, resolveTodayWorkoutTarget]);
 
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
@@ -146,17 +169,31 @@ function AppShell() {
   const handleGoToWorkout = useCallback((workoutId: WorkoutId) => {
     startTransition(() => {
       setSelectedWorkoutId(workoutId);
+      setSelectedRestWeekday(null);
       setActiveTab('workout');
     });
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
-  const handleSelectTab = useCallback((tab: TabId) => {
-    startTransition(() => {
-      setActiveTab(tab);
-    });
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  }, []);
+  const handleSelectTab = useCallback(
+    (tab: TabId) => {
+      startTransition(() => {
+        if (tab === 'workout') {
+          if (state.activeSession) {
+            setSelectedWorkoutId(state.activeSession.workoutId);
+            setSelectedRestWeekday(null);
+          } else {
+            const target = resolveTodayWorkoutTarget();
+            setSelectedWorkoutId(target.workoutId);
+            setSelectedRestWeekday(target.restWeekday);
+          }
+        }
+        setActiveTab(tab);
+      });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    },
+    [state.activeSession, resolveTodayWorkoutTarget],
+  );
 
   const handleOpenFreeFood = useCallback(() => {
     startTransition(() => {
@@ -276,6 +313,8 @@ function AppShell() {
               <WorkoutPage
                 selectedWorkoutId={selectedWorkoutId}
                 onSelectWorkoutId={setSelectedWorkoutId}
+                selectedRestWeekday={selectedRestWeekday}
+                onSelectRestWeekday={setSelectedRestWeekday}
               />
             )}
             {activeTab === 'nutrition' && (

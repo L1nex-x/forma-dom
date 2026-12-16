@@ -1,10 +1,23 @@
-import { Check, ChevronDown, Info, Pill, Plus, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  Info,
+  Pill,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   getSupplementColorMeta,
+  getSupplementTimingDetail,
   SUPPLEMENT_COLOR_OPTIONS,
-  SUPPLEMENT_TIMING_LABELS,
+  SUPPLEMENT_TIMING_ORDER,
+  SUPPLEMENT_TIMING_SHORT_LABELS,
+  sortSupplementsChronologically,
 } from '../../data/supplements';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
@@ -16,8 +29,6 @@ interface SupplementsCatalogModalProps {
   open: boolean;
   onClose: () => void;
 }
-
-const TIMING_OPTIONS: SupplementTiming[] = ['morning', 'day', 'evening', 'any'];
 
 /**
  * Шторка настройки ежедневных добавок v5.0:
@@ -43,6 +54,10 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
   const recommendedIds = useMemo(
     () => new Set(advice.recommendations.map((r) => r.supplementId)),
     [advice.recommendations],
+  );
+  const orderedSupplements = useMemo(
+    () => sortSupplementsChronologically(state.supplements),
+    [state.supplements],
   );
 
   const handleAddCustom = (e: React.FormEvent) => {
@@ -75,15 +90,16 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
             </div>
           )}
 
-          {/* Каталог встроенных и пользовательских добавок + протокол «Как правильно пить» */}
+          {/* Каталог встроенных и пользовательских добавок (отсортирован по времени дня) */}
           <section className="divide-y divide-line rounded-[22px] bg-surface-raised/65 px-3.5">
-            {state.supplements.map((item) => {
+            {orderedSupplements.map((item) => {
               const colorMeta = getSupplementColorMeta(item.color);
               const protocol = getSupplementProtocol(item, weightKg, age);
               const isOpen = expandedProtocolId === item.id;
               const isRecommended = recommendedIds.has(item.id);
               const displayDose =
                 item.id === 'creatine' ? `${state.profile.creatineGrams} г (авто)` : item.dose;
+              const timingDetail = getSupplementTimingDetail(item);
 
               return (
                 <div key={item.id} className="py-2.5">
@@ -108,8 +124,10 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
                           <span className="font-mono font-semibold tabular-nums">
                             {displayDose}
                           </span>
-                          {' · '}
-                          {SUPPLEMENT_TIMING_LABELS[item.timing]}
+                        </p>
+                        <p className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[10.5px] font-semibold text-ink-subtle">
+                          <Clock className="h-2.5 w-2.5 shrink-0 text-accent-bright" />
+                          <span className="truncate">{timingDetail}</span>
                         </p>
                       </div>
                     </div>
@@ -204,22 +222,25 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
               />
             </div>
 
-            {/* Время приёма */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {TIMING_OPTIONS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTiming(t)}
-                  className={`rounded-xl py-1.5 text-[11px] font-bold ${
-                    timing === t
-                      ? 'bg-accent text-accent-on'
-                      : 'bg-surface text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  {t === 'any' ? 'Любое' : SUPPLEMENT_TIMING_LABELS[t]}
-                </button>
-              ))}
+            {/* Время приёма (5 слотов дня в 1 тап) */}
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold text-ink-muted">Время приёма</p>
+              <div className="flex flex-wrap gap-1.5">
+                {SUPPLEMENT_TIMING_ORDER.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTiming(t)}
+                    className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition-transform duration-100 active:scale-[0.96] ${
+                      timing === t
+                        ? 'bg-accent text-accent-on'
+                        : 'bg-surface text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {SUPPLEMENT_TIMING_SHORT_LABELS[t]}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Выбор цветового маркера */}

@@ -648,9 +648,9 @@ export function computeAdaptationStatus(
   const autoSoftReturn = hasSickRamp || hasGapSoftReturn;
 
   const softReturnReason = hasSickRamp
-    ? `Вкатывание после паузы · осталось ${state.sickMode.rampUpRemaining}`
+    ? `Плавный возврат после паузы · осталось ${state.sickMode.rampUpRemaining}`
     : hasGapSoftReturn && daysSinceLastWorkout !== null
-      ? `Перерыв ${daysSinceLastWorkout} дн. · мягкий вход (−20%)`
+      ? `Перерыв ${daysSinceLastWorkout} дн. · мягкий возврат (−20%)`
       : null;
 
   const continuousActiveWeeks = countContinuousTrainingWeeks(state.workoutHistory);
@@ -692,8 +692,8 @@ export function computeAdaptationStatus(
   if (autoSoftReturn) {
     return {
       tone: 'recovery',
-      shortBadge: 'Мягкий вход',
-      headline: softReturnReason ?? 'Плавный возврат без перегруза',
+      shortBadge: 'Плавный возврат',
+      headline: softReturnReason ?? 'Плавный возврат без перегрузки',
       avgSleep3DaysMin,
       lowSleepRecovery,
       daysSinceLastWorkout,

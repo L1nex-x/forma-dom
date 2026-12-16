@@ -34,7 +34,8 @@ export function SickModeSheet({
           <div className="flex items-start gap-3 rounded-2xl bg-sage-soft p-3.5">
             <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-sage" />
             <p className="text-xs leading-relaxed text-ink">
-              Серия сохранена. Рекомендуется начать с 2 тренировок вкатывания (50–60% объёма).
+              Серия сохранена. Рекомендуется начать с 2 тренировок плавного возврата (50–60%
+              объёма).
             </p>
           </div>
           <button
@@ -45,7 +46,7 @@ export function SickModeSheet({
             }}
             className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
           >
-            Выйти с вкатыванием
+            Плавный возврат к нагрузкам
           </button>
           <button
             type="button"
@@ -65,8 +66,8 @@ export function SickModeSheet({
             <div className="space-y-1 text-xs leading-relaxed text-ink">
               <p className="font-bold">Серия недель не сгорит</p>
               <p className="text-ink-muted">
-                Тренировки скроются, в календаре отметится пауза, а после возврата включится мягкое
-                вкатывание.
+                Тренировки скроются, в календаре отметится пауза, а после возврата включится плавный
+                возврат к нагрузкам.
               </p>
             </div>
           </div>

@@ -502,7 +502,7 @@ export interface SleepLog {
   durationMinutes: number;
 }
 
-export type SupplementTiming = 'morning' | 'day' | 'evening' | 'any';
+export type SupplementTiming = 'morning' | 'day' | 'post_workout' | 'evening' | 'any';
 export type SupplementColor = 'creatine' | 'accent' | 'water' | 'sage' | 'sleep' | 'terracotta';
 
 export interface SupplementItem {

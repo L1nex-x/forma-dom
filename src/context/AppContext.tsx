@@ -301,7 +301,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
   const isFirstRenderRef = useRef(true);
 
-  const todayKey = toDateKey();
+  const [todayKey, setTodayKey] = useState<string>(() => toDateKey());
+
+  // Мягкое обновление календарной даты (0% нагрузки в простое; срабатывает при возврате в приложение и раз в минуту)
+  useEffect(() => {
+    const syncDate = () => {
+      const next = toDateKey();
+      setTodayKey((prev) => (prev === next ? prev : next));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncDate();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', syncDate);
+    const timer = window.setInterval(syncDate, 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', syncDate);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   // Синхронизация темы, пресета/RGB-акцента, живых цветов, анимаций, плотности, шрифта и статус-бара Android
   // Обновляем только реально изменившиеся свойства, чтобы не провоцировать лишние Recalculate Style

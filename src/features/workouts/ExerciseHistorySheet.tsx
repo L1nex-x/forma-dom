@@ -25,7 +25,7 @@ interface SessionPoint {
 
 const EFFORT_BADGE: Record<EffortRating, { label: string; cls: string }> = {
   easy: { label: 'Легко', cls: 'bg-sage-soft text-sage' },
-  normal: { label: 'Норм', cls: 'bg-accent-soft text-accent-bright' },
+  normal: { label: 'Оптимально', cls: 'bg-accent-soft text-accent-bright' },
   hard: { label: 'Тяжело', cls: 'bg-water-soft text-water-bright' },
   limit: { label: 'Предел', cls: 'bg-terracotta-soft text-terracotta' },
 };

@@ -40,7 +40,7 @@ const STATUS_META: Record<
     icon: Dumbbell,
   },
   quick: {
-    label: 'План Б / Вкатывание',
+    label: 'План Б / Плавный возврат',
     badgeClass: 'bg-accent-soft text-accent-bright',
     icon: Zap,
   },

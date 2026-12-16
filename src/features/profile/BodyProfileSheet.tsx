@@ -718,7 +718,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                     rows={2}
                     value={bg.experienceNote}
                     onChange={(e) => patchBackground({ experienceNote: e.target.value })}
-                    placeholder="Например: 5 лет занимался футболом, потом забросил — хочу подтянуть верх и беречь колени"
+                    placeholder="Например: 5 лет занимался футболом, затем был перерыв — хочу вернуть форму и укрепить верх тела"
                     className="mt-1.5 w-full resize-none rounded-2xl bg-surface px-3 py-2.5 text-xs leading-relaxed text-ink placeholder:text-ink-subtle"
                   />
                 </label>

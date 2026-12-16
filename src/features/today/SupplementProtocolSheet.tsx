@@ -27,7 +27,7 @@ export function SupplementProtocolSheet({
       open={Boolean(item)}
       onClose={onClose}
       title={protocol.name}
-      subtitle="Как правильно принимать"
+      subtitle={protocol.timingBadge}
     >
       {() => (
         <div className="space-y-3 pb-1">

@@ -1,11 +1,14 @@
 import { calculateDailyNutritionTotals } from '../data/nutrition';
-import type { AppState, SupplementItem } from '../types/app';
+import { getSupplementTimingDetail } from '../data/supplements';
+import type { AppState, SupplementItem, SupplementTiming } from '../types/app';
 import { computeAutoCreatineGrams, getLatestWeightKg } from './autoNorms';
 import { parseDateKey, toDateKey } from './dates';
 
 export interface SupplementProtocol {
   id: string;
   name: string;
+  /** Короткий бейдж времени приёма прямо в списке (например: «Утром · с завтраком») */
+  timingBadge: string;
   /** Точная дозировка под вес и возраст пользователя */
   exactDose: string;
   /** Когда лучше принимать */
@@ -39,17 +42,22 @@ export interface SupplementAdviceReport {
  * (адаптируется под актуальный вес и возраст пользователя).
  */
 export function getSupplementProtocol(
-  item: Pick<SupplementItem, 'id' | 'name' | 'dose'>,
+  item: Pick<SupplementItem, 'id' | 'name' | 'dose'> & { timing?: SupplementTiming },
   weightKg: number,
   age: number,
 ): SupplementProtocol {
   const creatineG = computeAutoCreatineGrams(weightKg);
+  const timingBadge = getSupplementTimingDetail({
+    id: item.id,
+    timing: item.timing ?? 'any',
+  });
 
   switch (item.id) {
     case 'creatine':
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: `${creatineG} г / день (авторасчёт на ${weightKg.toFixed(0)} кг)`,
         whenToTake:
           'Каждый день, включая дни отдыха — лучше после тренировки или после плотного приёма пищи.',
@@ -63,6 +71,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose:
           age < 18
             ? '1000–2000 МЕ / день (профилактика)'
@@ -78,6 +87,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: '1000 мг рыбьего жира (~300–600 мг EPA+DHA в день)',
         whenToTake: 'Во время обеда или ужина вместе с основной едой.',
         howToTake:
@@ -90,6 +100,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: age < 18 ? '200–300 мг элементарного магния' : '300–400 мг элементарного магния',
         whenToTake: 'Вечером после ужина или за 40–60 минут до сна.',
         howToTake:
@@ -102,6 +113,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: '1 мерная ложка (25–30 г порошка ≈ 20–24 г чистого белка)',
         whenToTake:
           'В любой момент дня, когда не удаётся добрать белок обычной едой (после тренировки или на перекус).',
@@ -115,6 +127,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: '1 таблетка / капсула в день строго по инструкции на банке',
         whenToTake: 'Утром сразу после завтрака.',
         howToTake:
@@ -127,6 +140,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose:
           age < 18 ? '10–15 мг / день курсом 4–6 недель' : '15 мг / день курсом 1–2 месяца',
         whenToTake: 'После плотного ужина или обеда.',
@@ -140,6 +154,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: '250–500 мг / день в сезон простуд или при нехватке овощей/фруктов',
         whenToTake: 'Утром или днём после еды.',
         howToTake:
@@ -152,6 +167,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: '1 порция (саше / шипучая таблетка) на 500–700 мл воды',
         whenToTake: 'Во время длинной жаркой тренировки (> 60 мин) или при сильном потоотделении.',
         howToTake:
@@ -164,6 +180,7 @@ export function getSupplementProtocol(
       return {
         id: item.id,
         name: item.name,
+        timingBadge,
         exactDose: item.dose || 'По инструкции на упаковке',
         whenToTake: 'В стабильное время каждый день, чтобы не забывать.',
         howToTake:

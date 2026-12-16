@@ -9,9 +9,24 @@
 export const SYSTEM_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
 
+export interface RecognizedOrderItem {
+  id: string;
+  name: string;
+  portionLabel?: string;
+  qty: number;
+  grams: number;
+  unit: 'g' | 'ml';
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
 export interface FoodPhotoAnalysisResult {
   isEdible: boolean;
   rejectionReason?: string;
+  inputKind: 'dish_photo' | 'order_screenshot';
+  merchantName?: string;
   dishName: string;
   components: string[];
   grams: number;
@@ -21,6 +36,7 @@ export interface FoodPhotoAnalysisResult {
   carbs: number;
   confidence: 'high' | 'medium' | 'low';
   note?: string;
+  orderItems?: RecognizedOrderItem[];
 }
 
 export interface GeneratedDishResult {
@@ -72,19 +88,32 @@ export function isSystemAiReady(): boolean {
   return getSystemGeminiKey().length > 0;
 }
 
-const PHOTO_SYSTEM_PROMPT = `Ты — строгий и точный нутрициолог-эксперт по оценке блюд по фотографии.
+const PHOTO_SYSTEM_PROMPT = `Ты — строгий и точный нутрициолог-эксперт по оценке блюд по фотографии и разбору заказов/чеков питания.
 
-ГЛАВНОЕ ПРАВИЛО БЕЗОПАСНОСТИ (проверка съедобности):
-1. Сначала проверь, есть ли на фотографии РЕАЛЬНАЯ СЪЕДОБНАЯ ЕДА или НАПИТОК (готовое блюдо, продукты, перекус, фрукт, напиток).
-2. Если в кадре НЕТ еды или напитка (например: клавиатура, экран, рука, мебель, пустая тарелка, потолок, текст, животное, предмет быта, размытая темнота), ОБЯЗАТЕЛЬНО верни:
-   - "isEdible": false
-   - "rejectionReason": короткое понятное объяснение на русском, что именно попало в кадр (до 90 символов, например: "На фото клавиатура, а не блюдо" или "В кадре пустая тарелка").
-   - остальные числовые поля поставь 0, dishName: "".
-3. Если на фото действительно съедобное блюдо или напиток:
-   - верни "isEdible": true, "rejectionReason": "";
-   - оцени реалистичный вес всей видимой порции в граммах и суммарные КБЖУ, учитывая масла, соусы, сыр и панировку;
-   - если пользователь приложил текстовое уточнение состава — ОБЯЗАТЕЛЬНО учти его (скрытые соусы, масло при жарке, начинку, указанные граммы);
-   - все числа — целые неотрицательные.
+ГЛАВНОЕ ПРАВИЛО (проверка съедобности и типа снимка):
+1. Сначала определи, что на изображении. Валидной едой ("isEdible": true) считаются ДВА типа изображений:
+   - "inputKind": "dish_photo" — реальное фото съедобного блюда, продуктов, перекуса или напитка;
+   - "inputKind": "order_screenshot" — скриншот экрана телефона, фото экрана или бумажного/электронного чека с заказом еды, корзиной или историей заказов из кафе, ресторана, столовой или сервисов фастфуда и доставки («Вкусно — и точка», Rostics / KFC, Burger King, Додо Пицца, Яндекс Еда, Деливери, Самокат, ВкусВилл и др.).
+2. Если в кадре НЕТ ни еды/напитка, ни списка блюд из заказа/чека (например: клавиатура, рука, мебель, пустая тарелка, потолок, скриншот обычного чата, настроек, игры, предмет быта, размытая темнота), ОБЯЗАТЕЛЬНО верни:
+   - "isEdible": false, "inputKind": "dish_photo"
+   - "rejectionReason": короткое понятное объяснение на русском (до 90 символов, например: "На фото клавиатура, а не блюдо или заказ" или "В кадре пустая тарелка").
+   - числовые поля поставь 0, dishName: "", merchantName: "", orderItems: [].
+3. Если это "dish_photo" (фото блюда на тарелке / в руке):
+   - верни "isEdible": true, "inputKind": "dish_photo", "rejectionReason": "", "merchantName": "", "orderItems": [];
+   - оцени реалистичный вес всей видимой порции в граммах и суммарные КБЖУ с учётом масла, соусов, сыра и панировки;
+   - если пользователь приложил текстовое уточнение состава — ОБЯЗАТЕЛЬНО учти его.
+4. Если это "order_screenshot" (скриншот заказа, корзины или чека):
+   - верни "isEdible": true, "inputKind": "order_screenshot", "rejectionReason": "";
+   - в "merchantName" укажи название сети/заведения на русском (например: "Вкусно — и точка", "Rostics", "Burger King", "Додо Пицца", "Яндекс Еда", пустая строка если не видно);
+   - в "orderItems" извлеки КАЖДУЮ съедобную позицию (блюдо, бургер, гарнир, напиток, соус, десерт):
+     * учти размер порции (маленькая/средняя/большая картошка, 0.3/0.4/0.5 л напитка, 6/9/20 наггетсов, двойной/обычный бургер, соус ~25 г) и напиши его в "name" и "portionLabel";
+     * в "qty" укажи целое количество штук/порций в заказе (1, 2, 3...);
+     * ВСЕ значения "grams", "kcal", "protein", "fat", "carbs" внутри позиции указывай СТРОГО на 1 штуку/порцию (а не умноженные на qty);
+     * для напитков указывай "unit": "ml" и объём в мл (например 400 для 0.4 л), для еды "unit": "g";
+     * опирайся на точные официальные таблицы КБЖУ и граммовки указанной сети;
+     * СТРОГО ИГНОРИРУЙ несъедобные строки заказа: пакет, салфетки, приборы, доставка, сервисный сбор, скидка, промокод, чаевые, итоговая сумма, способ оплаты;
+   - в "dishName" напиши короткое общее название (например: "Заказ · Вкусно — и точка"), а корневые "grams", "kcal", "protein", "fat", "carbs" поставь равными сумме по всем позициям с учётом их qty.
+5. Все числа — целые неотрицательные.
 
 Верни СТРОГО валидный JSON без markdown-обёрток.`;
 
@@ -152,8 +181,8 @@ export function captureVideoFrameForVision(
  */
 export async function compressImageForVision(
   file: File,
-  maxSide = 1024,
-  quality = 0.82,
+  maxSide = 1280,
+  quality = 0.85,
 ): Promise<CompressedPhoto> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -232,6 +261,57 @@ function clampInt(v: unknown, fallback: number, min: number, max: number): numbe
   return Math.max(min, Math.min(max, Math.round(parsed)));
 }
 
+const NON_FOOD_ORDER_LINE_RE =
+  /^(пакет|салфетк|прибор|доставк|сервисн.*сбор|сбор\b|скидк|промокод|чаев|итого|к оплате|оплат|сдача|комисс)/i;
+
+function sanitizeOrderItems(rawItems: unknown): RecognizedOrderItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  const out: RecognizedOrderItem[] = [];
+
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const item = rawItems[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 88) : '';
+    if (!name || name.length < 2 || NON_FOOD_ORDER_LINE_RE.test(name)) continue;
+
+    const unit: 'g' | 'ml' =
+      String(rec.unit ?? '')
+        .toLowerCase()
+        .trim() === 'ml'
+        ? 'ml'
+        : 'g';
+    const qty = clampInt(rec.qty, 1, 1, 20);
+    const grams = clampInt(rec.grams, unit === 'ml' ? 300 : 150, 5, 2500);
+    const protein = clampInt(rec.protein, 0, 0, 200);
+    const fat = clampInt(rec.fat, 0, 0, 200);
+    const carbs = clampInt(rec.carbs, 0, 0, 350);
+    const fallbackKcal = Math.round(protein * 4 + fat * 9 + carbs * 4);
+    const kcal = clampInt(rec.kcal, fallbackKcal, 0, 3500);
+
+    const portionLabel =
+      typeof rec.portionLabel === 'string' && rec.portionLabel.trim()
+        ? rec.portionLabel.trim().slice(0, 40)
+        : undefined;
+
+    out.push({
+      id: `ord-${i}-${Date.now().toString(36)}`,
+      name,
+      portionLabel,
+      qty,
+      grams,
+      unit,
+      kcal,
+      protein,
+      fat,
+      carbs,
+    });
+    if (out.length >= 20) break;
+  }
+
+  return out;
+}
+
 function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisResult {
   const isEdible = raw.isEdible !== false;
   const rejectionReason =
@@ -242,7 +322,9 @@ function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisRes
   if (!isEdible) {
     return {
       isEdible: false,
-      rejectionReason: rejectionReason ?? 'В кадре не обнаружено съедобной еды или напитка.',
+      rejectionReason:
+        rejectionReason ?? 'В кадре не обнаружено съедобной еды, напитка или списка заказа.',
+      inputKind: 'dish_photo',
       dishName: '',
       components: [],
       grams: 0,
@@ -254,10 +336,26 @@ function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisRes
     };
   }
 
+  const orderItems = sanitizeOrderItems(raw.orderItems);
+  const rawKind = String(raw.inputKind ?? '').toLowerCase();
+  const inputKind: 'dish_photo' | 'order_screenshot' =
+    (rawKind === 'order_screenshot' || orderItems.length >= 2) && orderItems.length > 0
+      ? 'order_screenshot'
+      : 'dish_photo';
+
+  const merchantName =
+    typeof raw.merchantName === 'string' && raw.merchantName.trim()
+      ? raw.merchantName.trim().slice(0, 56)
+      : undefined;
+
   const dishName =
     typeof raw.dishName === 'string' && raw.dishName.trim()
       ? raw.dishName.trim().slice(0, 80)
-      : 'Блюдо по фото';
+      : inputKind === 'order_screenshot'
+        ? merchantName
+          ? `Заказ · ${merchantName}`
+          : 'Заказ из приложения'
+        : 'Блюдо по фото';
 
   const components = Array.isArray(raw.components)
     ? raw.components
@@ -270,6 +368,31 @@ function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisRes
   const confidence: 'high' | 'medium' | 'low' =
     confidenceRaw === 'high' || confidenceRaw === 'low' ? confidenceRaw : 'medium';
 
+  if (inputKind === 'order_screenshot' && orderItems.length > 0) {
+    const sumGrams = orderItems.reduce((s, it) => s + it.grams * it.qty, 0);
+    const sumKcal = orderItems.reduce((s, it) => s + it.kcal * it.qty, 0);
+    const sumP = orderItems.reduce((s, it) => s + it.protein * it.qty, 0);
+    const sumF = orderItems.reduce((s, it) => s + it.fat * it.qty, 0);
+    const sumC = orderItems.reduce((s, it) => s + it.carbs * it.qty, 0);
+
+    return {
+      isEdible: true,
+      inputKind: 'order_screenshot',
+      merchantName,
+      dishName,
+      components: orderItems.map((it) => (it.qty > 1 ? `${it.name} ×${it.qty}` : it.name)),
+      grams: Math.max(10, sumGrams),
+      kcal: sumKcal,
+      protein: sumP,
+      fat: sumF,
+      carbs: sumC,
+      confidence,
+      note:
+        typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
+      orderItems,
+    };
+  }
+
   const grams = clampInt(raw.grams, 250, 10, 2500);
   const protein = clampInt(raw.protein, 15, 0, 250);
   const fat = clampInt(raw.fat, 12, 0, 250);
@@ -279,6 +402,8 @@ function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisRes
 
   return {
     isEdible: true,
+    inputKind: 'dish_photo',
+    merchantName,
     dishName,
     components,
     grams,
@@ -413,7 +538,60 @@ async function callSystemGemini(
 }
 
 /**
- * Распознаёт еду по сжатому фото + опциональному описанию состава блюда.
+ * Тихое уточнение КБЖУ позиций брендового заказа по официальным таблицам сети через Google Search Grounding.
+ * При квоте/таймауте (> 7с) без ошибки возвращает исходные уже точные позиции первого прохода.
+ */
+async function refineBrandedOrderWithSearch(
+  merchantName: string,
+  items: RecognizedOrderItem[],
+): Promise<RecognizedOrderItem[]> {
+  if (!merchantName.trim() || items.length === 0) return items;
+  const listText = items
+    .map((it, idx) => `${idx}: ${it.name}${it.portionLabel ? ` (${it.portionLabel})` : ''}`)
+    .join('\n');
+
+  const prompt = `Проверь точные официальные КБЖУ и массу (на 1 единицу/порцию) для сети «${merchantName}» по позициям:
+${listText}
+
+Верни СТРОГО валидный JSON без markdown вида:
+{"items":[{"index":0,"grams":226,"kcal":545,"protein":31,"fat":29,"carbs":40}]}`;
+
+  try {
+    const refined = await callSystemGemini(
+      {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: { temperature: 0.1 },
+      },
+      7500,
+    );
+    const arr = Array.isArray(refined.items) ? refined.items : [];
+    if (arr.length === 0) return items;
+
+    const updated = items.map((it) => ({ ...it }));
+    for (const row of arr) {
+      if (!row || typeof row !== 'object') continue;
+      const r = row as Record<string, unknown>;
+      const idx = clampInt(r.index, -1, 0, updated.length - 1);
+      if (idx < 0 || idx >= updated.length) continue;
+      const cur = updated[idx];
+      const grams = clampInt(r.grams, cur.grams, 5, 2500);
+      const protein = clampInt(r.protein, cur.protein, 0, 200);
+      const fat = clampInt(r.fat, cur.fat, 0, 200);
+      const carbs = clampInt(r.carbs, cur.carbs, 0, 350);
+      const kcal = clampInt(r.kcal, cur.kcal, 0, 3500);
+      if (kcal > 0 || cur.kcal === 0) {
+        updated[idx] = { ...cur, grams, kcal, protein, fat, carbs };
+      }
+    }
+    return updated;
+  } catch {
+    return items;
+  }
+}
+
+/**
+ * Распознаёт еду по сжатому фото ИЛИ скриншоту заказа/чека из фастфуда и доставки.
  * Гарантированно возвращает флаг isEdible и причину отказа для несъедобных объектов.
  */
 export async function analyzeFoodPhoto(
@@ -441,13 +619,15 @@ export async function analyzeFoodPhoto(
       },
     ],
     generationConfig: {
-      temperature: 0.2,
+      temperature: 0.15,
       responseMimeType: 'application/json',
       responseSchema: {
         type: 'OBJECT',
         properties: {
           isEdible: { type: 'BOOLEAN' },
           rejectionReason: { type: 'STRING' },
+          inputKind: { type: 'STRING', enum: ['dish_photo', 'order_screenshot'] },
+          merchantName: { type: 'STRING' },
           dishName: { type: 'STRING' },
           components: { type: 'ARRAY', items: { type: 'STRING' } },
           grams: { type: 'INTEGER' },
@@ -457,10 +637,29 @@ export async function analyzeFoodPhoto(
           carbs: { type: 'INTEGER' },
           confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
           note: { type: 'STRING' },
+          orderItems: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                name: { type: 'STRING' },
+                portionLabel: { type: 'STRING' },
+                qty: { type: 'INTEGER' },
+                grams: { type: 'INTEGER' },
+                unit: { type: 'STRING', enum: ['g', 'ml'] },
+                kcal: { type: 'INTEGER' },
+                protein: { type: 'INTEGER' },
+                fat: { type: 'INTEGER' },
+                carbs: { type: 'INTEGER' },
+              },
+              required: ['name', 'qty', 'grams', 'unit', 'kcal', 'protein', 'fat', 'carbs'],
+            },
+          },
         },
         required: [
           'isEdible',
           'rejectionReason',
+          'inputKind',
           'dishName',
           'components',
           'grams',
@@ -474,7 +673,35 @@ export async function analyzeFoodPhoto(
     },
   });
 
-  return sanitizePhotoResult(raw);
+  const parsed = sanitizePhotoResult(raw);
+
+  // Для редких/незнакомых брендовых заказов (confidence !== 'high') тихо сверяем таблицы через поиск
+  if (
+    parsed.isEdible &&
+    parsed.inputKind === 'order_screenshot' &&
+    parsed.confidence !== 'high' &&
+    parsed.merchantName &&
+    parsed.orderItems &&
+    parsed.orderItems.length > 0
+  ) {
+    const refinedItems = await refineBrandedOrderWithSearch(parsed.merchantName, parsed.orderItems);
+    const sumGrams = refinedItems.reduce((s, it) => s + it.grams * it.qty, 0);
+    const sumKcal = refinedItems.reduce((s, it) => s + it.kcal * it.qty, 0);
+    const sumP = refinedItems.reduce((s, it) => s + it.protein * it.qty, 0);
+    const sumF = refinedItems.reduce((s, it) => s + it.fat * it.qty, 0);
+    const sumC = refinedItems.reduce((s, it) => s + it.carbs * it.qty, 0);
+    return {
+      ...parsed,
+      orderItems: refinedItems,
+      grams: Math.max(10, sumGrams),
+      kcal: sumKcal,
+      protein: sumP,
+      fat: sumF,
+      carbs: sumC,
+    };
+  }
+
+  return parsed;
 }
 
 /**

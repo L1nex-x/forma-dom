@@ -80,7 +80,7 @@ export function computeGearRecommendations(state: AppState): GearRecommendation[
     });
   }
 
-  // 3. Резинки/ленты — дешёвый способ добить заднюю дельту, подтягивания и разминку
+  // 3. Резинки/ленты — доступный способ проработать заднюю дельту, подтягивания и разминку
   if (!hasBands) {
     recs.push({
       id: 'resistance-bands',

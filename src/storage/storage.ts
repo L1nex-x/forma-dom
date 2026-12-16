@@ -63,7 +63,7 @@ import { normalizeHex } from '../utils/colorMath';
 import { getDefaultMealPlanForDate, parseDateKey, toDateKey } from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 15;
+export const CURRENT_SCHEMA_VERSION = 16;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -357,7 +357,13 @@ export function createInitialState(): AppState {
   };
 }
 
-const VALID_SUPPLEMENT_TIMINGS: SupplementTiming[] = ['morning', 'day', 'evening', 'any'];
+const VALID_SUPPLEMENT_TIMINGS: SupplementTiming[] = [
+  'morning',
+  'day',
+  'post_workout',
+  'evening',
+  'any',
+];
 const VALID_SUPPLEMENT_COLORS: SupplementColor[] = [
   'creatine',
   'accent',
@@ -375,7 +381,11 @@ function normalizeSleepLog(raw: unknown): SleepLog | null {
   return buildSleepLog(obj.bedTime, obj.wakeTime);
 }
 
-function normalizeSupplements(raw: unknown, creatineGrams: number): SupplementItem[] {
+function normalizeSupplements(
+  raw: unknown,
+  creatineGrams: number,
+  upgradeLegacyBuiltins = false,
+): SupplementItem[] {
   const defaults = createDefaultSupplements(creatineGrams);
   if (!Array.isArray(raw) || raw.length === 0) return defaults;
 
@@ -391,9 +401,13 @@ function normalizeSupplements(raw: unknown, creatineGrams: number): SupplementIt
     if (typeof obj.id !== 'string' || !obj.id.trim() || typeof obj.name !== 'string') continue;
     const id = obj.id.trim();
     const base = byId.get(id);
-    const timing = VALID_SUPPLEMENT_TIMINGS.includes(obj.timing as SupplementTiming)
-      ? (obj.timing as SupplementTiming)
-      : (base?.timing ?? 'any');
+    // При переходе на v16 обновляем слот времени суток у встроенных добавок на оптимальный (post_workout/day)
+    const timing =
+      upgradeLegacyBuiltins && base
+        ? base.timing
+        : VALID_SUPPLEMENT_TIMINGS.includes(obj.timing as SupplementTiming)
+          ? (obj.timing as SupplementTiming)
+          : (base?.timing ?? 'any');
     const color = VALID_SUPPLEMENT_COLORS.includes(obj.color as SupplementColor)
       ? (obj.color as SupplementColor)
       : (base?.color ?? 'accent');
@@ -1133,9 +1147,16 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     typeof parsed.profile?.startWeightKg === 'number' ? parsed.profile.startWeightKg : 58.5,
   );
   const normalizedProfile = normalizeProfile(parsed.profile, earliestWeightDate, latestWeightKg);
+  const prevSchemaVersion =
+    typeof parsed.schemaVersion === 'number'
+      ? parsed.schemaVersion
+      : typeof parsed.version === 'number'
+        ? parsed.version
+        : 0;
   const normalizedSupplements = normalizeSupplements(
     parsed.supplements,
     normalizedProfile.creatineGrams,
+    prevSchemaVersion < 16,
   ).map((s) => (s.id === 'creatine' ? { ...s, dose: `${normalizedProfile.creatineGrams} г` } : s));
 
   return {
