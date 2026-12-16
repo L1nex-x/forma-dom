@@ -100,20 +100,20 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <span
-                className={`rounded-full px-2 py-0.5 font-mono font-extrabold tabular-nums ${badgeClass}`}
+                className={`rounded-full px-2 py-0.5 metric-inline font-semibold ${badgeClass}`}
               >
                 {matchPercent}%
               </span>
-              <span className="inline-flex items-center gap-1 font-mono text-ink-subtle tabular-nums">
+              <span className="inline-flex items-center gap-1 metric-inline text-ink-subtle">
                 <Clock className="h-3 w-3" />
                 {recipe.prepTime}
               </span>
-              <span className="font-mono text-ink-muted tabular-nums">
+              <span className="metric-inline text-ink-muted">
                 {recipe.kcal} ккал · Б {recipe.protein} г
               </span>
             </div>
 
-            <h3 className="mt-1.5 text-[15px] leading-snug font-extrabold text-ink">
+            <h3 className="mt-1.5 text-[15px] leading-snug font-semibold text-ink">
               {recipe.title}
             </h3>
 
@@ -169,8 +169,8 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
         {open && (
           <div className="mt-3 space-y-3 rounded-[20px] bg-surface p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5 font-mono text-[11px] text-ink-muted tabular-nums">
-                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-extrabold text-accent-bright">
+              <div className="flex flex-wrap gap-1.5 metric-inline text-[11px] text-ink-muted">
+                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold text-accent-bright">
                   {scaledKcal} ккал
                 </span>
                 <span className="rounded-full bg-surface-raised px-2 py-0.5">
@@ -187,7 +187,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
                       key={m}
                       type="button"
                       onClick={() => handleSelectMultiplier(m)}
-                      className={`rounded-full px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums ${
+                      className={`rounded-full px-2 py-1 metric-inline text-[11px] font-semibold ${
                         gramsOverride === null && multiplier === m
                           ? 'bg-accent text-accent-on'
                           : 'text-ink-muted hover:text-ink'
@@ -197,7 +197,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
                     </button>
                   ))}
                 </div>
-                <label className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-subtle">
+                <label className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 metric-inline text-[11px] text-ink-subtle">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -206,7 +206,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
                     onChange={(e) => handleManualGrams(e.target.value)}
                     onBlur={() => setGramsText(String(effectiveGrams))}
                     aria-label="Вес порции рецепта в граммах"
-                    className="w-11 bg-transparent text-center font-mono text-[11px] font-extrabold text-ink tabular-nums focus:outline-none"
+                    className="w-11 bg-transparent text-center metric-inline text-[11px] font-semibold text-ink focus:outline-none"
                   />
                   <span>г</span>
                 </label>
@@ -214,7 +214,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
             </div>
 
             <div>
-              <p className="text-xs font-extrabold text-ink">Ингредиенты</p>
+              <p className="text-xs font-semibold text-ink">Ингредиенты</p>
               <ul className="mt-1.5 space-y-1">
                 {recipe.ingredients.map((ing) => (
                   <li key={ing} className="flex gap-2 text-xs text-ink-muted">
@@ -226,11 +226,11 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
             </div>
 
             <div>
-              <p className="text-xs font-extrabold text-ink">Приготовление</p>
+              <p className="text-xs font-semibold text-ink">Приготовление</p>
               <ol className="mt-1.5 space-y-1.5">
                 {recipe.steps.map((step, i) => (
                   <li key={step} className="flex gap-2 text-xs leading-relaxed text-ink">
-                    <span className="font-mono text-[11px] font-bold text-accent-bright">
+                    <span className="metric-inline text-[11px] font-bold text-accent-bright">
                       {i + 1}.
                     </span>
                     <span>{step}</span>
@@ -247,7 +247,7 @@ const MatchRecipeCard = memo(function MatchRecipeCard({
                   setLoggedJustNow(true);
                   window.setTimeout(() => setLoggedJustNow(false), 1800);
                 }}
-                className={`btn-primary flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                className={`btn-primary flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
                   loggedJustNow ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
                 }`}
               >
@@ -427,7 +427,7 @@ export function RecipeMatcherSection() {
         className="space-y-3 rounded-[24px] bg-surface p-3.5"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
             <ChefHat className="h-4 w-4 text-accent-bright" />
             Блюдо из моих продуктов
           </span>
@@ -503,7 +503,7 @@ export function RecipeMatcherSection() {
         <button
           type="submit"
           disabled={!canGenerate || aiStatus === 'loading'}
-          className="btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on disabled:opacity-45"
+          className="btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on disabled:opacity-45"
         >
           {aiStatus === 'loading' ? (
             <>
@@ -554,15 +554,15 @@ export function RecipeMatcherSection() {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-extrabold text-accent-bright">
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold text-accent-bright">
                   <Sparkles className="h-3 w-3" />
                   Собрано под тебя
                 </span>
-                <span className="inline-flex items-center gap-1 font-mono text-ink-muted tabular-nums">
+                <span className="inline-flex items-center gap-1 metric-inline text-ink-muted">
                   <Clock className="h-3 w-3" />~{aiDish.prepMinutes} мин
                 </span>
               </div>
-              <h3 className="font-display mt-1.5 text-base leading-snug font-extrabold text-ink">
+              <h3 className="font-display mt-1.5 text-base leading-snug font-bold text-ink">
                 {aiDish.dishName}
               </h3>
             </div>
@@ -580,21 +580,21 @@ export function RecipeMatcherSection() {
           </div>
 
           {/* КБЖУ с мгновенным пересчётом от граммов */}
-          <div className="grid grid-cols-4 divide-x divide-line rounded-2xl bg-surface-raised/70 py-2.5 text-center font-mono tabular-nums">
+          <div className="grid grid-cols-4 divide-x divide-line rounded-2xl bg-surface-raised/70 py-2.5 text-center metric-inline">
             <div>
-              <p className="text-base font-extrabold text-accent-bright">{aiKcal}</p>
+              <p className="text-base font-semibold text-accent-bright">{aiKcal}</p>
               <p className="text-[10px] text-ink-subtle">ккал</p>
             </div>
             <div>
-              <p className="text-sm font-extrabold text-ink">{aiProtein} г</p>
+              <p className="text-sm font-semibold text-ink">{aiProtein} г</p>
               <p className="text-[10px] text-ink-subtle">белки</p>
             </div>
             <div>
-              <p className="text-sm font-extrabold text-ink">{aiFat} г</p>
+              <p className="text-sm font-semibold text-ink">{aiFat} г</p>
               <p className="text-[10px] text-ink-subtle">жиры</p>
             </div>
             <div>
-              <p className="text-sm font-extrabold text-ink">{aiCarbs} г</p>
+              <p className="text-sm font-semibold text-ink">{aiCarbs} г</p>
               <p className="text-[10px] text-ink-subtle">углев.</p>
             </div>
           </div>
@@ -606,14 +606,14 @@ export function RecipeMatcherSection() {
               <button
                 type="button"
                 onClick={() => nudgeAiGrams(-50)}
-                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+                className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
               >
                 -50
               </button>
               <button
                 type="button"
                 onClick={() => nudgeAiGrams(-25)}
-                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+                className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
               >
                 -25
               </button>
@@ -625,19 +625,19 @@ export function RecipeMatcherSection() {
                 onChange={(e) => handleAiManualGrams(e.target.value)}
                 onBlur={() => setAiGramsText(String(aiGrams))}
                 aria-label="Точный вес собранного блюда в граммах"
-                className="h-8 w-16 rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                className="h-8 w-16 rounded-xl bg-surface px-2 text-center metric-inline text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               />
               <button
                 type="button"
                 onClick={() => nudgeAiGrams(25)}
-                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+                className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
               >
                 +25
               </button>
               <button
                 type="button"
                 onClick={() => nudgeAiGrams(50)}
-                className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink"
+                className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
               >
                 +50
               </button>
@@ -646,7 +646,7 @@ export function RecipeMatcherSection() {
 
           {aiDish.ingredients.length > 0 && (
             <div>
-              <p className="text-xs font-extrabold text-ink">Ингредиенты</p>
+              <p className="text-xs font-semibold text-ink">Ингредиенты</p>
               <ul className="mt-1.5 space-y-1">
                 {aiDish.ingredients.map((ing) => (
                   <li key={ing} className="flex gap-2 text-xs text-ink-muted">
@@ -660,11 +660,11 @@ export function RecipeMatcherSection() {
 
           {aiDish.steps.length > 0 && (
             <div>
-              <p className="text-xs font-extrabold text-ink">Как приготовить</p>
+              <p className="text-xs font-semibold text-ink">Как приготовить</p>
               <ol className="mt-1.5 space-y-1.5">
                 {aiDish.steps.map((step, i) => (
                   <li key={step} className="flex gap-2 text-xs leading-relaxed text-ink">
-                    <span className="font-mono text-[11px] font-bold text-accent-bright">
+                    <span className="metric-inline text-[11px] font-bold text-accent-bright">
                       {i + 1}.
                     </span>
                     <span>{step}</span>
@@ -679,7 +679,7 @@ export function RecipeMatcherSection() {
           <button
             type="button"
             onClick={handleLogAiDish}
-            className={`btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-xs font-extrabold ${
+            className={`btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-xs font-semibold ${
               aiLoggedJustNow ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
             }`}
           >
@@ -701,7 +701,7 @@ export function RecipeMatcherSection() {
       {/* ==================== 3. МГНОВЕННЫЕ СОВПАДЕНИЯ ИЗ ОФЛАЙН-БАЗЫ (80 РЕЦЕПТОВ) ==================== */}
       <div className="space-y-1">
         <p className="text-[11px] font-bold text-ink-muted">
-          Из офлайн-базы: <span className="font-mono text-ink tabular-nums">{matches.length}</span>{' '}
+          Из офлайн-базы: <span className="metric-inline text-ink">{matches.length}</span>{' '}
           совпадений
         </p>
 

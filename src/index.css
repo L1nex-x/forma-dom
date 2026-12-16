@@ -1,9 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geologica";
-@import "@fontsource-variable/onest";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/wix-madefor-display";
+@import "@fontsource-variable/golos-text";
 
-/* ==================== «Форма» v4.0 — Дизайн-система unslop (8 тем × 12 пресетов + RGB-круг) ==================== */
+/* ==================== «Форма» v5.3 — Дизайн-система unslop (8 тем × 12 пресетов + RGB-круг) ==================== */
 :root {
   color-scheme: dark;
 
@@ -462,9 +461,10 @@ html[data-font-size="large"] {
 
 @theme inline {
   --font-display:
-    "Geologica Variable", "Onest Variable", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "Onest Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    "Wix Madefor Display Variable", "Golos Text Variable", -apple-system, BlinkMacSystemFont,
+    sans-serif;
+  --font-sans: "Golos Text Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
@@ -539,7 +539,12 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-ink);
   font-family: var(--font-sans);
+  font-size-adjust: from-font;
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
   overflow-x: clip;
@@ -547,10 +552,16 @@ body {
 }
 
 h1,
-h2,
+h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 button,
@@ -564,7 +575,33 @@ label {
 }
 
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings:
+    "tnum" 1,
+    "lnum" 1;
+}
+
+/* Выразительные крупные фитнес-метрики (ккал, вес, таймер, готовность) с честными табличными цифрами Golos Text */
+.metric-display {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings:
+    "tnum" 1,
+    "lnum" 1;
+  font-kerning: none;
+  letter-spacing: -0.028em;
+  line-height: 1.04;
+}
+
+/* Компактные инлайн-цифры (повторения, граммы, бейджи, даты) без моноширинной «программистскости» */
+.metric-inline {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings:
+    "tnum" 1,
+    "lnum" 1;
+  font-kerning: none;
+  letter-spacing: -0.01em;
 }
 
 .card-contain {

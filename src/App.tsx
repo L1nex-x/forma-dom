@@ -2,7 +2,7 @@ import { Settings, Sparkles, User } from 'lucide-react';
 import { startTransition, useCallback, useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { TimerProvider } from './context/TimerContext';
-import { getScheduleForWeekday } from './data/workouts';
+import { resolveWorkoutTabTarget } from './data/workouts';
 import { BottomNav } from './design-system/BottomNav';
 import { BrandMark } from './design-system/BrandMark';
 import { ParticleLayer } from './design-system/ParticleLayer';
@@ -22,6 +22,7 @@ import { isNativeApp, registerAndroidBackHandler } from './storage/native';
 import { APP_VERSION, type AppUpdateInfo, checkForAppUpdate } from './storage/updater';
 import type { TabId, WorkoutId } from './types/app';
 import { getLatestWeightKg } from './utils/autoNorms';
+import { isActiveSessionFromToday, parseDateKey } from './utils/dates';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -29,8 +30,9 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 function AppShell() {
-  const { state, todayKey } = useApp();
+  const { state, todayKey, syncTodayKey } = useApp();
   const [activeTab, setActiveTab] = useState<TabId>('today');
+  const [workoutVisitNonce, setWorkoutVisitNonce] = useState(0);
   const [nutritionTab, setNutritionTab] = useState<NutritionTab>('log');
   const [nutritionFocusSignal, setNutritionFocusSignal] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -53,34 +55,25 @@ function AppShell() {
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null);
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false);
 
-  const resolveTodayWorkoutTarget = useCallback((): {
-    workoutId: WorkoutId;
-    restWeekday: number | null;
-  } => {
-    const todaySched = getScheduleForWeekday(new Date().getDay());
-    return {
-      workoutId: todaySched.workoutId ?? 'upper1',
-      restWeekday: todaySched.workoutId === null ? todaySched.weekdayIndex : null,
-    };
-  }, []);
+  const todayActiveSession = isActiveSessionFromToday(state.activeSession, todayKey)
+    ? state.activeSession
+    : null;
 
-  const [selectedWorkoutId, setSelectedWorkoutId] = useState<WorkoutId>(() => {
-    if (state.activeSession) return state.activeSession.workoutId;
-    return getScheduleForWeekday(new Date().getDay()).workoutId ?? 'upper1';
-  });
-  const [selectedRestWeekday, setSelectedRestWeekday] = useState<number | null>(() => {
-    if (state.activeSession) return null;
-    const todaySched = getScheduleForWeekday(new Date().getDay());
-    return todaySched.workoutId === null ? todaySched.weekdayIndex : null;
-  });
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<WorkoutId>(
+    () => resolveWorkoutTabTarget(state.activeSession, new Date()).workoutId,
+  );
+  const [selectedRestWeekday, setSelectedRestWeekday] = useState<number | null>(
+    () => resolveWorkoutTabTarget(state.activeSession, new Date()).restWeekday,
+  );
 
-  // При смене календарной даты (если нет незавершённой тренировки) автоматически переключаемся на новый сегодняшний день
+  // При смене календарной даты (если нет сессии, начатой именно сегодня) автоматически переключаемся на новый сегодняшний день
   useEffect(() => {
-    if (state.activeSession) return;
-    const target = resolveTodayWorkoutTarget();
+    const target = resolveWorkoutTabTarget(todayActiveSession, parseDateKey(todayKey));
+    if (target.preservedActiveSession) return;
     setSelectedWorkoutId(target.workoutId);
     setSelectedRestWeekday(target.restWeekday);
-  }, [todayKey, state.activeSession, resolveTodayWorkoutTarget]);
+    setWorkoutVisitNonce((n) => n + 1);
+  }, [todayKey, todayActiveSession]);
 
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
@@ -170,6 +163,16 @@ function AppShell() {
     startTransition(() => {
       setSelectedWorkoutId(workoutId);
       setSelectedRestWeekday(null);
+      setWorkoutVisitNonce((n) => n + 1);
+      setActiveTab('workout');
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
+  const handleGoToRestDay = useCallback((weekdayIndex: number) => {
+    startTransition(() => {
+      setSelectedRestWeekday(weekdayIndex);
+      setWorkoutVisitNonce((n) => n + 1);
       setActiveTab('workout');
     });
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -177,22 +180,24 @@ function AppShell() {
 
   const handleSelectTab = useCallback(
     (tab: TabId) => {
+      const freshTodayKey = syncTodayKey();
       startTransition(() => {
         if (tab === 'workout') {
-          if (state.activeSession) {
-            setSelectedWorkoutId(state.activeSession.workoutId);
-            setSelectedRestWeekday(null);
-          } else {
-            const target = resolveTodayWorkoutTarget();
-            setSelectedWorkoutId(target.workoutId);
-            setSelectedRestWeekday(target.restWeekday);
-          }
+          const target = resolveWorkoutTabTarget(
+            isActiveSessionFromToday(state.activeSession, freshTodayKey)
+              ? state.activeSession
+              : null,
+            new Date(),
+          );
+          setSelectedWorkoutId(target.workoutId);
+          setSelectedRestWeekday(target.restWeekday);
+          setWorkoutVisitNonce((n) => n + 1);
         }
         setActiveTab(tab);
       });
       window.scrollTo({ top: 0, behavior: 'instant' });
     },
-    [state.activeSession, resolveTodayWorkoutTarget],
+    [state.activeSession, syncTodayKey],
   );
 
   const handleOpenFreeFood = useCallback(() => {
@@ -253,7 +258,7 @@ function AppShell() {
               className="flex min-w-0 items-center gap-2.5 text-left transition-transform duration-100 active:scale-[0.97]"
             >
               <BrandMark className="h-8 w-8 shrink-0 rounded-[10px]" />
-              <span className="font-display truncate text-[17px] leading-none font-extrabold tracking-[-0.02em] text-ink">
+              <span className="font-display truncate text-[18px] leading-none font-bold tracking-[-0.025em] text-ink">
                 Форма
               </span>
             </button>
@@ -263,7 +268,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => setUpdateSheetOpen(true)}
-                  className="btn-subtle inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-extrabold text-accent-bright"
+                  className="btn-subtle inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-semibold text-accent-bright"
                 >
                   <Sparkles className="h-3.5 w-3.5" />v{availableUpdate.version}
                 </button>
@@ -276,7 +281,7 @@ function AppShell() {
                 aria-label="Профиль тела и спортивный опыт"
               >
                 <User className="h-4 w-4 text-accent-bright" />
-                <span className="font-mono text-xs font-extrabold tabular-nums">
+                <span className="metric-inline text-[12.5px] font-semibold">
                   {currentWeightKg.toFixed(1).replace('.', ',')} кг
                 </span>
               </button>
@@ -304,6 +309,7 @@ function AppShell() {
             {activeTab === 'today' && (
               <TodayPage
                 onGoToWorkout={handleGoToWorkout}
+                onGoToRestDay={handleGoToRestDay}
                 onGoToTab={handleSelectTab}
                 onOpenFreeFood={handleOpenFreeFood}
                 onOpenPhotoScanner={handleOpenPhotoScanner}
@@ -315,6 +321,7 @@ function AppShell() {
                 onSelectWorkoutId={setSelectedWorkoutId}
                 selectedRestWeekday={selectedRestWeekday}
                 onSelectRestWeekday={setSelectedRestWeekday}
+                visitNonce={workoutVisitNonce}
               />
             )}
             {activeTab === 'nutrition' && (
@@ -341,7 +348,7 @@ function AppShell() {
         <BottomNav
           activeTab={activeTab}
           onSelect={handleSelectTab}
-          hasActiveWorkout={state.activeSession !== null}
+          hasActiveWorkout={todayActiveSession !== null}
         />
 
         {/* Шторка ИИ-распознавания еды по фото */}

@@ -23,8 +23,8 @@ export const MilestonesCard = memo(function MilestonesCard({ milestones }: Miles
   return (
     <section className="card-contain border-t border-line pt-5">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-display text-lg font-extrabold text-ink">Вехи развития</h2>
-        <span className="font-mono text-[11px] font-semibold text-ink-subtle tabular-nums">
+        <h2 className="font-display text-lg font-bold text-ink">Вехи развития</h2>
+        <span className="metric-inline text-[11px] font-semibold text-ink-subtle">
           {milestones.length}
         </span>
       </div>
@@ -43,10 +43,10 @@ export const MilestonesCard = memo(function MilestonesCard({ milestones }: Miles
               }`}
             />
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] leading-snug font-extrabold text-ink">{item.title}</p>
+              <p className="text-[13px] leading-snug font-semibold text-ink">{item.title}</p>
               <p className="mt-0.5 text-[11px] text-ink-muted">{item.detail}</p>
             </div>
-            <span className="shrink-0 font-mono text-[10.5px] font-semibold text-ink-subtle tabular-nums">
+            <span className="shrink-0 metric-inline text-[10.5px] font-semibold text-ink-subtle">
               {formatShortDate(item.dateKey)}
             </span>
           </li>

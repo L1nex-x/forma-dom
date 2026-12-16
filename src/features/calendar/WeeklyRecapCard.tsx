@@ -31,9 +31,9 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
   return (
     <section className="card-contain space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-extrabold text-ink">Итоги за 7 дней</h2>
+        <h2 className="font-display text-lg font-bold text-ink">Итоги за 7 дней</h2>
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums ${
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 metric-inline text-[11px] font-semibold ${
             sickActive ? 'bg-pause-soft text-pause-bright' : 'bg-accent-soft text-accent-bright'
           }`}
         >
@@ -49,10 +49,10 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
             <span className="text-[11px] font-bold text-ink-muted">Тренировки</span>
             <Dumbbell className="h-3.5 w-3.5 text-sage" />
           </div>
-          <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
+          <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
             {stats.workoutsCount}
           </p>
-          <p className="mt-1 font-mono text-[10.5px] text-ink-subtle tabular-nums">
+          <p className="mt-1 metric-inline text-[10.5px] text-ink-subtle">
             {stats.totalSets} подх. · {stats.totalReps} повт.
           </p>
         </div>
@@ -62,10 +62,10 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
             <span className="text-[11px] font-bold text-ink-muted">Питание / день</span>
             <Utensils className="h-3.5 w-3.5 text-accent-bright" />
           </div>
-          <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
+          <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
             {stats.avgKcal > 0 ? stats.avgKcal : '—'}
           </p>
-          <p className="mt-1 font-mono text-[10.5px] text-ink-subtle tabular-nums">
+          <p className="mt-1 metric-inline text-[10.5px] text-ink-subtle">
             {stats.avgProtein > 0 ? `Б ~${stats.avgProtein} г` : 'нет записей'}
           </p>
         </div>
@@ -78,7 +78,7 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
               <Pill className="h-3.5 w-3.5 text-creatine-bright" />
             </div>
           </div>
-          <p className="mt-1.5 font-mono text-lg leading-none font-extrabold text-ink tabular-nums">
+          <p className="mt-1.5 metric-display text-lg leading-none font-bold text-ink">
             {stats.waterGoalDays}/7 · {stats.creatineDays}/7
           </p>
           <p className="mt-1.5 text-[10.5px] text-ink-subtle">вода · креатин</p>
@@ -89,7 +89,7 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
             <span className="text-[11px] font-bold text-ink-muted">Вес за неделю</span>
             <TrendingUp className="h-3.5 w-3.5 text-accent-bright" />
           </div>
-          <p className="mt-1.5 font-mono text-xl leading-none font-extrabold text-ink tabular-nums">
+          <p className="mt-1.5 metric-display text-xl leading-none font-bold text-ink">
             {deltaText}
           </p>
           <p className="mt-1.5 text-[10.5px] text-ink-subtle">ориентир +0,3–0,4</p>
@@ -103,8 +103,8 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
             <BedDouble className="h-4 w-4" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-extrabold text-ink">Средний сон за неделю</p>
-            <p className="font-mono text-[10.5px] whitespace-nowrap text-ink-subtle tabular-nums">
+            <p className="text-xs font-semibold text-ink">Средний сон за неделю</p>
+            <p className="metric-inline text-[10.5px] whitespace-nowrap text-ink-subtle">
               {stats.trackedSleepDays > 0
                 ? `${stats.trackedSleepDays} дн. · норма 7–9 ч`
                 : 'запиши сон на «Сегодня»'}
@@ -112,14 +112,14 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="font-mono text-base font-extrabold text-ink tabular-nums">
+          <span className="metric-inline text-base font-semibold text-ink">
             {stats.avgSleepMinutes !== null
               ? formatSleepDuration(stats.avgSleepMinutes, true)
               : '—'}
           </span>
           {avgSleepQuality && (
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${avgSleepQuality.badgeClass}`}
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${avgSleepQuality.badgeClass}`}
             >
               {avgSleepQuality.label}
             </span>

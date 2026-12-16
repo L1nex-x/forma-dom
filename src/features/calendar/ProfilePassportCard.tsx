@@ -51,7 +51,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           className="min-w-0 flex-1 text-left transition-transform duration-100 active:scale-[0.99]"
         >
           <p className="text-[13px] font-bold text-accent-bright">{profile.goalTitle}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11.5px] text-ink-muted tabular-nums">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 metric-inline text-[11.5px] text-ink-muted">
             <span>
               {profile.age} лет · {profile.heightCm.toFixed(1).replace('.', ',')} см ·{' '}
               {profile.workoutsPerWeek ?? 4} тр./нед
@@ -85,11 +85,11 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
             <RollingNumber
               value={currentWeightKg}
               decimals={1}
-              className="font-mono text-[44px] leading-none font-extrabold tracking-[-0.03em] text-ink"
+              className="metric-display text-[44px] leading-none font-bold text-ink"
             />
-            <span className="text-sm font-bold text-ink-muted">кг</span>
+            <span className="text-sm font-medium text-ink-muted">кг</span>
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-extrabold whitespace-nowrap tabular-nums ${
+              className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 metric-inline text-[11px] font-semibold whitespace-nowrap ${
                 deltaKg > 0
                   ? 'bg-sage-soft text-sage'
                   : deltaKg < 0
@@ -107,10 +107,10 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
         </div>
 
         <div className="shrink-0 text-right">
-          <span className="block font-mono text-base font-extrabold whitespace-nowrap text-accent-bright tabular-nums">
+          <span className="block metric-inline text-base font-semibold whitespace-nowrap text-accent-bright">
             {inGoalRange ? 'В цели!' : `${progressPct}% пути`}
           </span>
-          <span className="block font-mono text-[10.5px] whitespace-nowrap text-ink-subtle">
+          <span className="block metric-inline text-[10.5px] whitespace-nowrap text-ink-subtle">
             {profile.weeklyRateLabel}
           </span>
         </div>
@@ -134,7 +134,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           />
         </div>
 
-        <div className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums">
+        <div className="mt-2 flex items-center justify-between metric-inline text-[11px]">
           <span className="text-ink-subtle">
             Старт <strong className="text-ink">{start.toFixed(1).replace('.', ',')} кг</strong>
           </span>
@@ -148,15 +148,15 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
       </div>
 
       {/* 3 ориентира через шёпотные вертикальные hairlines (Linear / WHOOP style, без коробки) */}
-      <div className="mt-4 grid grid-cols-3 divide-x divide-line border-y border-line py-3 text-center font-mono tabular-nums">
+      <div className="mt-4 grid grid-cols-3 divide-x divide-line border-y border-line py-3 text-center metric-inline">
         <div className="min-w-0 px-1">
-          <span className="block text-xs font-extrabold text-ink">
+          <span className="block text-xs font-semibold text-ink">
             {profile.kcalMin}–{profile.kcalMax}
           </span>
           <span className="mt-0.5 block text-[10.5px] text-ink-subtle">ккал / день</span>
         </div>
         <div className="min-w-0 px-1">
-          <span className="block text-xs font-extrabold text-accent-bright">
+          <span className="block text-xs font-semibold text-accent-bright">
             {profile.proteinMin}–{profile.proteinMax} г
           </span>
           <span className="mt-0.5 block text-[10.5px] text-ink-subtle">
@@ -164,7 +164,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           </span>
         </div>
         <div className="min-w-0 px-1">
-          <span className="block text-xs font-extrabold text-water-bright">
+          <span className="block text-xs font-semibold text-water-bright">
             {profile.waterLiters.toFixed(1).replace('.', ',')} л · {profile.creatineGrams} г
           </span>
           <span className="mt-0.5 block text-[10.5px] text-ink-subtle">вода · креатин · авто</span>

@@ -200,7 +200,7 @@ export function ExercisePickerModal({
               onSubmit={handleCreateCustom}
               className="animate-reveal space-y-2.5 rounded-2xl bg-surface-raised/70 p-3.5"
             >
-              <p className="text-xs font-extrabold text-ink">Новое упражнение</p>
+              <p className="text-xs font-semibold text-ink">Новое упражнение</p>
               <input
                 type="text"
                 required
@@ -238,7 +238,7 @@ export function ExercisePickerModal({
                     max={6}
                     value={customSets}
                     onChange={(e) => setCustomSets(Number(e.target.value) || 3)}
-                    className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 metric-inline text-xs text-ink"
                   />
                 </label>
                 <label className="text-[11px] font-semibold text-ink-muted">
@@ -249,7 +249,7 @@ export function ExercisePickerModal({
                     max={120}
                     value={customReps}
                     onChange={(e) => setCustomReps(Number(e.target.value) || 12)}
-                    className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                    className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 metric-inline text-xs text-ink"
                   />
                 </label>
                 <div className="flex flex-col justify-end">
@@ -266,7 +266,7 @@ export function ExercisePickerModal({
               </div>
               <button
                 type="submit"
-                className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+                className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on"
               >
                 Создать и выбрать
               </button>
@@ -325,7 +325,8 @@ export function ExercisePickerModal({
 
           <div className="flex items-center justify-between text-[11px] font-semibold text-ink-subtle">
             <span>
-              Показано: <strong className="font-mono text-ink">{filteredExercises.length}</strong>
+              Показано:{' '}
+              <strong className="metric-inline text-ink">{filteredExercises.length}</strong>
             </span>
             {(equipmentFilter !== 'all' || groupFilter !== 'all' || search.trim()) && (
               <button
@@ -370,7 +371,7 @@ export function ExercisePickerModal({
                       )}
                     </div>
                     <p className="mt-0.5 text-sm leading-snug font-bold text-ink">{ex.name}</p>
-                    <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
+                    <p className="mt-0.5 metric-inline text-[11px] text-ink-subtle">
                       {ex.sets} × {ex.repsLabel} · {ex.restSeconds}с
                     </p>
                   </div>

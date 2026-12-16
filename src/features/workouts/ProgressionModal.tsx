@@ -29,16 +29,16 @@ export function ProgressionModal({ open, onClose }: ProgressionModalProps) {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-[11px] font-bold text-accent-bright">
+                      <span className="metric-inline text-[11px] font-bold text-accent-bright">
                         {stage.period}
                       </span>
                       {isCurrent && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold text-accent-on">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-on">
                           <Check className="h-3 w-3" /> Текущая
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-1 text-sm font-extrabold text-ink">{stage.title}</h3>
+                    <h3 className="mt-1 text-sm font-semibold text-ink">{stage.title}</h3>
                   </div>
                   <TrendingUp
                     className={`h-4 w-4 shrink-0 ${isCurrent ? 'text-accent-bright' : 'text-ink-subtle'}`}

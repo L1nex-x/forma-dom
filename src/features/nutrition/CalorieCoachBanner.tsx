@@ -41,7 +41,7 @@ export const CalorieCoachBanner = memo(function CalorieCoachBanner({
               )}
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-extrabold text-ink">{insight.title}</p>
+              <p className="text-xs font-semibold text-ink">{insight.title}</p>
               <p className="mt-0.5 text-[11.5px] leading-snug text-ink-muted">{insight.detail}</p>
             </div>
           </div>
@@ -58,7 +58,7 @@ export const CalorieCoachBanner = memo(function CalorieCoachBanner({
         <button
           type="button"
           onClick={() => onApply(insight.deltaKcal, insight.deltaProtein, insight.detail)}
-          className="btn-primary mt-2.5 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+          className="btn-primary mt-2.5 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on"
         >
           <Sparkles className="h-3.5 w-3.5" />
           {btnLabel}
@@ -83,7 +83,7 @@ export const CalorieCoachBanner = memo(function CalorieCoachBanner({
         <CheckCircle2 className="h-3.5 w-3.5" />
       </span>
       <div className="min-w-0">
-        <p className="font-extrabold text-ink">{insight.title}</p>
+        <p className="font-semibold text-ink">{insight.title}</p>
         <p className="mt-0.5 text-[11px] leading-snug text-ink-muted">{insight.detail}</p>
       </div>
     </div>

@@ -1,7 +1,7 @@
 {
   "name": "forma-pwa",
   "private": true,
-  "version": "5.2.0",
+  "version": "5.3.0",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {
@@ -10,7 +10,8 @@
     "build:android": "tsc -b && vite build --mode capacitor",
     "cap:sync": "cap sync android",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "check": "biome check ."
+    "check": "biome check .",
+    "test:weekday": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/weekday-selection.test.ts'); } finally { await s.close(); }\""
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^8.0.1",
@@ -19,9 +20,8 @@
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/status-bar": "^9.0.2",
     "@capgo/capacitor-updater": "^9.1.1",
-    "@fontsource-variable/geologica": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.2.5",
-    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource-variable/golos-text": "^5.3.1",
+    "@fontsource-variable/wix-madefor-display": "^5.3.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

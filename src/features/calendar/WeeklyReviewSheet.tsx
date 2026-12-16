@@ -68,14 +68,12 @@ function MiniMetricRing({ ring }: { ring: WeeklyMetricRing }) {
             className="ring-stroke-smooth"
           />
         </svg>
-        <span className="absolute font-mono text-[11px] font-extrabold text-ink tabular-nums">
+        <span className="absolute metric-inline text-[11px] font-semibold text-ink">
           {Math.round(clamped * 100)}%
         </span>
       </div>
-      <p className="mt-1.5 text-[11px] font-extrabold text-ink">{ring.label}</p>
-      <p className="font-mono text-[10.5px] font-bold text-accent-bright tabular-nums">
-        {ring.valueText}
-      </p>
+      <p className="mt-1.5 text-[11px] font-semibold text-ink">{ring.label}</p>
+      <p className="metric-inline text-[10.5px] font-bold text-accent-bright">{ring.valueText}</p>
       <p className="truncate text-[9.5px] text-ink-subtle">{ring.subText}</p>
     </div>
   );
@@ -164,7 +162,7 @@ export function WeeklyReviewSheet({
                       setAiComment(null);
                       setAiError(null);
                     }}
-                    className={`rounded-xl py-1.5 text-[11px] font-extrabold transition-transform duration-100 active:scale-[0.95] ${
+                    className={`rounded-xl py-1.5 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.95] ${
                       active ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
                     }`}
                   >
@@ -188,7 +186,7 @@ export function WeeklyReviewSheet({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-display text-base leading-snug font-extrabold text-ink">
+                  <p className="font-display text-base leading-snug font-bold text-ink">
                     {review.verdictTitle}
                   </p>
                   <p className="mt-1 text-xs leading-snug text-ink-muted">
@@ -196,7 +194,7 @@ export function WeeklyReviewSheet({
                   </p>
                 </div>
                 {review.hasAnyData && (
-                  <span className="shrink-0 rounded-2xl bg-surface px-3 py-1.5 font-mono text-base font-extrabold text-ink tabular-nums">
+                  <span className="shrink-0 rounded-2xl bg-surface px-3 py-1.5 metric-inline text-base font-semibold text-ink">
                     {review.overallScore}
                   </span>
                 )}
@@ -214,7 +212,7 @@ export function WeeklyReviewSheet({
             <div className="space-y-2.5">
               {review.wins.length > 0 && (
                 <section className="rounded-[20px] bg-surface-raised/65 p-3.5">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sage">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage">
                     <Award className="h-3.5 w-3.5" />
                     Сильные стороны
                   </p>
@@ -231,7 +229,7 @@ export function WeeklyReviewSheet({
 
               {review.growth.length > 0 && (
                 <section className="rounded-[20px] bg-surface-raised/65 p-3.5">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-accent-bright">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-bright">
                     <TrendingUp className="h-3.5 w-3.5" />
                     Прогресс за неделю
                   </p>
@@ -248,7 +246,7 @@ export function WeeklyReviewSheet({
 
               {review.gaps.length > 0 && (
                 <section className="rounded-[20px] bg-surface-raised/65 p-3.5">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-terracotta">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta">
                     <TrendingDown className="h-3.5 w-3.5" />
                     Зоны внимания
                   </p>
@@ -264,7 +262,7 @@ export function WeeklyReviewSheet({
               )}
 
               <section className="rounded-[20px] bg-accent-soft/65 p-3.5">
-                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-accent-bright">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-bright">
                   <Compass className="h-3.5 w-3.5" />
                   Фокус на следующую неделю
                 </p>
@@ -280,7 +278,7 @@ export function WeeklyReviewSheet({
 
               {/* Предметный блок «Что стоит предпринять» (инвентарь и добавки по цифрам недели) */}
               <section className="space-y-2.5 rounded-[22px] bg-surface-raised/75 p-3.5">
-                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
                   <Lightbulb className="h-3.5 w-3.5 text-accent-bright" />
                   Что стоит предпринять
                 </p>
@@ -297,7 +295,7 @@ export function WeeklyReviewSheet({
                         <div key={step.id} className="rounded-2xl bg-surface p-3">
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                                 step.kind === 'supplement'
                                   ? 'bg-creatine-soft text-creatine-bright'
                                   : step.kind === 'gear'
@@ -320,13 +318,13 @@ export function WeeklyReviewSheet({
                               </span>
                             )}
                             {step.spec && (
-                              <span className="font-mono text-[10px] font-bold text-accent-bright">
+                              <span className="metric-inline text-[10px] font-bold text-accent-bright">
                                 {step.spec}
                               </span>
                             )}
                           </div>
 
-                          <p className="mt-1.5 text-xs font-extrabold text-ink">{step.title}</p>
+                          <p className="mt-1.5 text-xs font-semibold text-ink">{step.title}</p>
                           <p className="mt-1 text-[11.5px] leading-snug text-ink-muted">
                             {step.detail}
                           </p>
@@ -345,7 +343,7 @@ export function WeeklyReviewSheet({
                               <button
                                 type="button"
                                 onClick={() => toggleSupplementEnabled(suppObj.id)}
-                                className={`inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-extrabold ${
+                                className={`inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold ${
                                   suppEnabled
                                     ? 'bg-sage-soft text-sage'
                                     : 'btn-primary bg-accent text-accent-on'
@@ -405,7 +403,7 @@ export function WeeklyReviewSheet({
             <div className="space-y-2">
               {aiComment ? (
                 <div className="animate-reveal rounded-[20px] bg-surface-raised p-3.5">
-                  <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-accent-bright">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-accent-bright">
                     <Sparkles className="h-3.5 w-3.5" />
                     Личный разбор от ИИ-тренера
                   </p>
@@ -416,7 +414,7 @@ export function WeeklyReviewSheet({
                   type="button"
                   disabled={aiLoading}
                   onClick={() => void handleRequestAiReview()}
-                  className="btn-subtle flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-extrabold text-ink disabled:opacity-55"
+                  className="btn-subtle flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-semibold text-ink disabled:opacity-55"
                 >
                   {aiLoading ? (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />

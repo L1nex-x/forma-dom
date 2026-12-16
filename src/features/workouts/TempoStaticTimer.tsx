@@ -117,14 +117,12 @@ export const StaticHoldTimer = memo(function StaticHoldTimer({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Timer className="h-4 w-4 text-sage" />
-          <span className="font-mono text-lg leading-none font-extrabold text-ink tabular-nums">
+          <span className="metric-display text-lg leading-none font-bold text-ink">
             {elapsedSec}с
           </span>
-          <span className="font-mono text-xs font-bold text-ink-muted tabular-nums">
-            / {safeTarget}с
-          </span>
+          <span className="metric-inline text-xs font-bold text-ink-muted">/ {safeTarget}с</span>
           {reachedTarget && (
-            <span className="rounded-full bg-sage px-2 py-0.5 font-mono text-[10px] font-extrabold text-sage-on tabular-nums">
+            <span className="rounded-full bg-sage px-2 py-0.5 metric-inline text-[10px] font-semibold text-sage-on">
               {overtime > 0 ? `+${overtime}с` : 'Цель!'}
             </span>
           )}
@@ -134,7 +132,7 @@ export const StaticHoldTimer = memo(function StaticHoldTimer({
           <button
             type="button"
             onClick={handleToggle}
-            className="btn-primary inline-flex h-8 items-center gap-1 rounded-full bg-sage px-3 text-xs font-extrabold text-sage-on"
+            className="btn-primary inline-flex h-8 items-center gap-1 rounded-full bg-sage px-3 text-xs font-semibold text-sage-on"
           >
             {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             {running ? 'Пауза' : elapsedSec > 0 ? 'Дальше' : 'Старт'}
@@ -145,7 +143,7 @@ export const StaticHoldTimer = memo(function StaticHoldTimer({
               <button
                 type="button"
                 onClick={handleCommit}
-                className="btn-subtle inline-flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 text-xs font-extrabold text-sage"
+                className="btn-subtle inline-flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 text-xs font-semibold text-sage"
                 title="Записать время в текущий подход"
               >
                 <Check className="h-3.5 w-3.5 stroke-[3]" />В сет
@@ -342,10 +340,10 @@ export const TempoMetronome = memo(function TempoMetronome({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Gauge className="h-3.5 w-3.5 text-accent-bright" />
-          <span className="text-xs font-extrabold text-ink">
+          <span className="text-xs font-semibold text-ink">
             {running ? `${PHASE_LABELS[phase]} · ${phaseSecLeft}с` : `Темп ${cfg.label}`}
           </span>
-          <span className="font-mono text-[11px] font-extrabold text-accent-bright tabular-nums">
+          <span className="metric-inline text-[11px] font-semibold text-accent-bright">
             · Повт: {repsDone}
           </span>
         </div>
@@ -357,7 +355,7 @@ export const TempoMetronome = memo(function TempoMetronome({
                 key={id}
                 type="button"
                 onClick={() => handleSelectPreset(id)}
-                className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-extrabold tabular-nums ${
+                className={`rounded-full px-2 py-0.5 metric-inline text-[10.5px] font-semibold ${
                   preset === id
                     ? 'bg-accent text-accent-on'
                     : 'bg-surface text-ink-muted hover:text-ink'
@@ -370,7 +368,7 @@ export const TempoMetronome = memo(function TempoMetronome({
           <button
             type="button"
             onClick={handleToggle}
-            className="btn-primary ml-1 inline-flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-xs font-extrabold text-accent-on"
+            className="btn-primary ml-1 inline-flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-xs font-semibold text-accent-on"
           >
             {running ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
             {running ? 'Стоп' : 'Старт'}
@@ -380,7 +378,7 @@ export const TempoMetronome = memo(function TempoMetronome({
             <button
               type="button"
               onClick={handleApply}
-              className="btn-subtle inline-flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 text-xs font-extrabold text-sage"
+              className="btn-subtle inline-flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 text-xs font-semibold text-sage"
             >
               <Check className="h-3.5 w-3.5 stroke-[3]" />В сет
             </button>
@@ -398,7 +396,7 @@ export const TempoMetronome = memo(function TempoMetronome({
             style={{ transform: 'scaleX(0)' }}
           />
         </div>
-        <span className="shrink-0 font-mono text-[10px] font-bold text-ink-subtle tabular-nums">
+        <span className="shrink-0 metric-inline text-[10px] font-bold text-ink-subtle">
           цикл {cycleSec}с
         </span>
       </div>

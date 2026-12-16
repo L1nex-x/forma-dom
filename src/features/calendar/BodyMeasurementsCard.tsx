@@ -164,7 +164,7 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Ruler className="h-4 w-4 shrink-0 text-accent-bright" />
-          <h2 className="text-sm font-extrabold text-ink">Замеры тела (см)</h2>
+          <h2 className="text-sm font-semibold text-ink">Замеры тела (см)</h2>
         </div>
         <button
           type="button"
@@ -197,15 +197,15 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
                 }`}
               >
                 <span className="block text-[11px] font-semibold text-ink-subtle">{m.label}</span>
-                <div className="mt-1 flex items-baseline gap-1 font-mono tabular-nums">
-                  <span className="text-base font-extrabold text-ink">
+                <div className="mt-1 flex items-baseline gap-1 metric-inline">
+                  <span className="text-base font-semibold text-ink">
                     {st.latest.toFixed(1).replace('.', ',')}
                   </span>
                   <span className="text-[10px] text-ink-muted">см</span>
                 </div>
                 {st.delta !== null && (
                   <span
-                    className={`mt-1 inline-block font-mono text-[10.5px] font-bold tabular-nums ${
+                    className={`mt-1 inline-block metric-inline text-[10.5px] font-bold ${
                       st.delta > 0
                         ? m.key === 'waistCm'
                           ? 'text-accent-bright'
@@ -237,8 +237,8 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
       {miniChart && (
         <div className="rounded-2xl bg-surface-raised/55 p-3">
           <div className="flex items-baseline justify-between gap-2 text-[11px]">
-            <span className="font-extrabold text-ink">{activeDef.label} · динамика</span>
-            <span className="font-mono font-bold text-accent-bright tabular-nums">
+            <span className="font-semibold text-ink">{activeDef.label} · динамика</span>
+            <span className="metric-inline font-bold text-accent-bright">
               {miniChart.first.val.toFixed(1).replace('.', ',')} →{' '}
               {miniChart.last.val.toFixed(1).replace('.', ',')} см
             </span>
@@ -276,7 +276,7 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
               />
             ))}
           </svg>
-          <div className="mt-0.5 flex justify-between font-mono text-[10px] text-ink-subtle tabular-nums">
+          <div className="mt-0.5 flex justify-between metric-inline text-[10px] text-ink-subtle">
             <span>{formatShortDate(miniChart.first.dateKey)}</span>
             <span>{formatShortDate(miniChart.last.dateKey)}</span>
           </div>
@@ -299,14 +299,14 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
                   value={values[m.key]}
                   onChange={(e) => setValues((prev) => ({ ...prev, [m.key]: e.target.value }))}
                   placeholder={m.placeholder}
-                  className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="mt-1 min-h-9 w-full rounded-xl bg-surface px-3 metric-inline text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </label>
             ))}
           </div>
           <button
             type="submit"
-            className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+            className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on"
           >
             Сохранить
           </button>
@@ -329,10 +329,10 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
                   className="flex items-center justify-between gap-2 rounded-2xl bg-surface-raised/50 px-3 py-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <span className="font-mono font-bold text-ink-subtle tabular-nums">
+                    <span className="metric-inline font-bold text-ink-subtle">
                       {formatShortDate(entry.dateKey)}
                     </span>
-                    <span className="ml-2 font-mono text-[11px] text-ink">
+                    <span className="ml-2 metric-inline text-[11px] text-ink">
                       {summaryParts.join(' · ')}
                     </span>
                   </div>

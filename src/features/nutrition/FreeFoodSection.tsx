@@ -166,7 +166,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
               </span>
             )}
           </div>
-          <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+          <p className="mt-0.5 metric-inline text-[11px] text-ink-muted">
             {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
           </p>
           {entry.components && entry.components.length > 0 && (
@@ -207,7 +207,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
         >
           <Minus className="h-3 w-3" />
         </button>
-        <label className="inline-flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 font-mono text-xs text-ink-subtle">
+        <label className="inline-flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 metric-inline text-xs text-ink-subtle">
           <input
             type="text"
             inputMode="numeric"
@@ -216,7 +216,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
             onChange={(e) => handleGramsInput(e.target.value)}
             onBlur={() => setGramsText(String(entry.grams))}
             aria-label={`Количество ${entry.name} в ${entry.isLiquid ? 'миллилитрах' : 'граммах'}`}
-            className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
+            className="w-12 bg-transparent text-center metric-inline text-xs font-semibold text-ink focus:outline-none"
           />
           <span>{entry.isLiquid ? 'мл' : 'г'}</span>
         </label>
@@ -253,6 +253,13 @@ export function FreeFoodSection({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
+  const isFirstInputEffectRef = useRef(true);
+  const [entriesReady, setEntriesReady] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setEntriesReady(true), 45);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const [rawInput, setRawInput] = useState('');
   const [drafts, setDrafts] = useState<EditableDraft[]>([]);
@@ -281,6 +288,10 @@ export function FreeFoodSection({
   }, []);
 
   useEffect(() => {
+    if (isFirstInputEffectRef.current) {
+      isFirstInputEffectRef.current = false;
+      if (!rawInput.trim()) return;
+    }
     const parsed = parseFreeFoodInput(rawInput);
     setDrafts(parsed.map(toEditableDraft));
     setAiParseError(null);
@@ -714,9 +725,7 @@ export function FreeFoodSection({
                 >
                   <Globe className="h-3 w-3 shrink-0" />
                   <span className="max-w-[175px] truncate">{prod.name}</span>
-                  <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
-                    {prod.kcalPer100}
-                  </span>
+                  <span className="metric-inline text-[10.5px] opacity-80">{prod.kcalPer100}</span>
                 </button>
               ))}
               {autocompleteItems.map((food) => (
@@ -727,7 +736,7 @@ export function FreeFoodSection({
                   className="btn-subtle shrink-0 rounded-full bg-surface-raised px-3 py-1.5 text-[11px] font-semibold text-ink hover:text-accent-bright"
                 >
                   {food.name}
-                  <span className="ml-1 font-mono text-ink-subtle tabular-nums">{food.kcal}</span>
+                  <span className="ml-1 metric-inline text-ink-subtle">{food.kcal}</span>
                 </button>
               ))}
             </div>
@@ -740,7 +749,7 @@ export function FreeFoodSection({
               type="button"
               disabled={onlineLoading}
               onClick={() => void handleOnlineSearch()}
-              className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-2xl px-3.5 text-xs font-extrabold disabled:opacity-60 ${
+              className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-2xl px-3.5 text-xs font-semibold disabled:opacity-60 ${
                 isLikelyBrandedQuery
                   ? 'btn-subtle bg-accent-soft text-accent-bright'
                   : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
@@ -799,20 +808,20 @@ export function FreeFoodSection({
                     className="flex w-full items-center justify-between gap-3 py-3 text-left transition-transform duration-100 active:scale-[0.99]"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] font-extrabold text-ink">{prod.name}</p>
+                      <p className="truncate text-[13.5px] font-semibold text-ink">{prod.name}</p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-bold text-ink-muted">
                           {prod.sourceBadge}
                         </span>
                         {prod.packageAmount && (
-                          <span className="font-mono text-[10.5px] text-ink-subtle tabular-nums">
+                          <span className="metric-inline text-[10.5px] text-ink-subtle">
                             уп. {prod.packageAmount} {suffix}
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="shrink-0 text-right font-mono tabular-nums">
-                      <p className="text-sm font-extrabold text-accent-bright">
+                    <div className="shrink-0 text-right metric-inline">
+                      <p className="text-sm font-semibold text-accent-bright">
                         {prod.kcalPer100} ккал
                       </p>
                       <p className="text-[10px] text-ink-subtle">
@@ -847,10 +856,10 @@ export function FreeFoodSection({
                   <Globe className="h-2.5 w-2.5" />
                   {selectedProduct.sourceBadge}
                 </span>
-                <p className="mt-1.5 font-display text-base leading-snug font-extrabold text-ink">
+                <p className="mt-1.5 font-display text-base leading-snug font-bold text-ink">
                   {selectedProduct.name}
                 </p>
-                <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
+                <p className="mt-0.5 metric-inline text-[11px] text-ink-subtle">
                   На 100 {selectedProduct.unit === 'ml' ? 'мл' : 'г'}: {selectedProduct.kcalPer100}{' '}
                   ккал · Б {selectedProduct.proteinPer100} · Ж {selectedProduct.fatPer100} · У{' '}
                   {selectedProduct.carbsPer100}
@@ -867,23 +876,23 @@ export function FreeFoodSection({
             </div>
 
             {/* Живые КБЖУ за выбранный объём / вес */}
-            <div className="grid grid-cols-4 divide-x divide-line rounded-2xl bg-surface-raised/70 py-2.5 text-center font-mono tabular-nums">
+            <div className="grid grid-cols-4 divide-x divide-line rounded-2xl bg-surface-raised/70 py-2.5 text-center metric-inline">
               <div>
-                <p className="text-base font-extrabold text-accent-bright">
+                <p className="text-base font-semibold text-accent-bright">
                   {selectedProductMacros.kcal}
                 </p>
                 <p className="text-[10px] text-ink-subtle">ккал</p>
               </div>
               <div>
-                <p className="text-sm font-extrabold text-ink">{selectedProductMacros.protein} г</p>
+                <p className="text-sm font-semibold text-ink">{selectedProductMacros.protein} г</p>
                 <p className="text-[10px] text-ink-subtle">белки</p>
               </div>
               <div>
-                <p className="text-sm font-extrabold text-ink">{selectedProductMacros.fat} г</p>
+                <p className="text-sm font-semibold text-ink">{selectedProductMacros.fat} г</p>
                 <p className="text-[10px] text-ink-subtle">жиры</p>
               </div>
               <div>
-                <p className="text-sm font-extrabold text-ink">{selectedProductMacros.carbs} г</p>
+                <p className="text-sm font-semibold text-ink">{selectedProductMacros.carbs} г</p>
                 <p className="text-[10px] text-ink-subtle">углев.</p>
               </div>
             </div>
@@ -918,18 +927,18 @@ export function FreeFoodSection({
                 <button
                   type="button"
                   onClick={() => setSelectedAmountSafe(selectedAmount - 50)}
-                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                 >
                   -50
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedAmountSafe(selectedAmount - 25)}
-                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                 >
                   -25
                 </button>
-                <label className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 font-mono text-xs text-ink-subtle ring-1 ring-line">
+                <label className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 metric-inline text-xs text-ink-subtle ring-1 ring-line">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -938,21 +947,21 @@ export function FreeFoodSection({
                     onChange={(e) => handleSelectedAmountTyping(e.target.value)}
                     onBlur={() => setSelectedAmountText(String(selectedAmount))}
                     aria-label="Точное количество продукта"
-                    className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
+                    className="w-12 bg-transparent text-center metric-inline text-xs font-semibold text-ink focus:outline-none"
                   />
                   <span>{selectedProduct.unit === 'ml' ? 'мл' : 'г'}</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => setSelectedAmountSafe(selectedAmount + 25)}
-                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                 >
                   +25
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedAmountSafe(selectedAmount + 50)}
-                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                 >
                   +50
                 </button>
@@ -962,7 +971,7 @@ export function FreeFoodSection({
             <button
               type="button"
               onClick={handleSaveSelectedProduct}
-              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
+              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
             >
               <Sparkles className="h-4 w-4" />
               Записать · +{selectedProductMacros.kcal} ккал
@@ -978,15 +987,15 @@ export function FreeFoodSection({
                 <div key={draft.key} className="space-y-2.5 py-3 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-ink">{draft.name}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                      <p className="text-sm font-semibold text-ink">{draft.name}</p>
+                      <p className="mt-0.5 metric-inline text-[11px] text-ink-muted">
                         {draft.unitLabel && draft.unitCount
                           ? `${draft.unitCount} ${draft.unitLabel} · ${draft.grams} ${draft.isLiquid ? 'мл' : 'г'}`
                           : `${draft.grams} ${draft.isLiquid ? 'мл' : 'г'}`}
                       </p>
                     </div>
-                    <div className="shrink-0 text-right font-mono tabular-nums">
-                      <p className="text-sm font-extrabold text-accent-bright">{draft.kcal} ккал</p>
+                    <div className="shrink-0 text-right metric-inline">
+                      <p className="text-sm font-semibold text-accent-bright">{draft.kcal} ккал</p>
                       <p className="text-[10.5px] text-ink-subtle">
                         Б {draft.protein} · Ж {draft.fat} · У {draft.carbs}
                       </p>
@@ -998,19 +1007,19 @@ export function FreeFoodSection({
                     <button
                       type="button"
                       onClick={() => setDraftExactGrams(idx, draft.grams - 50)}
-                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       -50
                     </button>
                     <button
                       type="button"
                       onClick={() => setDraftExactGrams(idx, draft.grams - 25)}
-                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       -25
                     </button>
 
-                    <label className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 font-mono text-xs text-ink-subtle ring-1 ring-line">
+                    <label className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 metric-inline text-xs text-ink-subtle ring-1 ring-line">
                       <input
                         type="text"
                         inputMode="numeric"
@@ -1025,7 +1034,7 @@ export function FreeFoodSection({
                           )
                         }
                         aria-label={`Точный вес для ${draft.name}`}
-                        className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
+                        className="w-12 bg-transparent text-center metric-inline text-xs font-semibold text-ink focus:outline-none"
                       />
                       <span>{draft.isLiquid ? 'мл' : 'г'}</span>
                     </label>
@@ -1033,14 +1042,14 @@ export function FreeFoodSection({
                     <button
                       type="button"
                       onClick={() => setDraftExactGrams(idx, draft.grams + 25)}
-                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       +25
                     </button>
                     <button
                       type="button"
                       onClick={() => setDraftExactGrams(idx, draft.grams + 50)}
-                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       +50
                     </button>
@@ -1050,14 +1059,14 @@ export function FreeFoodSection({
                         <button
                           type="button"
                           onClick={() => adjustDraftUnits(idx, -1)}
-                          className="btn-subtle flex h-8 items-center gap-0.5 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink"
+                          className="btn-subtle flex h-8 items-center gap-0.5 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink"
                         >
                           <Minus className="h-3 w-3" />1 {draft.unitLabel}
                         </button>
                         <button
                           type="button"
                           onClick={() => adjustDraftUnits(idx, 1)}
-                          className="btn-subtle flex h-8 items-center gap-0.5 rounded-full bg-surface-raised px-2 font-mono text-[11px] font-bold text-ink"
+                          className="btn-subtle flex h-8 items-center gap-0.5 rounded-full bg-surface-raised px-2 metric-inline text-[11px] font-bold text-ink"
                         >
                           <Plus className="h-3 w-3" />1 {draft.unitLabel}
                         </button>
@@ -1075,7 +1084,7 @@ export function FreeFoodSection({
                           <button
                             type="button"
                             onClick={() => void handleOnlineSearch(true)}
-                            className="btn-subtle inline-flex items-center gap-1 rounded-full bg-water-soft px-2.5 py-1 text-[11px] font-extrabold text-water-bright"
+                            className="btn-subtle inline-flex items-center gap-1 rounded-full bg-water-soft px-2.5 py-1 text-[11px] font-semibold text-water-bright"
                           >
                             <Globe className="h-3 w-3" />
                             Упаковка
@@ -1084,7 +1093,7 @@ export function FreeFoodSection({
                             type="button"
                             disabled={aiParsingIdx === idx}
                             onClick={() => void handleAnalyzeUnknownDraft(idx)}
-                            className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-extrabold text-accent-bright disabled:opacity-50"
+                            className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent-bright disabled:opacity-50"
                           >
                             {aiParsingIdx === idx ? (
                               <RefreshCw className="h-3 w-3 animate-spin" />
@@ -1115,7 +1124,7 @@ export function FreeFoodSection({
                               value={draft[field] || ''}
                               placeholder="0"
                               onChange={(e) => updateManualMacro(idx, field, e.target.value)}
-                              className="mt-1 min-h-8 w-full rounded-xl bg-surface px-2 font-mono text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                              className="mt-1 min-h-8 w-full rounded-xl bg-surface px-2 metric-inline text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                             />
                           </label>
                         ))}
@@ -1145,7 +1154,7 @@ export function FreeFoodSection({
             <button
               type="button"
               onClick={handleSaveDrafts}
-              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
+              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
             >
               <Sparkles className="h-4 w-4" />
               Записать · +{draftTotals.kcal} ккал · Б {draftTotals.protein} г
@@ -1158,9 +1167,9 @@ export function FreeFoodSection({
       <section className="space-y-3 border-t border-line pt-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-extrabold text-ink">Записано сегодня</h2>
+            <h2 className="font-display text-lg font-bold text-ink">Записано сегодня</h2>
             {todayEntries.length > 0 && (
-              <p className="mt-0.5 font-mono text-xs text-ink-muted tabular-nums">
+              <p className="mt-0.5 metric-inline text-xs text-ink-muted">
                 +{todayFreeTotals.kcal} ккал · Б {todayFreeTotals.protein} · Ж {todayFreeTotals.fat}{' '}
                 · У {todayFreeTotals.carbs}
               </p>
@@ -1171,7 +1180,7 @@ export function FreeFoodSection({
               <button
                 type="button"
                 onClick={() => onSaveTodayAsCombo(todayEntries)}
-                className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-[11px] font-extrabold text-accent-bright"
+                className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold text-accent-bright"
               >
                 <Layers className="h-3 w-3" />
                 Сохранить как комбо
@@ -1200,31 +1209,35 @@ export function FreeFoodSection({
         </div>
 
         {todayEntries.length > 0 ? (
-          <ul className="divide-y divide-line border-y border-line">
-            {todayEntries.map((entry) => {
-              const isFav = favFoodNames.has(entry.name.trim().toLowerCase());
-              return (
-                <LoggedFoodRow
-                  key={entry.id}
-                  entry={entry}
-                  isFav={isFav}
-                  onUpdateGrams={updateFreeFoodEntryGrams}
-                  onToggleFavorite={() =>
-                    toggleFavoriteFood({
-                      name: entry.name,
-                      grams: entry.grams,
-                      isLiquid: entry.isLiquid,
-                      kcal: entry.kcal,
-                      protein: entry.protein,
-                      fat: entry.fat,
-                      carbs: entry.carbs,
-                    })
-                  }
-                  onRemove={() => removeFreeFoodEntry(entry.id)}
-                />
-              );
-            })}
-          </ul>
+          entriesReady ? (
+            <ul className="divide-y divide-line border-y border-line">
+              {todayEntries.map((entry) => {
+                const isFav = favFoodNames.has(entry.name.trim().toLowerCase());
+                return (
+                  <LoggedFoodRow
+                    key={entry.id}
+                    entry={entry}
+                    isFav={isFav}
+                    onUpdateGrams={updateFreeFoodEntryGrams}
+                    onToggleFavorite={() =>
+                      toggleFavoriteFood({
+                        name: entry.name,
+                        grams: entry.grams,
+                        isLiquid: entry.isLiquid,
+                        kcal: entry.kcal,
+                        protein: entry.protein,
+                        fat: entry.fat,
+                        carbs: entry.carbs,
+                      })
+                    }
+                    onRemove={() => removeFreeFoodEntry(entry.id)}
+                  />
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="h-24 rounded-2xl bg-surface/50" aria-hidden="true" />
+          )
         ) : (
           <p className="text-xs text-ink-muted">
             Впиши продукт или бренд, нажми «Повтор» или сними блюдо камерой.

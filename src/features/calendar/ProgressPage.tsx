@@ -315,7 +315,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                 <Sparkles className="h-4.5 w-4.5" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-extrabold text-ink">Итог недели</p>
+                <p className="text-sm font-semibold text-ink">Итог недели</p>
                 <p className="truncate text-[11.5px] text-ink-muted">
                   Честный разбор: плюсы, рост, пробелы и фокус + архив
                 </p>
@@ -348,8 +348,8 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         <div key="body" className="animate-reveal mt-5 space-y-6">
           <section className="card-contain space-y-4">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-display text-xl font-extrabold text-ink">Динамика веса</h2>
-              <span className="font-mono text-[11px] font-semibold text-ink-subtle tabular-nums">
+              <h2 className="font-display text-xl font-bold text-ink">Динамика веса</h2>
+              <span className="metric-inline text-[11px] font-semibold text-ink-subtle">
                 {state.profile.weeklyRateLabel}
               </span>
             </div>
@@ -379,11 +379,11 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
                   placeholder="Вес, кг (напр. 59.2)"
-                  className="min-h-12 min-w-0 flex-1 rounded-2xl bg-surface px-4 font-mono text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="min-h-12 min-w-0 flex-1 rounded-2xl bg-surface px-4 metric-inline text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
                 />
                 <button
                   type="submit"
-                  className="btn-primary flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
+                  className="btn-primary flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
                 >
                   <Plus className="h-4 w-4" />
                   Записать
@@ -408,10 +408,10 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                     className="flex items-center justify-between gap-2 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
-                      <span className="font-mono text-sm font-extrabold text-ink tabular-nums">
+                      <span className="metric-inline text-sm font-semibold text-ink">
                         {entry.kg.toFixed(1).replace('.', ',')} кг
                       </span>
-                      <span className="ml-2 font-mono text-[11px] text-ink-subtle">
+                      <span className="ml-2 metric-inline text-[11px] text-ink-subtle">
                         {formatShortDate(entry.dateKey)}
                       </span>
                       {entry.note && <span className="ml-2 text-ink-muted">· {entry.note}</span>}
@@ -441,7 +441,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <Camera className="h-4 w-4 shrink-0 text-accent-bright" />
-                  <h2 className="text-sm font-extrabold text-ink">Приватное «До / После»</h2>
+                  <h2 className="text-sm font-semibold text-ink">Приватное «До / После»</h2>
                 </div>
                 <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-muted">
                   <Lock className="h-3 w-3 shrink-0 text-sage" />
@@ -458,7 +458,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                   setPhotosMounted(true);
                   setPhotosOpen(true);
                 }}
-                className="btn-primary inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-3.5 text-xs font-extrabold text-accent-on"
+                className="btn-primary inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
               >
                 Открыть
               </button>
@@ -472,7 +472,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         <div key="calendar" className="animate-reveal mt-5 space-y-6">
           <section className="card-contain">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-xl font-extrabold text-ink">
+              <h2 className="font-display text-xl font-bold text-ink">
                 {formatMonthYear(viewYear, viewMonth)}
               </h2>
               <div className="flex items-center gap-1.5">
@@ -514,12 +514,12 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                 let dotColor = '';
 
                 if (cell.status === 'full') {
-                  cellStyle = 'bg-sage text-sage-on font-extrabold';
+                  cellStyle = 'bg-sage text-sage-on font-semibold';
                 } else if (cell.status === 'quick') {
                   cellStyle =
-                    'bg-accent-soft text-accent-bright font-extrabold ring-1 ring-accent/55';
+                    'bg-accent-soft text-accent-bright font-semibold ring-1 ring-accent/55';
                 } else if (cell.status === 'sick') {
-                  cellStyle = 'bg-pause-soft text-pause-bright font-extrabold';
+                  cellStyle = 'bg-pause-soft text-pause-bright font-semibold';
                 } else if (cell.status === 'rest') {
                   cellStyle = 'bg-surface/40 text-ink-subtle';
                   dotColor = 'bg-ink-subtle/45';
@@ -533,7 +533,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                       setDayModalMounted(true);
                       setSelectedDateKey(cell.dateKey);
                     }}
-                    className={`relative flex h-11 flex-col items-center justify-center rounded-full font-mono text-xs tabular-nums transition-transform duration-100 active:scale-[0.9] ${cellStyle} ${
+                    className={`relative flex h-11 flex-col items-center justify-center rounded-full metric-inline text-xs transition-transform duration-100 active:scale-[0.9] ${cellStyle} ${
                       isToday ? 'ring-2 ring-ink' : ''
                     }`}
                     aria-label={`${cell.day} — открыть сводку дня`}
@@ -568,7 +568,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
           </section>
 
           <section className="card-contain border-t border-line pt-5">
-            <h2 className="font-display text-lg font-extrabold text-ink">Недавние тренировки</h2>
+            <h2 className="font-display text-lg font-bold text-ink">Недавние тренировки</h2>
             {state.workoutHistory.length === 0 ? (
               <p className="mt-2 text-xs text-ink-muted">Пока пусто</p>
             ) : (
@@ -611,12 +611,12 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
+                          <p className="mt-0.5 metric-inline text-[11px] text-ink-subtle">
                             {formatShortDate(log.dateKey)}
                             {log.durationMinutes ? ` · ${log.durationMinutes} мин` : ''}
                           </p>
                         </div>
-                        <span className="shrink-0 font-mono text-xs font-extrabold text-sage tabular-nums">
+                        <span className="shrink-0 metric-inline text-xs font-semibold text-sage">
                           {log.totalSetsDone} подх.
                         </span>
                       </button>

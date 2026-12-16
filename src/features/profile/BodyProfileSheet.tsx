@@ -207,37 +207,37 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
               {/* Живой предпросмотр авто-норм (мгновенно реагирует на степперы) */}
               <section className="rounded-[22px] bg-surface-raised/75 p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-ink">Суточные авто-нормы</span>
-                  <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-extrabold text-accent-bright">
+                  <span className="text-[11px] font-semibold text-ink">Суточные авто-нормы</span>
+                  <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent-bright">
                     {adaptation.hasActiveSport
                       ? `Авто + спорт (+${adaptation.activeSportBonusKcal} ккал)`
                       : 'Авторасчёт'}
                   </span>
                 </div>
 
-                <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-center font-mono tabular-nums">
+                <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-center metric-inline">
                   <div className="rounded-2xl bg-surface px-1.5 py-2">
                     <span className="block font-sans text-[10px] text-ink-subtle">Ккал</span>
-                    <strong className="mt-0.5 block text-[11.5px] font-extrabold text-ink">
+                    <strong className="mt-0.5 block text-[11.5px] font-semibold text-ink">
                       {autoNorms.kcalMin}–{autoNorms.kcalMax}
                     </strong>
                   </div>
                   <div className="rounded-2xl bg-surface px-1.5 py-2">
                     <span className="block font-sans text-[10px] text-ink-subtle">Белок</span>
-                    <strong className="mt-0.5 block text-[11.5px] font-extrabold text-accent-bright">
+                    <strong className="mt-0.5 block text-[11.5px] font-semibold text-accent-bright">
                       {autoNorms.proteinMin}–{autoNorms.proteinMax} г
                     </strong>
                   </div>
                   <div className="rounded-2xl bg-surface px-1.5 py-2">
                     <span className="block font-sans text-[10px] text-ink-subtle">Вода</span>
-                    <strong className="mt-0.5 block text-[11.5px] font-extrabold text-water-bright">
+                    <strong className="mt-0.5 block text-[11.5px] font-semibold text-water-bright">
                       {autoNorms.waterBaseLiters.toFixed(1).replace('.', ',')}–
                       {autoNorms.waterWorkoutLiters.toFixed(1).replace('.', ',')} л
                     </strong>
                   </div>
                   <div className="rounded-2xl bg-surface px-1.5 py-2">
                     <span className="block font-sans text-[10px] text-ink-subtle">Креатин</span>
-                    <strong className="mt-0.5 block text-[11.5px] font-extrabold text-creatine-bright">
+                    <strong className="mt-0.5 block text-[11.5px] font-semibold text-creatine-bright">
                       {autoNorms.creatineGrams} г
                     </strong>
                   </div>
@@ -249,7 +249,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 {/* Вес */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-ink">Текущий вес</p>
+                    <p className="text-xs font-semibold text-ink">Текущий вес</p>
                     <p className="text-[10.5px] text-ink-subtle">Шаг ±0,5 кг · пишется в график</p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -275,7 +275,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                           setWeightDraft(String(currentWeightKg));
                         }
                       }}
-                      className="h-9 w-16 rounded-xl bg-surface text-center font-mono text-xs font-extrabold text-ink tabular-nums"
+                      className="h-9 w-16 rounded-xl bg-surface text-center metric-inline text-xs font-semibold text-ink"
                     />
                     <button
                       type="button"
@@ -291,7 +291,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 {/* Рост */}
                 <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-ink">Рост (см)</p>
+                    <p className="text-xs font-semibold text-ink">Рост (см)</p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -322,7 +322,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                           setChangedHint(true);
                         }
                       }}
-                      className="h-9 w-16 rounded-xl bg-surface text-center font-mono text-xs font-extrabold text-ink tabular-nums"
+                      className="h-9 w-16 rounded-xl bg-surface text-center metric-inline text-xs font-semibold text-ink"
                     />
                     <button
                       type="button"
@@ -343,7 +343,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 {/* Возраст */}
                 <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-ink">Возраст (лет)</p>
+                    <p className="text-xs font-semibold text-ink">Возраст (лет)</p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -371,7 +371,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                           setChangedHint(true);
                         }
                       }}
-                      className="h-9 w-16 rounded-xl bg-surface text-center font-mono text-xs font-extrabold text-ink tabular-nums"
+                      className="h-9 w-16 rounded-xl bg-surface text-center metric-inline text-xs font-semibold text-ink"
                     />
                     <button
                       type="button"
@@ -406,7 +406,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                             });
                             setChangedHint(true);
                           }}
-                          className={`rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-transform duration-100 active:scale-[0.95] ${
+                          className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.95] ${
                             active
                               ? 'btn-primary bg-accent text-accent-on'
                               : 'bg-surface text-ink-muted hover:text-ink'
@@ -432,7 +432,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                             updateProfile({ experienceLevel: lvl });
                             setChangedHint(true);
                           }}
-                          className={`min-h-9 rounded-xl px-2 py-1.5 text-[11px] font-extrabold ${
+                          className={`min-h-9 rounded-xl px-2 py-1.5 text-[11px] font-semibold ${
                             active
                               ? 'btn-primary bg-accent text-accent-on'
                               : 'bg-surface text-ink-muted hover:text-ink'
@@ -458,7 +458,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                             updateProfile({ workoutsPerWeek: cnt });
                             setChangedHint(true);
                           }}
-                          className={`min-h-9 rounded-xl font-mono text-xs font-extrabold tabular-nums ${
+                          className={`min-h-9 rounded-xl metric-inline text-xs font-semibold ${
                             active
                               ? 'btn-primary bg-accent text-accent-on'
                               : 'bg-surface text-ink-muted hover:text-ink'
@@ -496,7 +496,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                               targetWeightMin: numPatch(e.target.value, profile.targetWeightMin),
                             })
                           }
-                          className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                          className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 metric-inline text-xs text-ink"
                         />
                       </label>
                       <label className="text-[11px] font-semibold text-ink-muted">
@@ -510,7 +510,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                               targetWeightMax: numPatch(e.target.value, profile.targetWeightMax),
                             })
                           }
-                          className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 font-mono text-xs text-ink"
+                          className="mt-1 min-h-9 w-full rounded-xl bg-surface px-2.5 metric-inline text-xs text-ink"
                         />
                       </label>
                     </div>
@@ -536,12 +536,12 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Award className="h-4 w-4 text-accent-bright" />
-                    <h3 className="text-xs font-extrabold text-ink">Спортивный опыт</h3>
+                    <h3 className="text-xs font-semibold text-ink">Спортивный опыт</h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => setAddingSport((v) => !v)}
-                    className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-extrabold text-accent-bright"
+                    className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent-bright"
                   >
                     <Plus className="h-3 w-3" />
                     {addingSport ? 'Скрыть' : 'Добавить'}
@@ -557,9 +557,9 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                         className="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2"
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-extrabold text-ink">
+                          <p className="truncate text-xs font-semibold text-ink">
                             {getSportDisplayName(entry)} ·{' '}
-                            <span className="font-mono text-accent-bright tabular-nums">
+                            <span className="metric-inline text-accent-bright">
                               {formatSportDuration(entry.durationMonths)}
                             </span>
                           </p>
@@ -625,7 +625,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[10.5px] font-bold text-ink-muted">Стаж</p>
-                        <span className="font-mono text-[11px] font-extrabold text-accent-bright tabular-nums">
+                        <span className="metric-inline text-[11px] font-semibold text-accent-bright">
                           {formatSportDuration(durationMonths)}
                         </span>
                       </div>
@@ -637,7 +637,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                               key={opt.months}
                               type="button"
                               onClick={() => setDurationMonths(opt.months)}
-                              className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums ${
+                              className={`rounded-full px-2.5 py-1 metric-inline text-[11px] font-bold ${
                                 active
                                   ? 'bg-accent text-accent-on'
                                   : 'bg-surface-raised text-ink-muted hover:text-ink'
@@ -677,7 +677,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                       type="button"
                       onClick={handleAddSport}
                       disabled={sportKind === 'custom' && !customSportName.trim()}
-                      className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-extrabold text-accent-on disabled:opacity-50"
+                      className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-semibold text-accent-on disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" />
                       Сохранить в опыт
@@ -688,7 +688,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
 
               {/* Особенности тела и суставов */}
               <section className="space-y-2.5 rounded-[22px] bg-surface-raised/65 p-3.5">
-                <h3 className="text-xs font-extrabold text-ink">Особенности тела и суставов</h3>
+                <h3 className="text-xs font-semibold text-ink">Особенности тела и суставов</h3>
                 <div className="flex flex-wrap gap-1.5">
                   {BODY_FACTOR_ORDER.map((factorId) => {
                     const active = bg.bodyFactors.includes(factorId);
@@ -713,7 +713,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
               {/* Свободная заметка своими словами */}
               <section className="space-y-2 rounded-[22px] bg-surface-raised/65 p-3.5">
                 <label className="block">
-                  <span className="text-xs font-extrabold text-ink">Опыт своими словами</span>
+                  <span className="text-xs font-semibold text-ink">Опыт своими словами</span>
                   <textarea
                     rows={2}
                     value={bg.experienceNote}
@@ -729,7 +729,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 <section className="space-y-2 rounded-[22px] bg-accent-soft/60 p-3.5">
                   <div className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-accent-bright" />
-                    <h3 className="text-[11px] font-extrabold text-accent-bright">
+                    <h3 className="text-[11px] font-semibold text-accent-bright">
                       Как это учтёт «Форма»
                     </h3>
                   </div>
@@ -756,7 +756,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Dumbbell className="h-4 w-4 text-accent-bright" />
-                    <h3 className="text-xs font-extrabold text-ink">
+                    <h3 className="text-xs font-semibold text-ink">
                       Мой инвентарь ({state.equipmentInventory.length})
                     </h3>
                   </div>
@@ -770,18 +770,18 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                         className="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2"
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-extrabold text-ink">{item.name}</p>
+                          <p className="truncate text-xs font-semibold text-ink">{item.name}</p>
                           <p className="text-[10.5px] text-ink-muted">
                             {EQUIPMENT_CATEGORY_LABELS[item.category]} ·{' '}
                             {item.quantity === 2 ? 'пара' : '1 шт'}
                           </p>
                         </div>
                         {item.isAdjustable && item.minWeightKg && item.maxWeightKg ? (
-                          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-accent-bright tabular-nums">
+                          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 metric-inline text-[11px] font-semibold text-accent-bright">
                             {item.minWeightKg}–{item.maxWeightKg} кг
                           </span>
                         ) : item.weightKg ? (
-                          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-accent-bright tabular-nums">
+                          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 metric-inline text-[11px] font-semibold text-accent-bright">
                             {item.weightKg} кг
                           </span>
                         ) : null}
@@ -800,7 +800,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                     onClose();
                     onOpenInventory();
                   }}
-                  className="btn-subtle flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-surface px-3 text-xs font-extrabold text-ink"
+                  className="btn-subtle flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-surface px-3 text-xs font-semibold text-ink"
                 >
                   <Camera className="h-4 w-4 text-accent-bright" />
                   Управлять снарядами / Камера ИИ
@@ -817,7 +817,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 onClose();
                 onOpenProgramGenerator();
               }}
-              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-xs font-extrabold ${
+              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-xs font-semibold ${
                 changedHint
                   ? 'btn-primary bg-accent text-accent-on'
                   : 'btn-subtle bg-surface-raised text-ink'

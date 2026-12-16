@@ -200,11 +200,13 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
         <div className="min-w-0 flex-1">
           <h1
             id={titleId}
-            className="font-display text-[18px] leading-snug font-extrabold tracking-[-0.02em] text-ink"
+            className="font-display text-[19px] leading-snug font-bold tracking-[-0.025em] text-ink"
           >
             {title}
           </h1>
-          {subtitle ? <p className="mt-0.5 text-xs text-ink-muted">{subtitle}</p> : null}
+          {subtitle ? (
+            <p className="mt-0.5 text-[12.5px] leading-snug text-ink-muted">{subtitle}</p>
+          ) : null}
         </div>
         <button
           type="button"

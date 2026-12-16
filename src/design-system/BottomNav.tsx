@@ -76,8 +76,8 @@ export const BottomNav = memo(function BottomNav({
                 )}
               </span>
               <span
-                className={`max-w-full truncate text-[10.5px] leading-none tracking-[-0.01em] ${
-                  isActive ? 'font-extrabold' : 'font-medium'
+                className={`max-w-full truncate text-[11px] leading-none tracking-[-0.005em] ${
+                  isActive ? 'font-semibold' : 'font-medium'
                 }`}
               >
                 {item.label}

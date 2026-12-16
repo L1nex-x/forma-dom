@@ -86,7 +86,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
               <CheckCircle2 className="h-6 w-6" />
             </span>
             <div className="min-w-0">
-              <p className="font-display text-base font-extrabold text-ink">
+              <p className="font-display text-base font-bold text-ink">
                 {shown.isDeload
                   ? 'Разгрузка выполнена'
                   : shown.isRampUp
@@ -103,21 +103,21 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
           <div className="grid grid-cols-3 divide-x divide-line rounded-3xl bg-surface-raised/70 py-3.5">
             <div className="px-2 text-center">
               <Clock className="mx-auto h-4 w-4 text-ink-subtle" />
-              <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
+              <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
                 <RollingNumber value={shown.durationMinutes} durationMs={480} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink-muted">мин</p>
             </div>
             <div className="px-2 text-center">
               <Repeat className="mx-auto h-4 w-4 text-accent-bright" />
-              <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
+              <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
                 <RollingNumber value={shown.totalSetsDone} durationMs={520} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink-muted">подходов</p>
             </div>
             <div className="px-2 text-center">
               <Flame className="mx-auto h-4 w-4 text-sage" />
-              <p className="mt-1.5 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
+              <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
                 {shown.totalReps > 0 ? (
                   <RollingNumber value={shown.totalReps} durationMs={620} />
                 ) : (
@@ -135,7 +135,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
           {/* 1-тап общая оценка тяжести всей тренировки для автоматической адаптации следующей */}
           {savedLog && !shown.isPlanB && (
             <div className="rounded-3xl bg-surface-raised/70 p-3.5">
-              <p className="text-xs font-extrabold text-ink">Как далась тренировка?</p>
+              <p className="text-xs font-semibold text-ink">Как далась тренировка?</p>
               <fieldset
                 className="mt-2.5 grid grid-cols-2 gap-1.5 border-0 p-0"
                 aria-label="Общее ощущение от тренировки"
@@ -148,7 +148,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                       type="button"
                       aria-pressed={active}
                       onClick={() => setCompletedWorkoutEffort(shown.logId, opt.id)}
-                      className={`min-h-10 rounded-2xl px-3 py-2 text-xs font-extrabold transition-transform duration-100 active:scale-[0.96] ${
+                      className={`min-h-10 rounded-2xl px-3 py-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.96] ${
                         active ? opt.activeCls : 'bg-surface text-ink-muted hover:text-ink'
                       }`}
                     >
@@ -183,7 +183,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                   <p className="text-[10.5px] font-bold text-ink-muted">
                     Что изменится в следующий раз
                   </p>
-                  <p className="text-xs font-extrabold text-ink">{nextPreview.headline}</p>
+                  <p className="text-xs font-semibold text-ink">{nextPreview.headline}</p>
                 </div>
               </div>
 
@@ -195,7 +195,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                         {item.exerciseName}
                       </span>
                       <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           item.direction === 'down'
                             ? 'bg-surface text-water-bright'
                             : item.direction === 'up'
@@ -207,7 +207,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                       </span>
                     </div>
                     <p
-                      className={`mt-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                      className={`mt-0.5 metric-inline text-[11px] font-semibold ${
                         item.direction === 'down'
                           ? 'text-water-bright'
                           : item.direction === 'up'
@@ -227,7 +227,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
             <div className="pr-shimmer animate-pr-pop rounded-3xl bg-accent-soft p-4">
               <div className="flex items-center gap-2">
                 <Trophy className="h-4.5 w-4.5 text-accent-bright" />
-                <p className="text-xs font-extrabold text-accent-bright">
+                <p className="text-xs font-semibold text-accent-bright">
                   Новые рекорды ({shown.newPrs.length})
                 </p>
               </div>
@@ -238,7 +238,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                     className="flex items-center justify-between gap-2 py-1.5 text-xs"
                   >
                     <span className="truncate font-semibold text-ink">{pr.exerciseName}</span>
-                    <span className="shrink-0 font-mono font-extrabold text-accent-bright tabular-nums">
+                    <span className="shrink-0 metric-inline font-semibold text-accent-bright">
                       {pr.previousBest} → {pr.newBest}
                       {pr.isTimed ? 'с' : ''}
                     </span>
@@ -269,7 +269,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
           <button
             type="button"
             onClick={handleDone}
-            className="btn-primary flex min-h-13 w-full items-center justify-center rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+            className="btn-primary flex min-h-13 w-full items-center justify-center rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
           >
             Отлично
           </button>

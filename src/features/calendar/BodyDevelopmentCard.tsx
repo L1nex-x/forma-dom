@@ -34,9 +34,9 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-lg font-extrabold text-ink">Развитие тела</h2>
+            <h2 className="font-display text-lg font-bold text-ink">Развитие тела</h2>
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                 TONE_BADGE_CLASSES[adaptation.tone]
               }`}
             >
@@ -47,8 +47,8 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
           <p className="mt-1 text-xs leading-snug text-ink-muted">{adaptation.headline}</p>
         </div>
 
-        <div className="shrink-0 text-right font-mono tabular-nums">
-          <p className="text-lg leading-none font-extrabold text-accent-bright">
+        <div className="shrink-0 text-right metric-inline">
+          <p className="text-lg leading-none font-bold text-accent-bright">
             Ур. {report.overallLevel}
           </p>
           <p className="mt-0.5 text-[10px] font-semibold text-ink-subtle">
@@ -72,7 +72,7 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
                 }`}
               />
               <div className="min-w-0">
-                <p className="text-xs font-extrabold text-ink">
+                <p className="text-xs font-semibold text-ink">
                   {adaptation.deloadActive
                     ? 'Разгрузка активна (−30% объёма)'
                     : 'Рекомендуется разгрузочная сессия'}
@@ -99,7 +99,7 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
           <button
             type="button"
             onClick={() => onToggleDeload(!adaptation.deloadActive)}
-            className={`mt-2.5 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+            className={`mt-2.5 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
               adaptation.deloadActive
                 ? 'btn-subtle bg-surface text-ink'
                 : 'btn-primary bg-accent text-accent-on'
@@ -118,7 +118,7 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
           <div key={m.group} className="min-w-0 space-y-1">
             <div className="flex items-baseline justify-between gap-1">
               <span className="truncate text-xs font-bold text-ink">{m.label}</span>
-              <span className="shrink-0 font-mono text-[10.5px] font-bold text-ink-muted tabular-nums">
+              <span className="shrink-0 metric-inline text-[10.5px] font-bold text-ink-muted">
                 Ур. {m.level}
               </span>
             </div>
@@ -138,12 +138,12 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
       {breakthroughs.length > 0 && (
         <div className="space-y-2 border-t border-line pt-3.5">
           <div className="flex items-center justify-between gap-2">
-            <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
               <Sparkles className="h-3.5 w-3.5 text-accent-bright" />
               Ближайшие прорывы
             </p>
             {report.totalLevelUps > 0 && (
-              <span className="font-mono text-[10.5px] font-bold text-sage tabular-nums">
+              <span className="metric-inline text-[10.5px] font-bold text-sage">
                 Апгрейдов: {report.totalLevelUps}
               </span>
             )}
@@ -156,13 +156,13 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
                 className="flex items-center justify-between gap-2.5 py-2.5 first:pt-1 last:pb-0"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-extrabold text-ink">{item.exerciseName}</p>
+                  <p className="truncate text-xs font-semibold text-ink">{item.exerciseName}</p>
                   <p className="mt-0.5 truncate text-[11px] font-semibold text-ink-muted">
                     {item.nextLabel}
                   </p>
                 </div>
                 <span
-                  className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+                  className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
                     item.action === 'level-up'
                       ? 'bg-accent text-accent-on'
                       : 'bg-accent-soft text-accent-bright'

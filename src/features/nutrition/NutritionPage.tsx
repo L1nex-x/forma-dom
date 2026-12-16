@@ -101,18 +101,23 @@ export function NutritionPage({
   const [builderComboMounted, setBuilderComboMounted] = useState(false);
   const [editingCombo, setEditingCombo] = useState<MealCombo | null>(null);
   const [prefillComboEntries, setPrefillComboEntries] = useState<FreeFoodEntry[] | null>(null);
-  // 2-кадровый mount нижней секции дневника для 0 Long Tasks на 4× CPU throttling
+  // Поэтапный mount нижней секции дневника и коуча калорий для 0 Long Tasks на 4× CPU throttling
   const [logReady, setLogReady] = useState(false);
+  const [coachReady, setCoachReady] = useState(false);
 
   useEffect(() => {
-    const raf = window.requestAnimationFrame(() => setLogReady(true));
-    return () => window.cancelAnimationFrame(raf);
+    const t1 = window.setTimeout(() => setLogReady(true), 60);
+    const t2 = window.setTimeout(() => setCoachReady(true), 130);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
   }, []);
 
   const profile = state.profile;
   const calorieCoach = useMemo(
-    () => (logReady ? computeCalorieCoach(state, todayKey) : null),
-    [logReady, state, todayKey],
+    () => (coachReady ? computeCalorieCoach(state, todayKey) : null),
+    [coachReady, state, todayKey],
   );
 
   const openGoalEditor = () => {
@@ -176,9 +181,9 @@ export function NutritionPage({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <p className="text-[12.5px] font-semibold text-ink-muted">Баланс дня</p>
+              <p className="text-[13px] font-medium text-ink-muted">Баланс дня</p>
               <span
-                className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-extrabold tabular-nums ${
+                className={`metric-inline rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                   kcalRemaining === 0
                     ? 'bg-sage-soft text-sage'
                     : 'bg-accent-soft text-accent-bright'
@@ -188,15 +193,15 @@ export function NutritionPage({
               </span>
             </div>
 
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5">
               <RollingNumber
                 value={totals.kcal}
-                className="font-mono text-[38px] leading-none font-extrabold tracking-[-0.03em] text-ink"
+                className="metric-display text-[40px] leading-none font-bold text-ink"
               />
               <button
                 type="button"
                 onClick={openGoalEditor}
-                className="inline-flex items-center gap-1 rounded-full py-0.5 font-mono text-xs font-semibold text-ink-muted hover:text-ink tabular-nums"
+                className="metric-inline inline-flex items-center gap-1 rounded-full py-0.5 text-[12.5px] font-medium text-ink-muted hover:text-ink"
                 title="Изменить цель по ккал и белку"
               >
                 <span>
@@ -220,7 +225,7 @@ export function NutritionPage({
               },
             ]}
             center={
-              <span className="font-mono text-[12px] font-extrabold text-ink tabular-nums">
+              <span className="metric-display text-[13px] font-bold text-ink">
                 {Math.round(kcalRatio * 100)}%
               </span>
             }
@@ -232,7 +237,7 @@ export function NutritionPage({
           <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
             <div className="flex items-baseline justify-between gap-1">
               <span className="text-[10.5px] font-bold text-ink-muted">Белок</span>
-              <span className="font-mono text-[11px] font-extrabold text-accent-bright tabular-nums">
+              <span className="metric-inline text-[11px] font-semibold text-accent-bright">
                 {totals.protein}
               </span>
             </div>
@@ -244,7 +249,7 @@ export function NutritionPage({
                 style={{ transform: `scaleX(${proteinRatio})` }}
               />
             </div>
-            <p className="mt-1 font-mono text-[9.5px] text-ink-subtle tabular-nums">
+            <p className="mt-1 metric-inline text-[9.5px] text-ink-subtle">
               цель {profile.proteinMax} г
             </p>
           </div>
@@ -252,9 +257,7 @@ export function NutritionPage({
           <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
             <div className="flex items-baseline justify-between gap-1">
               <span className="text-[10.5px] font-bold text-ink-muted">Жиры</span>
-              <span className="font-mono text-[11px] font-extrabold text-ink tabular-nums">
-                {totals.fat}
-              </span>
+              <span className="metric-inline text-[11px] font-semibold text-ink">{totals.fat}</span>
             </div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
               <div
@@ -262,7 +265,7 @@ export function NutritionPage({
                 style={{ transform: `scaleX(${fatRatio})` }}
               />
             </div>
-            <p className="mt-1 font-mono text-[9.5px] text-ink-subtle tabular-nums">
+            <p className="mt-1 metric-inline text-[9.5px] text-ink-subtle">
               цель {profile.fatMax} г
             </p>
           </div>
@@ -270,7 +273,7 @@ export function NutritionPage({
           <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
             <div className="flex items-baseline justify-between gap-1">
               <span className="text-[10.5px] font-bold text-ink-muted">Углеводы</span>
-              <span className="font-mono text-[11px] font-extrabold text-ink tabular-nums">
+              <span className="metric-inline text-[11px] font-semibold text-ink">
                 {totals.carbs}
               </span>
             </div>
@@ -280,7 +283,7 @@ export function NutritionPage({
                 style={{ transform: `scaleX(${carbsRatio})` }}
               />
             </div>
-            <p className="mt-1 font-mono text-[9.5px] text-ink-subtle tabular-nums">
+            <p className="mt-1 metric-inline text-[9.5px] text-ink-subtle">
               цель {profile.carbsMax} г
             </p>
           </div>
@@ -294,7 +297,7 @@ export function NutritionPage({
             className="btn-primary flex flex-col items-center justify-center gap-1 rounded-2xl bg-accent py-2.5 text-accent-on"
           >
             <Camera className="h-4 w-4" />
-            <span className="text-[10.5px] font-extrabold">Камера</span>
+            <span className="text-[10.5px] font-semibold">Камера</span>
           </button>
 
           <button
@@ -360,11 +363,11 @@ export function NutritionPage({
             {/* Компактная плашка «Добор дня» (0 тяжёлых расчётов до открытия шторки) */}
             {isDailyGoalClosed ? (
               <div className="flex items-center justify-between gap-2 rounded-2xl bg-sage-soft/75 px-3.5 py-2.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-extrabold text-sage">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-sage">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   Цель дня закрыта
                 </span>
-                <span className="font-mono text-[11px] font-bold text-ink-muted tabular-nums">
+                <span className="metric-inline text-[11px] font-bold text-ink-muted">
                   {totals.kcal} ккал · Б {totals.protein} г
                 </span>
               </div>
@@ -372,7 +375,7 @@ export function NutritionPage({
               <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-surface px-3.5 py-2.5">
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold text-ink-muted">Добор дня</p>
-                  <p className="mt-0.5 truncate font-mono text-xs font-extrabold text-ink tabular-nums">
+                  <p className="mt-0.5 truncate metric-inline text-xs font-semibold text-ink">
                     {kcalRemaining > 0 && proteinRemaining > 0
                       ? `Осталось ${kcalRemaining} ккал · ${proteinRemaining} г белка`
                       : kcalRemaining > 0
@@ -386,7 +389,7 @@ export function NutritionPage({
                     setTopUpMounted(true);
                     setTopUpOpen(true);
                   }}
-                  className="btn-subtle inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-xs font-extrabold text-accent-bright"
+                  className="btn-subtle inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-xs font-semibold text-accent-bright"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Подобрать
@@ -397,11 +400,11 @@ export function NutritionPage({
             {/* Полоса «Мои комбо» в 1 тап + быстрое создание */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink-muted">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
                   <Layers className="h-3.5 w-3.5 text-accent-bright" />
                   Мои комбо
                   {state.mealCombos.length > 0 && (
-                    <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                    <span className="metric-inline text-[11px] text-ink-subtle">
                       ({state.mealCombos.length})
                     </span>
                   )}
@@ -414,7 +417,7 @@ export function NutritionPage({
                     setBuilderComboMounted(true);
                     setBuilderComboOpen(true);
                   }}
-                  className="btn-subtle inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-3 text-[11px] font-extrabold text-accent-bright"
+                  className="btn-subtle inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-3 text-[11px] font-semibold text-accent-bright"
                 >
                   <Plus className="h-3 w-3 stroke-[2.75]" />
                   Комбо
@@ -433,10 +436,10 @@ export function NutritionPage({
                       }}
                       className="btn-subtle flex max-w-[14rem] shrink-0 snap-start flex-col rounded-2xl bg-surface px-3.5 py-2.5 text-left"
                     >
-                      <span className="w-full truncate text-xs font-extrabold text-ink">
+                      <span className="w-full truncate text-xs font-semibold text-ink">
                         {combo.name}
                       </span>
-                      <span className="mt-0.5 font-mono text-[10.5px] font-bold text-accent-bright tabular-nums">
+                      <span className="mt-0.5 metric-inline text-[10.5px] font-bold text-accent-bright">
                         {combo.kcal} ккал · Б {combo.protein} · {combo.totalGrams}г
                       </span>
                     </button>
@@ -487,7 +490,7 @@ export function NutritionPage({
                         : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <span className="text-xs font-extrabold">{plan.shortName}</span>
+                    <span className="text-xs font-semibold">{plan.shortName}</span>
                     <span className="mt-1 flex h-1.5 w-1.5 items-center justify-center">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
@@ -509,15 +512,13 @@ export function NutritionPage({
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
                 <div className="min-w-0">
-                  <h2 className="font-display text-lg font-extrabold text-ink">
-                    {activePlan.name}
-                  </h2>
-                  <p className="mt-0.5 font-mono text-xs font-semibold text-ink-muted tabular-nums">
+                  <h2 className="font-display text-lg font-bold text-ink">{activePlan.name}</h2>
+                  <p className="mt-0.5 metric-inline text-xs font-semibold text-ink-muted">
                     {activePlan.totals}
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
                     activePlanIsWorkoutDay
                       ? 'bg-accent-soft text-accent-bright'
                       : 'bg-sage-soft text-sage'
@@ -560,7 +561,7 @@ export function NutritionPage({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline justify-between gap-1.5">
                           <div className="flex items-baseline gap-2">
-                            <span className="font-mono text-xs font-extrabold text-accent-bright tabular-nums">
+                            <span className="metric-inline text-xs font-semibold text-accent-bright">
                               {meal.time}
                             </span>
                             <span
@@ -571,7 +572,7 @@ export function NutritionPage({
                               {meal.label}
                             </span>
                           </div>
-                          <span className="font-mono text-[11px] font-semibold text-ink-subtle tabular-nums">
+                          <span className="metric-inline text-[11px] font-semibold text-ink-subtle">
                             {meal.approxMacros}
                           </span>
                         </div>
@@ -608,7 +609,7 @@ export function NutritionPage({
 
             <section className="border-t border-line pt-3">
               <details className="disclosure">
-                <summary className="flex min-h-10 items-center justify-between gap-2 text-sm font-extrabold text-ink">
+                <summary className="flex min-h-10 items-center justify-between gap-2 text-sm font-semibold text-ink">
                   <span>Быстрые замены</span>
                   <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
                 </summary>
@@ -681,7 +682,7 @@ export function NutritionPage({
                 aria-label="Настроить нелюбимые продукты"
               >
                 <Ban className="h-3.5 w-3.5 text-terracotta" />
-                <span className="font-mono tabular-nums">{state.dislikedFoods.length}</span>
+                <span className="metric-inline">{state.dislikedFoods.length}</span>
               </button>
             </div>
 
@@ -724,7 +725,7 @@ export function NutritionPage({
                   inputMode="numeric"
                   value={goalKcalMin}
                   onChange={(e) => setGoalKcalMin(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
-                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 metric-inline text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </label>
               <label className="text-xs font-bold text-ink-muted">
@@ -734,7 +735,7 @@ export function NutritionPage({
                   inputMode="numeric"
                   value={goalKcalMax}
                   onChange={(e) => setGoalKcalMax(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
-                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 metric-inline text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </label>
               <label className="text-xs font-bold text-ink-muted">
@@ -744,7 +745,7 @@ export function NutritionPage({
                   inputMode="numeric"
                   value={goalProtMin}
                   onChange={(e) => setGoalProtMin(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
-                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 metric-inline text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </label>
               <label className="text-xs font-bold text-ink-muted">
@@ -754,13 +755,13 @@ export function NutritionPage({
                   inputMode="numeric"
                   value={goalProtMax}
                   onChange={(e) => setGoalProtMax(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
-                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 font-mono text-sm font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent tabular-nums"
+                  className="mt-1.5 min-h-11 w-full rounded-2xl bg-surface-raised px-3 metric-inline text-sm font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </label>
             </div>
             <button
               type="submit"
-              className="btn-primary flex min-h-12 w-full items-center justify-center rounded-2xl bg-accent text-sm font-extrabold text-accent-on"
+              className="btn-primary flex min-h-12 w-full items-center justify-center rounded-2xl bg-accent text-sm font-semibold text-accent-on"
             >
               Сохранить цель
             </button>

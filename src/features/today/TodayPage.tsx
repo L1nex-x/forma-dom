@@ -37,7 +37,14 @@ import { RollingNumber } from '../../design-system/RollingNumber';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
 import type { SupplementItem, TabId, WorkoutId } from '../../types/app';
 import { getLatestWeightKg, getTodayAutoWaterNorm } from '../../utils/autoNorms';
-import { calculateWeekStreak, formatRussianDateLong, toDateKey } from '../../utils/dates';
+import {
+  calculateWeekStreak,
+  formatRussianDateLong,
+  getLocalWeekdayIndex,
+  isActiveSessionFromToday,
+  parseDateKey,
+  toDateKey,
+} from '../../utils/dates';
 import { computeDailyReadiness } from '../../utils/readinessEngine';
 import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
 import { shouldPromptWeeklyReviewOnToday } from '../../utils/weeklyReviewEngine';
@@ -50,6 +57,7 @@ import { SupplementsCatalogModal } from './SupplementsCatalogModal';
 
 interface TodayPageProps {
   onGoToWorkout: (workoutId: WorkoutId) => void;
+  onGoToRestDay: (weekdayIndex: number) => void;
   onGoToTab: (tab: TabId) => void;
   onOpenFreeFood: () => void;
   onOpenPhotoScanner: (file?: File) => void;
@@ -64,6 +72,7 @@ const WATER_QUICK_AMOUNTS = [
 
 export function TodayPage({
   onGoToWorkout,
+  onGoToRestDay,
   onGoToTab,
   onOpenFreeFood,
   onOpenPhotoScanner,
@@ -106,8 +115,8 @@ export function TodayPage({
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  const today = new Date();
-  const weekdayIndex = today.getDay();
+  const today = useMemo(() => parseDateKey(todayKey), [todayKey]);
+  const weekdayIndex = getLocalWeekdayIndex(today);
   const scheduleToday = getScheduleForWeekday(weekdayIndex);
   const sickActive = state.sickMode.active;
   const rampUpRemaining = state.sickMode.rampUpRemaining;
@@ -137,7 +146,9 @@ export function TodayPage({
     return doneSet;
   }, [state.workoutHistory, today]);
 
-  const activeSession = state.activeSession;
+  const activeSession = isActiveSessionFromToday(state.activeSession, todayKey)
+    ? state.activeSession
+    : null;
   let activeSetsDone = 0;
   let activeSetsTotal = 0;
   if (activeSession) {
@@ -269,7 +280,7 @@ export function TodayPage({
       {/* ==================== 1. FULL-BLEED АТМОСФЕРНЫЙ HERO ==================== */}
       <section className={`-mx-4 -mt-2 px-4 pt-3 pb-5 ${heroAuraClass}`}>
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-[13px] font-semibold text-ink-muted">
+          <p className="min-w-0 truncate text-[13px] font-medium text-ink-muted">
             {formatRussianDateLong(today)}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -280,7 +291,7 @@ export function TodayPage({
                 setReadinessOpen(true);
               }}
               aria-label={`Готовность дня: ${readiness.score} — ${readiness.statusLabel}`}
-              className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-extrabold ${
+              className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold ${
                 readiness.tier === 'peak'
                   ? 'bg-sage-soft text-sage'
                   : readiness.tier === 'steady'
@@ -291,14 +302,14 @@ export function TodayPage({
               }`}
             >
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-              <span className="font-mono tabular-nums">{readiness.score}</span>
+              <span className="metric-inline">{readiness.score}</span>
               <span className="hidden min-[380px]:inline">{readiness.shortLabel}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onGoToTab('progress')}
-              className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold ${
+              className={`btn-subtle inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
                 sickActive
                   ? 'bg-pause-soft text-pause-bright'
                   : weekStreak > 0
@@ -311,7 +322,7 @@ export function TodayPage({
               ) : (
                 <Flame className="h-3.5 w-3.5 text-accent-bright" />
               )}
-              <span className="font-mono tabular-nums">{weekStreak}</span>
+              <span className="metric-inline">{weekStreak}</span>
               <span>{sickActive ? 'пауза' : 'нед.'}</span>
             </button>
           </div>
@@ -325,21 +336,21 @@ export function TodayPage({
                   <HeartPulse className="h-3.5 w-3.5" />
                   Серия на паузе
                 </span>
-                <h1 className="font-display mt-1.5 text-[30px] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink">
+                <h1 className="font-display mt-1.5 text-[30px] leading-[1.06] font-bold tracking-[-0.03em] text-ink">
                   Режим паузы
                 </h1>
                 <p className="mt-1.5 text-[13px] text-ink-muted">Вода · сон · покой</p>
               </>
             ) : doneToday && latestTodayWorkout ? (
               <>
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sage">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage">
                   <Check className="h-3.5 w-3.5 stroke-[3]" />
                   Выполнено
                 </span>
-                <h1 className="font-display mt-1.5 text-[30px] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink">
+                <h1 className="font-display mt-1.5 text-[30px] leading-[1.06] font-bold tracking-[-0.03em] text-ink">
                   {WORKOUT_PLANS[latestTodayWorkout.workoutId]?.title ?? 'Тренировка'}
                 </h1>
-                <p className="mt-1.5 font-mono text-xs font-bold text-ink-muted tabular-nums">
+                <p className="mt-1.5 metric-inline text-xs font-bold text-ink-muted">
                   {latestTodayWorkout.totalSetsDone} подх.
                   {latestTodayWorkout.durationMinutes
                     ? ` · ${latestTodayWorkout.durationMinutes} мин`
@@ -357,7 +368,7 @@ export function TodayPage({
                       ? `Возврат · ост. ${rampUpRemaining}`
                       : effectivePlan.durationLabel}
                 </span>
-                <h1 className="font-display mt-1.5 text-[32px] leading-[1.04] font-extrabold tracking-[-0.03em] text-ink">
+                <h1 className="font-display mt-1.5 text-[32px] leading-[1.04] font-bold tracking-[-0.03em] text-ink">
                   {effectivePlan.title}
                 </h1>
                 <p className="mt-1.5 text-[13px] text-ink-muted">{effectivePlan.subtitle}</p>
@@ -368,7 +379,7 @@ export function TodayPage({
                   <Sparkles className="h-3.5 w-3.5" />
                   Восстановление
                 </span>
-                <h1 className="font-display mt-1.5 text-[32px] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink">
+                <h1 className="font-display mt-1.5 text-[32px] leading-[1.05] font-bold tracking-[-0.03em] text-ink">
                   {scheduleToday.label}
                 </h1>
                 <p className="mt-1.5 text-[13px] text-ink-muted">Вода · добавки · сон</p>
@@ -399,7 +410,7 @@ export function TodayPage({
               },
             ]}
             center={
-              <span className="font-mono text-[15px] font-extrabold text-ink tabular-nums">
+              <span className="metric-display text-[16px] font-bold text-ink">
                 {overallDayPct}%
               </span>
             }
@@ -432,7 +443,7 @@ export function TodayPage({
             <button
               type="button"
               onClick={() => setSickSheetOpen(true)}
-              className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+              className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
             >
               <Sparkles className="h-4 w-4" />
               Выйти из паузы
@@ -442,7 +453,7 @@ export function TodayPage({
               <button
                 type="button"
                 onClick={() => onGoToTab('progress')}
-                className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-extrabold text-sage-on"
+                className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-semibold text-sage-on"
               >
                 Дневник
                 <ArrowUpRight className="h-4 w-4" />
@@ -450,7 +461,7 @@ export function TodayPage({
               <button
                 type="button"
                 onClick={handleStartTodayWorkout}
-                className="btn-subtle flex min-h-14 shrink-0 items-center justify-center rounded-2xl bg-surface px-4 text-xs font-extrabold text-ink"
+                className="btn-subtle flex min-h-14 shrink-0 items-center justify-center rounded-2xl bg-surface px-4 text-xs font-semibold text-ink"
               >
                 Ещё
               </button>
@@ -459,7 +470,7 @@ export function TodayPage({
             <button
               type="button"
               onClick={handleStartTodayWorkout}
-              className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2.5 rounded-2xl bg-accent px-5 text-[15px] font-extrabold text-accent-on"
+              className="btn-primary flex min-h-14 flex-1 items-center justify-center gap-2.5 rounded-2xl bg-accent px-5 text-[15px] font-semibold text-accent-on"
             >
               <Play className="h-4.5 w-4.5 fill-current" />
               {activeSession?.workoutId === effectiveWorkoutId
@@ -477,7 +488,7 @@ export function TodayPage({
                 startWorkout('planB');
                 onGoToWorkout('planB');
               }}
-              className="btn-subtle flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-5 text-sm font-extrabold text-ink"
+              className="btn-subtle flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-5 text-sm font-semibold text-ink"
             >
               <Zap className="h-4 w-4 text-accent-bright" />
               План Б · 15 мин
@@ -560,7 +571,7 @@ export function TodayPage({
               <Sparkles className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-xs font-extrabold text-ink">Итог недели готов</p>
+              <p className="truncate text-xs font-semibold text-ink">Итог недели готов</p>
               <p className="truncate text-[11px] text-ink-muted">
                 Разбор плюсов, роста и фокуса на следующую неделю
               </p>
@@ -591,7 +602,7 @@ export function TodayPage({
                 if (item.workoutId) {
                   onGoToWorkout(item.workoutId);
                 } else {
-                  onGoToTab('progress');
+                  onGoToRestDay(item.weekdayIndex);
                 }
               }}
               className={`flex min-w-0 flex-col items-center justify-center rounded-2xl py-2.5 transition-transform duration-100 active:scale-[0.94] ${
@@ -602,7 +613,7 @@ export function TodayPage({
                     : 'bg-surface text-ink-muted hover:text-ink'
               }`}
             >
-              <span className="text-[11px] font-extrabold">{item.shortDay}</span>
+              <span className="text-[11px] font-semibold">{item.shortDay}</span>
               <span className="mt-1.5 flex h-2 w-2 items-center justify-center">
                 {isDone && !isToday ? (
                   <Check className="h-2.5 w-2.5 stroke-[3.5] text-sage" />
@@ -669,9 +680,9 @@ export function TodayPage({
                 >
                   <Droplets className="h-4 w-4 text-water" />
                 </span>
-                <span className="text-xs font-extrabold text-water-bright">Вода</span>
+                <span className="text-xs font-semibold text-water-bright">Вода</span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
+                  className={`rounded-full px-2 py-0.5 metric-inline text-[10px] font-semibold ${
                     waterRemainingMl === 0
                       ? 'bg-sage-soft text-sage'
                       : 'bg-surface-raised/90 text-ink-muted'
@@ -687,13 +698,13 @@ export function TodayPage({
                 <RollingNumber
                   value={todayLog.waterMl / 1000}
                   decimals={2}
-                  className="font-mono text-[32px] leading-none font-extrabold tracking-[-0.03em] text-ink"
+                  className="metric-display text-[36px] leading-none font-bold text-ink"
                 />
-                <span className="font-mono text-xs font-bold text-ink-muted tabular-nums">
+                <span className="metric-inline text-[13px] font-medium text-ink-muted">
                   / {autoWater.effectiveLiters.toFixed(1).replace('.', ',')} л
                 </span>
               </div>
-              <p className="mt-1 text-[10.5px] font-semibold text-ink-subtle">
+              <p className="mt-1 text-[11px] font-medium text-ink-subtle">
                 {autoWater.reasonShort}
               </p>
             </div>
@@ -703,7 +714,7 @@ export function TodayPage({
                 <button
                   type="button"
                   onClick={(e) => handleAddWaterAmount(-250, e)}
-                  className="btn-subtle inline-flex h-8 items-center gap-0.5 rounded-full bg-surface-raised/90 px-2.5 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                  className="btn-subtle inline-flex h-8 items-center gap-0.5 rounded-full bg-surface-raised/90 px-2.5 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                   aria-label="Убрать 250 мл воды"
                 >
                   <Minus className="h-3 w-3" />
@@ -749,7 +760,9 @@ export function TodayPage({
                     : 'btn-subtle bg-surface-raised/90 text-ink'
                 }`}
               >
-                <span className="font-mono text-xs leading-tight font-extrabold">+{opt.ml} мл</span>
+                <span className="metric-inline text-xs leading-tight font-semibold">
+                  +{opt.ml} мл
+                </span>
                 <span
                   className={`text-[9.5px] font-semibold ${
                     'primary' in opt && opt.primary ? 'opacity-85' : 'text-ink-subtle'
@@ -814,11 +827,11 @@ export function TodayPage({
 
                       <div className="mt-2.5">
                         <div className="flex items-baseline justify-between gap-1">
-                          <p className="truncate text-[15px] leading-tight font-extrabold">
+                          <p className="truncate text-[15px] leading-tight font-semibold">
                             {single.name}
                           </p>
                           <span
-                            className={`shrink-0 font-mono text-[11px] font-bold tabular-nums ${
+                            className={`shrink-0 metric-inline text-[11px] font-bold ${
                               done ? 'opacity-90' : 'text-ink-subtle'
                             }`}
                           >
@@ -880,7 +893,7 @@ export function TodayPage({
                   <Plus className="h-4.5 w-4.5" />
                 </span>
                 <div className="mt-2.5">
-                  <p className="text-[15px] leading-tight font-extrabold text-ink">Добавки</p>
+                  <p className="text-[15px] leading-tight font-semibold text-ink">Добавки</p>
                   <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">Выбрать список</p>
                 </div>
               </button>
@@ -910,22 +923,22 @@ export function TodayPage({
                   </span>
                   {sleepQuality ? (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${sleepQuality.badgeClass}`}
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${sleepQuality.badgeClass}`}
                     >
                       {sleepQuality.label}
                     </span>
                   ) : (
-                    <span className="font-mono text-[11px] font-bold text-ink-subtle tabular-nums">
+                    <span className="metric-inline text-[11px] font-bold text-ink-subtle">
                       22:45
                     </span>
                   )}
                 </div>
                 <div className="mt-2.5">
-                  <p className="text-[15px] leading-tight font-extrabold text-ink">
+                  <p className="font-display text-[16px] leading-tight font-bold text-ink tabular-nums">
                     {sleepLog ? formatSleepDuration(sleepLog.durationMinutes, true) : 'Сон'}
                   </p>
                   <p
-                    className={`mt-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                    className={`mt-0.5 metric-inline text-[11.5px] font-medium ${
                       sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
                     }`}
                   >
@@ -945,8 +958,8 @@ export function TodayPage({
                     <Pill className="h-4 w-4" />
                   </span>
                   <div>
-                    <p className="text-sm leading-tight font-extrabold text-ink">Добавки</p>
-                    <p className="font-mono text-[11px] font-bold text-ink-muted tabular-nums">
+                    <p className="text-sm leading-tight font-semibold text-ink">Добавки</p>
+                    <p className="metric-inline text-[11px] font-bold text-ink-muted">
                       {supplementsDoneCount} из {enabledSupplements.length} сегодня
                     </p>
                   </div>
@@ -1001,9 +1014,9 @@ export function TodayPage({
                             >
                               <div className="min-w-0 flex-1 pr-8">
                                 <div className="flex items-baseline gap-1.5">
-                                  <p className="truncate text-xs font-extrabold">{item.name}</p>
+                                  <p className="truncate text-xs font-semibold">{item.name}</p>
                                   <span
-                                    className={`shrink-0 font-mono text-[10.5px] font-bold tabular-nums ${
+                                    className={`shrink-0 metric-inline text-[10.5px] font-bold ${
                                       done ? 'opacity-90' : 'text-ink-muted'
                                     }`}
                                   >
@@ -1078,13 +1091,13 @@ export function TodayPage({
                     {sleepLog ? <BedDouble className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[15px] font-extrabold text-ink">
+                    <p className="text-[15px] font-semibold text-ink">
                       {sleepLog
                         ? `Сон · ${formatSleepDuration(sleepLog.durationMinutes)}`
                         : 'Сон за сегодня'}
                     </p>
                     <p
-                      className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
+                      className={`mt-0.5 metric-inline text-xs font-semibold ${
                         sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
                       }`}
                     >
@@ -1096,7 +1109,7 @@ export function TodayPage({
                 </div>
                 {sleepQuality ? (
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${sleepQuality.badgeClass}`}
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${sleepQuality.badgeClass}`}
                   >
                     {sleepQuality.label}
                   </span>
@@ -1114,12 +1127,12 @@ export function TodayPage({
         <section className="mt-6 border-t border-line pt-5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="font-display text-lg font-extrabold text-ink">
+              <h2 className="font-display text-[19px] font-bold tracking-[-0.025em] text-ink">
                 Питание · {selectedMealPlan.name}
               </h2>
-              <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-xs text-ink-muted tabular-nums">
+              <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 metric-inline text-[12.5px] text-ink-muted">
                 <span className="whitespace-nowrap">
-                  <RollingNumber value={nutritionTotals.kcal} className="font-extrabold text-ink" />{' '}
+                  <RollingNumber value={nutritionTotals.kcal} className="font-semibold text-ink" />{' '}
                   / {profile.kcalMin}–{profile.kcalMax}
                 </span>
                 <span className="text-ink-subtle">·</span>
@@ -1142,7 +1155,7 @@ export function TodayPage({
               <button
                 type="button"
                 onClick={onOpenFreeFood}
-                className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 text-xs font-extrabold text-accent-on"
+                className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 text-xs font-semibold text-accent-on"
               >
                 <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                 Еда
@@ -1172,9 +1185,7 @@ export function TodayPage({
                       isDone ? 'bg-accent' : 'bg-surface-raised'
                     }`}
                   />
-                  <p className="truncate font-mono text-[10px] text-ink-subtle tabular-nums">
-                    {meal.time}
-                  </p>
+                  <p className="truncate metric-inline text-[10px] text-ink-subtle">{meal.time}</p>
                 </div>
               );
             })}
@@ -1190,7 +1201,7 @@ export function TodayPage({
                   type="button"
                   onClick={() => setMealPlan(id)}
                   aria-label={p.name}
-                  className={`flex min-h-9 items-center justify-center rounded-2xl text-xs font-extrabold transition-transform duration-100 active:scale-[0.94] ${
+                  className={`flex min-h-9 items-center justify-center rounded-2xl text-xs font-semibold transition-transform duration-100 active:scale-[0.94] ${
                     active
                       ? 'btn-primary bg-accent text-accent-on'
                       : 'btn-subtle bg-surface text-ink-muted hover:text-ink'

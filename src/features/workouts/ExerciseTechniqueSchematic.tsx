@@ -830,7 +830,7 @@ function AnatomicalFigureSvg({
                 fill={SAGE}
                 fontSize="9"
                 fontWeight="800"
-                fontFamily="system-ui, sans-serif"
+                fontFamily="var(--font-sans)"
               >
                 {pose.guide.label}
               </text>
@@ -954,7 +954,7 @@ export const ExerciseTechniqueSchematic = memo(function ExerciseTechniqueSchemat
           <button
             type="button"
             onClick={() => setMode((m) => (m === 'animate' ? 'peak' : 'animate'))}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
               mode === 'animate' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
             }`}
             aria-pressed={mode === 'animate'}
@@ -969,7 +969,7 @@ export const ExerciseTechniqueSchematic = memo(function ExerciseTechniqueSchemat
           <button
             type="button"
             onClick={() => setMode('start')}
-            className={`rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+            className={`rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
               mode === 'start' ? 'bg-surface text-ink' : 'text-ink-muted hover:text-ink'
             }`}
             aria-pressed={mode === 'start'}
@@ -979,7 +979,7 @@ export const ExerciseTechniqueSchematic = memo(function ExerciseTechniqueSchemat
           <button
             type="button"
             onClick={() => setMode('peak')}
-            className={`rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+            className={`rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
               mode === 'peak' ? 'bg-surface text-ink' : 'text-ink-muted hover:text-ink'
             }`}
             aria-pressed={mode === 'peak'}
@@ -990,7 +990,7 @@ export const ExerciseTechniqueSchematic = memo(function ExerciseTechniqueSchemat
 
         {/* Живой индикатор дыхания */}
         <span
-          className={`rounded-full px-2.5 py-1 text-[10.5px] font-extrabold ${
+          className={`rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
             breathInfo.isExhale
               ? 'bg-accent-soft text-accent-bright'
               : 'bg-water-soft text-water-bright'
@@ -1004,7 +1004,7 @@ export const ExerciseTechniqueSchematic = memo(function ExerciseTechniqueSchemat
       <div className="relative overflow-hidden rounded-[22px] border border-line bg-surface-raised/60 px-2.5 pt-2 pb-2.5">
         <div className="flex items-center justify-between px-1 pb-0.5 text-[10.5px] font-bold">
           <span className="text-ink-muted">{currentPhaseCaption}</span>
-          <span className="font-mono text-[10px] text-ink-subtle tabular-nums">
+          <span className="metric-inline text-[10px] text-ink-subtle">
             {Math.round(effectiveT * 100)}%
           </span>
         </div>
@@ -1035,15 +1035,15 @@ export const ExerciseTechniqueSchematic = memo(function ExerciseTechniqueSchemat
       {/* 3 ультра-короткие памятки под сценой */}
       <div className="grid gap-1.5 text-[11.5px] leading-snug">
         <div className="rounded-xl bg-surface-raised/65 px-2.5 py-2">
-          <span className="font-extrabold text-ink">Исходная: </span>
+          <span className="font-semibold text-ink">Исходная: </span>
           <span className="text-ink-muted">{spec.cues.start}</span>
         </div>
         <div className="rounded-xl bg-surface-raised/65 px-2.5 py-2">
-          <span className="font-extrabold text-sage">Движение и дыхание: </span>
+          <span className="font-semibold text-sage">Движение и дыхание: </span>
           <span className="text-ink-muted">{spec.cues.motionBreath}</span>
         </div>
         <div className="rounded-xl bg-terracotta-soft/55 px-2.5 py-2">
-          <span className="font-extrabold text-terracotta">Частая ошибка: </span>
+          <span className="font-semibold text-terracotta">Частая ошибка: </span>
           <span className="text-ink-muted">{spec.cues.commonMistake}</span>
         </div>
       </div>

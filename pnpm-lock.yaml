@@ -203,15 +203,12 @@ importers:
       '@capgo/capacitor-updater':
         specifier: ^9.1.1
         version: 9.1.1(@capacitor/core@9.1.1)
-      '@fontsource-variable/geologica':
+      '@fontsource-variable/golos-text':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource-variable/jetbrains-mono':
-        specifier: ^5.2.5
+      '@fontsource-variable/wix-madefor-display':
+        specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource-variable/onest':
-        specifier: ^5.3.2
-        version: 5.3.2
       lucide-react:
         specifier: ^0.511.0
         version: 0.511.0(react@19.3.1)
@@ -974,14 +971,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource-variable/geologica@5.3.1':
-    resolution: {integrity: sha512-16xcSz1tvqaWPJxHO82IIwtkFXUv29MUO9do73GRaTJm6zsPQyLP43usBLgi07BziJYxmRm4i+Fh7PUp52mWMA==}
+  '@fontsource-variable/golos-text@5.3.1':
+    resolution: {integrity: sha512-ECpitUEGUqJyKxKO3J3ZAMLcJ4oQmhDBamWTQ4bXgjiuKDJ8+8QsX97CdvDa8SoTGYMAz6YxSRweCnoh8xfgrA==}
 
-  '@fontsource-variable/jetbrains-mono@5.3.1':
-    resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
-
-  '@fontsource-variable/onest@5.3.2':
-    resolution: {integrity: sha512-rxvxSvCVTwzIX8tg6GCrvhlumgTmLF1ehIVlUXrw+uiX4neFgS5g8eT3zalksoXjlUzY3igg9Rr72h3hKbwc4w==}
+  '@fontsource-variable/wix-madefor-display@5.3.1':
+    resolution: {integrity: sha512-DE+KdmshdTSSVH6r4L1zmh7n0S3mSXgUS5q9v8UitG/paU9rIRLu2FX/Promlj1iEh/GkmGpmbdC0jv9OAq9lA==}
 
   '@ionic/cli-framework-output@2.2.8':
     resolution: {integrity: sha512-TshtaFQsovB4NWRBydbNFawql6yul7d5bMiW1WYYf17hd99V6xdDdk3vtF51bw6sLkxON3bDQpWsnUc9/hVo3g==}
@@ -3486,11 +3480,9 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@fontsource-variable/geologica@5.3.1': {}
+  '@fontsource-variable/golos-text@5.3.1': {}
 
-  '@fontsource-variable/jetbrains-mono@5.3.1': {}
-
-  '@fontsource-variable/onest@5.3.2': {}
+  '@fontsource-variable/wix-madefor-display@5.3.1': {}
 
   '@ionic/cli-framework-output@2.2.8':
     dependencies:

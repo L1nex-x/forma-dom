@@ -24,14 +24,14 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           <div className="flex min-w-0 items-center gap-2.5">
             <CheckCircle2 className="animate-check-pop h-5 w-5 shrink-0 text-sage" />
             <div className="min-w-0">
-              <p className="truncate text-xs font-extrabold text-ink">Пора в подход</p>
+              <p className="truncate text-xs font-semibold text-ink">Пора в подход</p>
               <p className="truncate text-[11px] text-ink-muted">{timerFinishedLabel}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={dismissTimerFinished}
-            className="btn-primary shrink-0 rounded-full bg-sage px-4 py-2 text-xs font-extrabold text-sage-on"
+            className="btn-primary shrink-0 rounded-full bg-sage px-4 py-2 text-xs font-semibold text-sage-on"
           >
             Готово
           </button>
@@ -64,13 +64,13 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
             color={ringColor}
             trackColor="var(--bg-surface)"
           >
-            <span className="font-mono text-[10px] font-extrabold text-ink tabular-nums">
+            <span className="metric-inline text-[10px] font-semibold text-ink">
               {Math.ceil(progress * 100)}%
             </span>
           </ProgressRing>
           <div className="min-w-0">
-            <p className="truncate text-[10.5px] font-semibold text-ink-muted">{timer.label}</p>
-            <p className="font-mono text-[20px] leading-none font-extrabold text-ink tabular-nums">
+            <p className="truncate text-[11px] font-medium text-ink-muted">{timer.label}</p>
+            <p className="metric-display mt-0.5 text-[22px] leading-none font-bold text-ink">
               {formatSeconds(timer.remainingSeconds)}
             </p>
           </div>
@@ -80,7 +80,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           <button
             type="button"
             onClick={() => addTimerSeconds(15)}
-            className="flex h-10 items-center gap-0.5 rounded-full bg-surface px-3 font-mono text-xs font-extrabold text-ink tabular-nums active:scale-[0.93]"
+            className="flex h-10 items-center gap-0.5 rounded-full bg-surface px-3 metric-inline text-xs font-semibold text-ink active:scale-[0.93]"
             aria-label="Добавить 15 секунд"
           >
             <Plus className="h-3 w-3" />

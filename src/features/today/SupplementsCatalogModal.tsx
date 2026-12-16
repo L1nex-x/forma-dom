@@ -112,18 +112,16 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-xs font-extrabold text-ink">{item.name}</p>
+                          <p className="truncate text-xs font-semibold text-ink">{item.name}</p>
                           {isRecommended && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-extrabold text-accent-bright">
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-semibold text-accent-bright">
                               <Sparkles className="h-2.5 w-2.5" />
                               Рекомендуем
                             </span>
                           )}
                         </div>
                         <p className="truncate text-[11px] text-ink-muted">
-                          <span className="font-mono font-semibold tabular-nums">
-                            {displayDose}
-                          </span>
+                          <span className="metric-inline font-semibold">{displayDose}</span>
                         </p>
                         <p className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[10.5px] font-semibold text-ink-subtle">
                           <Clock className="h-2.5 w-2.5 shrink-0 text-accent-bright" />
@@ -201,7 +199,7 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
             onSubmit={handleAddCustom}
             className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5"
           >
-            <p className="text-xs font-extrabold text-ink">Добавить свою добавку</p>
+            <p className="text-xs font-semibold text-ink">Добавить свою добавку</p>
 
             <div className="grid grid-cols-5 gap-2">
               <input
@@ -218,7 +216,7 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
                 onChange={(e) => setDose(e.target.value)}
                 placeholder="Доза (10 г)"
                 aria-label="Дозировка добавки"
-                className="col-span-2 min-h-10 rounded-xl bg-surface px-3 font-mono text-xs font-semibold text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+                className="col-span-2 min-h-10 rounded-xl bg-surface px-3 metric-inline text-xs font-semibold text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
 
@@ -270,7 +268,7 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
             <button
               type="submit"
               disabled={!name.trim()}
-              className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-extrabold text-accent-on disabled:opacity-45"
+              className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on disabled:opacity-45"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
               Добавить в ежедневный список

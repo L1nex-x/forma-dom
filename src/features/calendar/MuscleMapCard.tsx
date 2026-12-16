@@ -95,7 +95,7 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Activity className="h-4 w-4 text-accent-bright" />
-          <h2 className="font-display text-lg font-extrabold text-ink">Карта мышц</h2>
+          <h2 className="font-display text-lg font-bold text-ink">Карта мышц</h2>
         </div>
 
         <div
@@ -108,7 +108,7 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
             role="tab"
             aria-selected={mode === 'volume'}
             onClick={() => setMode('volume')}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-transform duration-100 active:scale-[0.96] ${
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.96] ${
               mode === 'volume' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
             }`}
           >
@@ -119,7 +119,7 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
             role="tab"
             aria-selected={mode === 'recovery'}
             onClick={() => setMode('recovery')}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-transform duration-100 active:scale-[0.96] ${
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.96] ${
               mode === 'recovery' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
             }`}
           >
@@ -337,9 +337,7 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
               >
                 {st.shortLabel}
                 {st.sets7d > 0 && (
-                  <span className="ml-1 font-mono text-[10px] opacity-85 tabular-nums">
-                    {st.sets7d}
-                  </span>
+                  <span className="ml-1 metric-inline text-[10px] opacity-85">{st.sets7d}</span>
                 )}
               </button>
             );
@@ -349,9 +347,9 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
         {/* Живая сводка по выбранной мышечной группе */}
         <div className="mt-3 rounded-2xl bg-surface-raised/65 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-extrabold text-ink">{current.label}</p>
+            <p className="text-sm font-semibold text-ink">{current.label}</p>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                 current.recoveryStatus === 'fresh'
                   ? 'bg-sage-soft text-sage'
                   : current.recoveryStatus === 'recovering'
@@ -363,9 +361,9 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
             </span>
           </div>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11.5px] text-ink-muted tabular-nums">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 metric-inline text-[11.5px] text-ink-muted">
             <span>
-              За 7 дн: <strong className="font-extrabold text-ink">{current.sets7d} подх.</strong>
+              За 7 дн: <strong className="font-semibold text-ink">{current.sets7d} подх.</strong>
             </span>
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3 w-3 text-ink-subtle" />
@@ -381,7 +379,7 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
                   className="flex items-center justify-between gap-2"
                 >
                   <span className="min-w-0 truncate font-semibold text-ink">{ex.name}</span>
-                  <span className="shrink-0 font-mono text-[11px] font-bold text-ink-muted tabular-nums">
+                  <span className="shrink-0 metric-inline text-[11px] font-bold text-ink-muted">
                     {ex.setsSummary} · {formatShortDate(ex.dateKey)}
                   </span>
                 </li>

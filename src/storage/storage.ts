@@ -2,6 +2,7 @@ import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
 import { createDefaultSupplements } from '../data/supplements';
 import type {
   AccentId,
+  ActiveWorkoutSession,
   AppearancePreferences,
   AppState,
   AthleticBackground,
@@ -60,7 +61,12 @@ import {
   getLatestWeightKg,
 } from '../utils/autoNorms';
 import { normalizeHex } from '../utils/colorMath';
-import { getDefaultMealPlanForDate, parseDateKey, toDateKey } from '../utils/dates';
+import {
+  getDefaultMealPlanForDate,
+  isActiveSessionFromToday,
+  parseDateKey,
+  toDateKey,
+} from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
 export const CURRENT_SCHEMA_VERSION = 16;
@@ -1083,10 +1089,77 @@ function normalizeMealCombos(raw: unknown): MealCombo[] {
 }
 
 /**
- * Безопасная миграция сохранённого состояния (v1–v12 → schemaVersion 13)
+ * Проверяет активную сессию относительно сегодняшней локальной даты:
+ * — если сессия начата сегодня — оставляет её без изменений;
+ * — если осталась со вчерашнего или более раннего дня и в ней есть выполненные подходы —
+ *   аккуратно архивирует её в workoutHistory под её исходной датой, чтобы не потерять прогресс;
+ * — если выполненных подходов не было — просто очищает зависшую пустую сессию.
+ */
+export function archiveStaleActiveSession(
+  activeSession: ActiveWorkoutSession | null,
+  workoutHistory: CompletedWorkoutLog[],
+  todayKey: string = toDateKey(),
+): {
+  activeSession: ActiveWorkoutSession | null;
+  workoutHistory: CompletedWorkoutLog[];
+  changed: boolean;
+} {
+  if (!activeSession || isActiveSessionFromToday(activeSession, todayKey)) {
+    return { activeSession, workoutHistory, changed: false };
+  }
+
+  const totalSetsDone = Object.values(activeSession.sets ?? {}).reduce(
+    (sum, list) => sum + (Array.isArray(list) ? list.filter((s) => s.completed).length : 0),
+    0,
+  );
+
+  if (totalSetsDone === 0) {
+    return { activeSession: null, workoutHistory, changed: true };
+  }
+
+  const safeDateKey =
+    typeof activeSession.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(activeSession.dateKey)
+      ? activeSession.dateKey
+      : todayKey;
+  const archivedId = `auto-archived-${safeDateKey}-${activeSession.customWorkoutId ?? activeSession.workoutId}`;
+  const alreadyExists = workoutHistory.some((item) => item.id === archivedId);
+
+  if (alreadyExists) {
+    return { activeSession: null, workoutHistory, changed: true };
+  }
+
+  const archivedLog: CompletedWorkoutLog = {
+    id: archivedId,
+    dateKey: safeDateKey,
+    workoutId: activeSession.workoutId,
+    customWorkoutId: activeSession.customWorkoutId,
+    customTitle: activeSession.customTitle,
+    isPlanB: activeSession.workoutId === 'planB' && !activeSession.customWorkoutId,
+    isRampUp: Boolean(activeSession.isRampUp),
+    isDeload: Boolean(activeSession.isDeload),
+    completedAt: activeSession.startedAt || new Date().toISOString(),
+    totalSetsDone,
+    exerciseIds: activeSession.exerciseIds,
+    exercises: activeSession.sets,
+    exerciseEffort:
+      activeSession.exerciseEffort && Object.keys(activeSession.exerciseEffort).length > 0
+        ? activeSession.exerciseEffort
+        : undefined,
+    plannedTargets: activeSession.plannedTargets,
+  };
+
+  return {
+    activeSession: null,
+    workoutHistory: [archivedLog, ...workoutHistory],
+    changed: true,
+  };
+}
+
+/**
+ * Безопасная миграция сохранённого состояния (v1–v16)
  * и старых JSON-бэкапов без потери истории тренировок, весов, сна, добавок, комбо и замеров.
  */
-export function migrateState(parsed: Partial<AppState>): AppState {
+export function migrateState(parsed: Partial<AppState>, todayKey: string = toDateKey()): AppState {
   const fallback = createInitialState();
 
   const dailyLogs: Record<string, DailyLog> = {};
@@ -1159,6 +1232,16 @@ export function migrateState(parsed: Partial<AppState>): AppState {
     prevSchemaVersion < 16,
   ).map((s) => (s.id === 'creatine' ? { ...s, dose: `${normalizedProfile.creatineGrams} г` } : s));
 
+  const rawActiveSession: ActiveWorkoutSession | null = parsed.activeSession
+    ? {
+        ...parsed.activeSession,
+        isDeload: Boolean(parsed.activeSession.isDeload),
+        exerciseEffort: normalizeEffortMap(parsed.activeSession.exerciseEffort),
+      }
+    : null;
+  const normalizedHistory = normalizeWorkoutHistory(parsed.workoutHistory);
+  const resolvedSession = archiveStaleActiveSession(rawActiveSession, normalizedHistory, todayKey);
+
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     version: CURRENT_SCHEMA_VERSION,
@@ -1204,14 +1287,8 @@ export function migrateState(parsed: Partial<AppState>): AppState {
         : null,
     calorieCoachHistory: normalizeCalorieCoachHistory(parsed.calorieCoachHistory),
     dailyLogs: Object.keys(dailyLogs).length > 0 ? dailyLogs : fallback.dailyLogs,
-    activeSession: parsed.activeSession
-      ? {
-          ...parsed.activeSession,
-          isDeload: Boolean(parsed.activeSession.isDeload),
-          exerciseEffort: normalizeEffortMap(parsed.activeSession.exerciseEffort),
-        }
-      : null,
-    workoutHistory: normalizeWorkoutHistory(parsed.workoutHistory),
+    activeSession: resolvedSession.activeSession,
+    workoutHistory: resolvedSession.workoutHistory,
     shoppingItems: [],
     weightEntries,
     bodyMeasurements: normalizeBodyMeasurements(parsed.bodyMeasurements),
@@ -1226,7 +1303,8 @@ export function loadState(): AppState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<AppState>;
     const migrated = migrateState(parsed);
-    if (parsed.schemaVersion !== CURRENT_SCHEMA_VERSION) {
+    const hadStaleSession = Boolean(parsed.activeSession && !migrated.activeSession);
+    if (parsed.schemaVersion !== CURRENT_SCHEMA_VERSION || hadStaleSession) {
       saveState(migrated);
     }
     return migrated;

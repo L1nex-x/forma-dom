@@ -1,5 +1,23 @@
-import type { CompletedWorkoutLog, MealPlanId, SickModeState } from '../types/app';
+import type {
+  ActiveWorkoutSession,
+  CompletedWorkoutLog,
+  MealPlanId,
+  SickModeState,
+} from '../types/app';
 
+export type WeekdaySlug = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
+
+export const WEEKDAY_INDEX_TO_SLUG: Record<number, WeekdaySlug> = {
+  0: 'sun',
+  1: 'mon',
+  2: 'tue',
+  3: 'wed',
+  4: 'thu',
+  5: 'fri',
+  6: 'sat',
+};
+
+/** Локальная дата YYYY-MM-DD строго без UTC-сдвига */
 export function toDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -7,9 +25,31 @@ export function toDateKey(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Парсит YYYY-MM-DD в локальную полночь (00:00), никогда не используя new Date("YYYY-MM-DD") (UTC) */
 export function parseDateKey(dateKey: string): Date {
   const [y, m, d] = dateKey.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
+}
+
+/** Локальный индекс дня недели: 0 = Вс, 1 = Пн, 2 = Вт, 3 = Ср, 4 = Чт, 5 = Пт, 6 = Сб */
+export function getLocalWeekdayIndex(date: Date = new Date()): number {
+  return date.getDay();
+}
+
+export function getLocalWeekdaySlug(date: Date = new Date()): WeekdaySlug {
+  return WEEKDAY_INDEX_TO_SLUG[date.getDay()] ?? 'mon';
+}
+
+export function getWeekdayIndexFromDateKey(dateKey: string): number {
+  return parseDateKey(dateKey).getDay();
+}
+
+/** Возвращает true, только если активная сессия реально начата в указанный локальный день */
+export function isActiveSessionFromToday(
+  session: Pick<ActiveWorkoutSession, 'dateKey'> | null | undefined,
+  todayKey: string = toDateKey(),
+): boolean {
+  return Boolean(session && typeof session.dateKey === 'string' && session.dateKey === todayKey);
 }
 
 const WEEKDAY_NAMES_FULL = [

@@ -25,11 +25,9 @@ export const MuscleVolumeCard = memo(function MuscleVolumeCard({
         <div className="flex items-baseline justify-between gap-2">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-accent-bright" />
-            <h2 className="font-display text-lg font-extrabold text-ink">Мышцы за 7 дней</h2>
+            <h2 className="font-display text-lg font-bold text-ink">Мышцы за 7 дней</h2>
           </div>
-          <span className="font-mono text-xs font-bold text-ink-muted tabular-nums">
-            {totalSets} подх.
-          </span>
+          <span className="metric-inline text-xs font-bold text-ink-muted">{totalSets} подх.</span>
         </div>
 
         <div className="space-y-2.5 rounded-[24px] bg-surface p-4">
@@ -48,9 +46,9 @@ export const MuscleVolumeCard = memo(function MuscleVolumeCard({
               <div key={row.group} className="space-y-1">
                 <div className="flex items-baseline justify-between gap-2 text-xs">
                   <span className="font-bold text-ink">{MUSCLE_GROUP_LABELS[row.group]}</span>
-                  <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+                  <div className="flex items-baseline gap-1.5 metric-inline">
                     <span
-                      className={`font-extrabold ${
+                      className={`font-semibold ${
                         row.status === 'optimal'
                           ? 'text-sage'
                           : row.sets > 0
@@ -81,7 +79,7 @@ export const MuscleVolumeCard = memo(function MuscleVolumeCard({
       <section className="card-contain space-y-3 border-t border-line pt-5">
         <div className="flex items-center gap-2">
           <Award className="h-4 w-4 text-accent-bright" />
-          <h2 className="font-display text-lg font-extrabold text-ink">Личные рекорды</h2>
+          <h2 className="font-display text-lg font-bold text-ink">Личные рекорды</h2>
         </div>
 
         {prs.length > 0 ? (
@@ -97,8 +95,8 @@ export const MuscleVolumeCard = memo(function MuscleVolumeCard({
                     {MUSCLE_GROUP_LABELS[pr.group]} · {pr.load} · {formatShortDate(pr.dateKey)}
                   </p>
                 </div>
-                <div className="shrink-0 text-right font-mono tabular-nums">
-                  <p className="text-sm font-extrabold text-accent-bright">
+                <div className="shrink-0 text-right metric-inline">
+                  <p className="text-sm font-semibold text-accent-bright">
                     {pr.bestTotal}
                     {pr.isTimed ? 'с' : ''}
                   </p>

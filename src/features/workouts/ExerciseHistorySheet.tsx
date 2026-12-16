@@ -122,7 +122,7 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
           {sessions.length === 0 ? (
             <div className="flex flex-col items-center rounded-3xl bg-surface-raised/65 px-4 py-8 text-center">
               <History className="h-7 w-7 text-ink-subtle" />
-              <p className="mt-2.5 text-sm font-extrabold text-ink">История пока пуста</p>
+              <p className="mt-2.5 text-sm font-semibold text-ink">История пока пуста</p>
               <p className="mt-1 text-xs text-ink-muted">
                 Закрой хотя бы одну тренировку с этим упражнением — здесь появятся рекорды и тренд.
               </p>
@@ -133,11 +133,11 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
               <div className="grid grid-cols-2 gap-2">
                 {prBestSet && (
                   <div className="rounded-3xl bg-accent-soft p-3.5">
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-accent-bright">
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-accent-bright">
                       <Award className="h-3.5 w-3.5" />
                       Лучший подход
                     </span>
-                    <p className="mt-1 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
+                    <p className="mt-1 metric-display text-2xl leading-none font-bold text-ink">
                       {prBestSet.maxReps}
                       <span className="ml-0.5 text-xs font-bold text-ink-muted">
                         {shown.isTimed ? 'с' : ' повт'}
@@ -152,7 +152,7 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
                 {prBestTotal && (
                   <div className="rounded-3xl bg-surface-raised/75 p-3.5">
                     <span className="text-[10.5px] font-bold text-ink-muted">Макс. за сессию</span>
-                    <p className="mt-1 font-mono text-2xl leading-none font-extrabold text-ink tabular-nums">
+                    <p className="mt-1 metric-display text-2xl leading-none font-bold text-ink">
                       {prBestTotal.totalReps}
                       <span className="ml-0.5 text-xs font-bold text-ink-muted">
                         {shown.isTimed ? 'с' : ''}
@@ -172,7 +172,7 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
                     <span className="font-bold text-ink-muted">
                       Тренд ({chartPoints.length} сесс.)
                     </span>
-                    <span className="font-mono font-bold text-accent-bright tabular-nums">
+                    <span className="metric-inline font-bold text-accent-bright">
                       {chartSvg.minV} → {chartSvg.maxV}
                       {unit}
                     </span>
@@ -216,7 +216,7 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
                     ))}
                   </svg>
 
-                  <div className="mt-1 flex justify-between font-mono text-[10px] text-ink-subtle tabular-nums">
+                  <div className="mt-1 flex justify-between metric-inline text-[10px] text-ink-subtle">
                     <span>{formatShortDate(chartPoints[0].dateKey)}</span>
                     <span>{formatShortDate(chartPoints[chartPoints.length - 1].dateKey)}</span>
                   </div>
@@ -225,7 +225,7 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
 
               {/* Лента последних 8 сессий с RPE и дельтой к предыдущему разу */}
               <div>
-                <p className="text-xs font-extrabold text-ink-muted">
+                <p className="text-xs font-semibold text-ink-muted">
                   Последние сессии ({Math.min(8, sessions.length)})
                 </p>
                 <ul className="mt-2 divide-y divide-line border-y border-line">
@@ -239,11 +239,11 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
                       <li key={s.id} className="py-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-extrabold text-ink tabular-nums">
+                            <span className="metric-inline text-xs font-semibold text-ink">
                               {formatShortDate(s.dateKey)}
                             </span>
                             {isPr && (
-                              <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold text-accent-on">
+                              <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-on">
                                 PR
                               </span>
                             )}
@@ -268,7 +268,7 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
 
                           {delta !== null && delta !== 0 && (
                             <span
-                              className={`inline-flex items-center gap-0.5 font-mono text-[11px] font-extrabold tabular-nums ${
+                              className={`inline-flex items-center gap-0.5 metric-inline text-[11px] font-semibold ${
                                 delta > 0 ? 'text-sage' : 'text-water-bright'
                               }`}
                             >
@@ -284,9 +284,7 @@ export function ExerciseHistorySheet({ exercise, onClose }: ExerciseHistorySheet
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-mono font-bold text-ink tabular-nums">
-                            {s.setsLabel}
-                          </span>
+                          <span className="metric-inline font-bold text-ink">{s.setsLabel}</span>
                           <span className="text-[11px] text-ink-muted">{s.load}</span>
                         </div>
                       </li>

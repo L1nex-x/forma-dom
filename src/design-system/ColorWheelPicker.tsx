@@ -379,7 +379,7 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
               style={{ backgroundColor: initTokens.accent }}
               aria-hidden="true"
             />
-            <p className="text-xs font-extrabold text-ink">RGB-круг акцента</p>
+            <p className="text-xs font-semibold text-ink">RGB-круг акцента</p>
           </div>
           <p
             ref={headerMetaRef}
@@ -392,7 +392,7 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
         <div className="flex shrink-0 items-center gap-1.5">
           <span
             ref={previewSoftPillRef}
-            className="rounded-full px-2.5 py-1 text-[10.5px] font-extrabold"
+            className="rounded-full px-2.5 py-1 text-[10.5px] font-semibold"
             style={{
               backgroundColor: initTokens.accentSoft,
               color: initTokens.accentBright,
@@ -463,7 +463,7 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
           >
             <span
               ref={previewBtnRef}
-              className="btn-primary inline-flex items-center justify-center rounded-full px-3.5 py-1.5 font-mono text-[11px] font-extrabold tabular-nums"
+              className="btn-primary inline-flex items-center justify-center rounded-full px-3.5 py-1.5 metric-inline text-[11px] font-semibold"
               style={{
                 backgroundColor: initTokens.accent,
                 color: initTokens.accentOn,
@@ -496,7 +496,7 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
             <span>Насыщенность</span>
-            <span ref={satLabelRef} className="font-mono tabular-nums">
+            <span ref={satLabelRef} className="metric-inline">
               {hsvRef.current.s}%
             </span>
           </div>
@@ -524,7 +524,7 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
             <span>Яркость</span>
-            <span ref={valLabelRef} className="font-mono tabular-nums">
+            <span ref={valLabelRef} className="metric-inline">
               {hsvRef.current.v}%
             </span>
           </div>

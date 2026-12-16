@@ -58,7 +58,7 @@ function renderPose(kind: DiagramKey) {
           />
           <polygon points="112,24 107,33 117,33" fill={SAGE} />
           <polygon points="112,58 107,49 117,49" fill={SAGE} />
-          <text x="20" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="20" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Корпус прямой · локти ~45°
           </text>
         </>
@@ -108,7 +108,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="124" y1="32" x2="124" y2="54" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="124,26 119,35 129,35" fill={SAGE} />
-          <text x="72" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="72" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Ноги на диване · верх груди
           </text>
         </>
@@ -147,7 +147,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="168" y1="72" x2="168" y2="88" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="168,66 163,75 173,75" fill={SAGE} />
-          <text x="20" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="20" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Локти вдоль рёбер · трицепс
           </text>
         </>
@@ -177,7 +177,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="170" y1="54" x2="170" y2="82" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="170,88 165,79 175,79" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Таз вверх · макушка вперёд
           </text>
         </>
@@ -207,7 +207,7 @@ function renderPose(kind: DiagramKey) {
           <rect x="136" y="38" width="16" height="8" rx="3" fill={ACCENT} />
           <path d="M 164 68 A 34 34 0 0 0 130 34" fill="none" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="124,34 133,30 133,39" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Мягкий локоть · дуга к центру
           </text>
         </>
@@ -247,7 +247,7 @@ function renderPose(kind: DiagramKey) {
           <circle cx="126" cy="74" r="3.5" fill={CORE_DOT} />
           <line x1="146" y1="76" x2="132" y2="56" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="129,51 129,61 138,56" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Наклон ~45° · тяга к поясу
           </text>
         </>
@@ -316,7 +316,7 @@ function renderPose(kind: DiagramKey) {
           <rect x="146" y="13" width="8" height="18" rx="2" fill={ACCENT} />
           <line x1="168" y1="44" x2="168" y2="22" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="168,16 163,25 173,25" fill={SAGE} />
-          <text x="16" y="88" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="88" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Пресс сжат
           </text>
         </>
@@ -370,7 +370,7 @@ function renderPose(kind: DiagramKey) {
           )}
           <path d="M 136 68 A 22 22 0 0 0 144 48" fill="none" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="145,42 139,50 149,51" fill={SAGE} />
-          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             {kind === 'hammer-curl' ? 'Хват «молот» · без рывка' : 'Локти прижаты к бокам'}
           </text>
         </>
@@ -429,7 +429,7 @@ function renderPose(kind: DiagramKey) {
           <line x1="168" y1="42" x2="168" y2="68" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="168,36 163,45 173,45" fill={SAGE} />
           <polygon points="168,74 163,65 173,65" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Опора на переднюю пятку
           </text>
         </>
@@ -489,7 +489,7 @@ function renderPose(kind: DiagramKey) {
           )}
           <line x1="164" y1="34" x2="164" y2="66" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="164,72 159,63 169,63" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             {kind === 'sumo-squat' ? 'Широкая стойка · носки 45°' : '3 сек вниз · пятки на полу'}
           </text>
         </>
@@ -518,10 +518,10 @@ function renderPose(kind: DiagramKey) {
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <text x="132" y="54" fill={SAGE} fontSize="11" fontFamily="monospace">
+          <text x="132" y="54" fill={SAGE} fontSize="11" fontFamily="var(--font-sans)">
             90°
           </text>
-          <text x="90" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="90" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Спина у стены · статика
           </text>
         </>
@@ -562,7 +562,7 @@ function renderPose(kind: DiagramKey) {
           <circle cx="116" cy="80" r="3" fill={CORE_DOT} />
           <line x1="80" y1="54" x2="54" y2="54" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="48,54 57,49 57,59" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Таз назад · спина прямая
           </text>
         </>
@@ -611,7 +611,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="150" y1="86" x2="150" y2="64" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="150,58 145,67 155,67" fill={SAGE} />
-          <text x="132" y="34" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="132" y="34" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Пауза 1с
           </text>
         </>
@@ -669,7 +669,7 @@ function renderPose(kind: DiagramKey) {
             strokeWidth="1.5"
             strokeDasharray="4 4"
           />
-          <text x="20" y="24" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="20" y="24" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             {kind === 'side-plank' ? 'Боковая линия · таз вверх' : 'Прямая линия · ровное дыхание'}
           </text>
         </>
@@ -710,7 +710,7 @@ function renderPose(kind: DiagramKey) {
           <circle cx="88" cy="38" r="3.5" fill={CORE_DOT} />
           <line x1="112" y1="56" x2="112" y2="34" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="112,28 107,37 117,37" fill={SAGE} />
-          <text x="18" y="20" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="20" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Локти коснулись пола → пауза 1с
           </text>
         </>
@@ -776,7 +776,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="94" y1="74" x2="94" y2="54" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="94,48 89,57 99,57" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             {kind === 'rear-delt-fly'
               ? 'Отведение в сторону · задн. дельта'
               : 'Локоть к поясу · пауза 1с'}
@@ -826,7 +826,7 @@ function renderPose(kind: DiagramKey) {
           <rect x="150" y="38" width="15" height="8" rx="3" fill={ACCENT} />
           <path d="M 148 70 A 38 38 0 0 0 156 50" fill="none" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="157,45 151,53 161,54" fill={SAGE} />
-          <text x="16" y="20" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="20" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             До уровня плеча · без рывка
           </text>
         </>
@@ -875,7 +875,7 @@ function renderPose(kind: DiagramKey) {
           <rect x="82" y="32" width="14" height="10" rx="3" fill={ACCENT} />
           <path d="M 88 26 A 18 18 0 0 1 112 14" fill="none" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="116,14 107,10 108,19" fill={SAGE} />
-          <text x="16" y="20" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="20" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Локти зафиксированы
           </text>
         </>
@@ -915,7 +915,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="162" y1="42" x2="162" y2="66" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="162,36 157,45 167,45" fill={SAGE} />
-          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Шаг назад мягко · спина прямо
           </text>
         </>
@@ -947,7 +947,7 @@ function renderPose(kind: DiagramKey) {
           <circle cx="112" cy="54" r="3.5" fill={CORE_DOT} />
           <line x1="112" y1="38" x2="112" y2="20" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="112,14 107,23 117,23" fill={SAGE} />
-          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Пауза 1с · сжать ягодицы
           </text>
         </>
@@ -990,7 +990,7 @@ function renderPose(kind: DiagramKey) {
           )}
           <path d="M 156 76 A 40 40 0 0 0 130 42" fill="none" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="126,38 131,47 137,40" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Поясница плотно прижата к полу
           </text>
         </>
@@ -1018,7 +1018,7 @@ function renderPose(kind: DiagramKey) {
           />
           <path d="M 52 72 A 24 24 0 0 1 68 44" fill="none" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="73,42 64,40 67,49" fill={SAGE} />
-          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Отрывай лопатки · не тяни шею
           </text>
         </>
@@ -1047,7 +1047,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="176" y1="42" x2="176" y2="26" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="176,20 171,29 181,29" fill={SAGE} />
-          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="18" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Плавный подъём · взгляд в пол
           </text>
         </>
@@ -1110,7 +1110,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="164" y1="60" x2="164" y2="38" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="164,32 159,41 169,41" fill={SAGE} />
-          <text x="16" y="20" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="16" y="20" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Широкий хват · локти вверх
           </text>
         </>
@@ -1158,7 +1158,7 @@ function renderPose(kind: DiagramKey) {
           />
           <line x1="126" y1="42" x2="126" y2="66" stroke={SAGE} strokeWidth="2.5" />
           <polygon points="126,36 121,45 131,45" fill={SAGE} />
-          <text x="72" y="22" fill={LABEL} fontSize="10" fontFamily="monospace">
+          <text x="72" y="22" fill={LABEL} fontSize="10" fontFamily="var(--font-sans)">
             Спина близко к опоре · ~90°
           </text>
         </>

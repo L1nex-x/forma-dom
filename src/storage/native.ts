@@ -115,3 +115,32 @@ export function registerAndroidBackHandler(onBack: () => boolean): () => void {
     }
   };
 }
+
+/** Подписка на возврат Android-приложения из фона (для мгновенной синхронизации календарной даты) */
+export function registerNativeAppResumeHandler(onResume: () => void): () => void {
+  if (!Capacitor.isNativePlatform()) {
+    return () => {};
+  }
+
+  let removed = false;
+  let handleRef: { remove: () => Promise<void> } | null = null;
+
+  void CapApp.addListener('appStateChange', ({ isActive }) => {
+    if (isActive) {
+      onResume();
+    }
+  }).then((handle) => {
+    if (removed) {
+      void handle.remove();
+    } else {
+      handleRef = handle;
+    }
+  });
+
+  return () => {
+    removed = true;
+    if (handleRef) {
+      void handleRef.remove();
+    }
+  };
+}

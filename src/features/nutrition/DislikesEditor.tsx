@@ -25,7 +25,7 @@ export function DislikesEditor({ compact = false }: DislikesEditorProps) {
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Ban className="h-4 w-4 shrink-0 text-terracotta" />
-          <h3 className="text-xs font-extrabold text-ink">Нелюбимые продукты</h3>
+          <h3 className="text-xs font-semibold text-ink">Нелюбимые продукты</h3>
         </div>
         <button
           type="button"
@@ -68,7 +68,7 @@ export function DislikesEditor({ compact = false }: DislikesEditorProps) {
         />
         <button
           type="submit"
-          className="btn-primary flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+          className="btn-primary flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on"
         >
           <Plus className="h-3.5 w-3.5" />
           Добавить

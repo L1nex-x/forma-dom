@@ -164,7 +164,7 @@ export function CustomWorkoutModal({
           {selectedIds.length > 0 && (
             <section className="space-y-1.5 rounded-2xl bg-surface-raised/65 p-3">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-extrabold text-ink">
+                <p className="text-[11px] font-semibold text-ink">
                   Порядок в тренировке ({selectedIds.length})
                 </p>
                 <button
@@ -182,7 +182,7 @@ export function CustomWorkoutModal({
                   return (
                     <li key={exId} className="flex items-center justify-between gap-2 py-1.5">
                       <div className="min-w-0 flex-1">
-                        <span className="mr-1.5 font-mono text-[11px] font-extrabold text-accent-bright">
+                        <span className="mr-1.5 metric-inline text-[11px] font-semibold text-accent-bright">
                           {idx + 1}.
                         </span>
                         <span className="truncate text-xs font-bold text-ink">{ex.name}</span>
@@ -322,7 +322,7 @@ export function CustomWorkoutModal({
                 type="button"
                 disabled={selectedIds.length === 0}
                 onClick={() => handleSave(false)}
-                className="btn-subtle min-h-11 rounded-2xl bg-surface-raised px-3 text-xs font-extrabold text-ink disabled:opacity-40"
+                className="btn-subtle min-h-11 rounded-2xl bg-surface-raised px-3 text-xs font-semibold text-ink disabled:opacity-40"
               >
                 Сохранить шаблон
               </button>
@@ -330,7 +330,7 @@ export function CustomWorkoutModal({
                 type="button"
                 disabled={selectedIds.length === 0}
                 onClick={() => handleSave(true)}
-                className="btn-primary min-h-11 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on disabled:opacity-40"
+                className="btn-primary min-h-11 rounded-2xl bg-accent px-3 text-xs font-semibold text-accent-on disabled:opacity-40"
               >
                 Сохранить и начать
               </button>

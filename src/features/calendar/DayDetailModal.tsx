@@ -135,10 +135,10 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
                 return (
                   <div key={w.id} className="rounded-2xl bg-surface-raised/65 p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-extrabold text-ink">
+                      <h3 className="text-sm font-semibold text-ink">
                         {w.customTitle ?? plan?.title ?? w.workoutId}
                       </h3>
-                      <div className="flex items-center gap-2 font-mono text-[11px] text-ink-muted tabular-nums">
+                      <div className="flex items-center gap-2 metric-inline text-[11px] text-ink-muted">
                         {w.durationMinutes && (
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3 w-3" />
@@ -162,7 +162,7 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
                                 <span className="min-w-0 font-semibold text-ink">
                                   {ex?.name ?? exId}
                                 </span>
-                                <span className="shrink-0 font-mono font-bold text-accent-bright tabular-nums">
+                                <span className="shrink-0 metric-inline font-bold text-accent-bright">
                                   {completed
                                     .map((s) => `${s.reps}${isTimed ? 'с' : ''}`)
                                     .join(' / ')}
@@ -183,12 +183,12 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
           {/* Питание и записанные блюда */}
           <section className="rounded-2xl bg-surface-raised/65 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
                 <UtensilsCrossed className="h-3.5 w-3.5 shrink-0 text-accent-bright" />
                 Питание
               </span>
               {nutritionTotals && (
-                <span className="font-mono text-xs font-bold whitespace-nowrap text-accent-bright tabular-nums">
+                <span className="metric-inline text-xs font-bold whitespace-nowrap text-accent-bright">
                   {nutritionTotals.kcal} ккал · Б {nutritionTotals.protein} г
                 </span>
               )}
@@ -219,13 +219,13 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
                             )}
                             <span>
                               {item.name}{' '}
-                              <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
+                              <span className="metric-inline text-[11px] text-ink-subtle">
                                 ({item.unitSummary ?? `${item.grams} ${item.isLiquid ? 'мл' : 'г'}`}
                                 )
                               </span>
                             </span>
                           </span>
-                          <span className="shrink-0 font-mono text-[11px] whitespace-nowrap text-ink-muted tabular-nums">
+                          <span className="shrink-0 metric-inline text-[11px] whitespace-nowrap text-ink-muted">
                             {item.kcal} ккал · Б {item.protein}
                           </span>
                         </li>
@@ -244,14 +244,14 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
             <div className="grid grid-cols-3 divide-x divide-line text-center">
               <div className="px-1">
                 <Droplets className="mx-auto h-4 w-4 text-water" />
-                <p className="mt-1 font-mono text-xs font-extrabold text-ink tabular-nums">
+                <p className="mt-1 metric-inline text-xs font-semibold text-ink">
                   {dailyLog ? `${(dailyLog.waterMl / 1000).toFixed(2).replace('.', ',')} л` : '0 л'}
                 </p>
                 <p className="text-[10px] text-ink-subtle">Вода</p>
               </div>
               <div className="px-1">
                 <Pill className="mx-auto h-4 w-4 text-creatine-bright" />
-                <p className="mt-1 font-mono text-xs font-extrabold text-ink tabular-nums">
+                <p className="mt-1 metric-inline text-xs font-semibold text-ink">
                   {(() => {
                     const taken = state.supplements.filter((s) =>
                       s.id === 'creatine'
@@ -265,7 +265,7 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
               </div>
               <div className="px-1">
                 <Moon className="mx-auto h-4 w-4 text-sleep-bright" />
-                <p className="mt-1 font-mono text-xs font-extrabold text-ink tabular-nums">
+                <p className="mt-1 metric-inline text-xs font-semibold text-ink">
                   {dailyLog?.sleep
                     ? formatSleepDuration(dailyLog.sleep.durationMinutes, true)
                     : dailyLog?.sleepChecked
@@ -279,13 +279,13 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
             {/* Детализация интервала сна, если записано время */}
             {dailyLog?.sleep && (
               <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-mono font-bold text-ink tabular-nums">
+                <span className="inline-flex items-center gap-1.5 metric-inline font-bold text-ink">
                   <BedDouble className="h-3.5 w-3.5 text-sleep-bright" />
                   {dailyLog.sleep.bedTime} – {dailyLog.sleep.wakeTime} ·{' '}
                   {formatSleepDuration(dailyLog.sleep.durationMinutes, true)}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     getSleepQualityMeta(dailyLog.sleep.durationMinutes).badgeClass
                   }`}
                 >
@@ -348,7 +348,7 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
             <button
               type="button"
               onClick={handleSaveNote}
-              className="btn-primary flex min-h-11 w-full items-center justify-center rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
+              className="btn-primary flex min-h-11 w-full items-center justify-center rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
             >
               Сохранить
             </button>

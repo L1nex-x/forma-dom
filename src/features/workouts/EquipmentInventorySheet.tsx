@@ -80,7 +80,7 @@ export function EquipmentInventorySheet({
                 setCameraMounted(true);
                 setCameraOpen(true);
               }}
-              className="btn-primary flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+              className="btn-primary flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-semibold text-accent-on"
             >
               <Camera className="h-4 w-4" />
               Снять камерой
@@ -125,7 +125,7 @@ export function EquipmentInventorySheet({
                   value={weightText}
                   onChange={(e) => setWeightText(e.target.value)}
                   placeholder="Вес, кг (если есть)"
-                  className="min-h-10 rounded-xl bg-surface px-3 font-mono text-xs text-ink placeholder:text-ink-subtle"
+                  className="min-h-10 rounded-xl bg-surface px-3 metric-inline text-xs text-ink placeholder:text-ink-subtle"
                 />
               </div>
 
@@ -136,7 +136,7 @@ export function EquipmentInventorySheet({
                       key={q}
                       type="button"
                       onClick={() => setQuantity(q)}
-                      className={`rounded-lg py-1.5 text-[11px] font-extrabold ${
+                      className={`rounded-lg py-1.5 text-[11px] font-semibold ${
                         quantity === q ? 'bg-accent text-accent-on' : 'text-ink-muted'
                       }`}
                     >
@@ -148,7 +148,7 @@ export function EquipmentInventorySheet({
                 <button
                   type="button"
                   onClick={() => setIsAdjustable((v) => !v)}
-                  className={`rounded-xl text-[11px] font-extrabold ${
+                  className={`rounded-xl text-[11px] font-semibold ${
                     isAdjustable ? 'bg-accent-soft text-accent-bright' : 'bg-surface text-ink-muted'
                   }`}
                 >
@@ -163,14 +163,14 @@ export function EquipmentInventorySheet({
                   value={maxWeightText}
                   onChange={(e) => setMaxWeightText(e.target.value)}
                   placeholder="Макс. вес в сборе, кг"
-                  className="min-h-9 w-full rounded-xl bg-surface px-3 font-mono text-xs text-ink placeholder:text-ink-subtle"
+                  className="min-h-9 w-full rounded-xl bg-surface px-3 metric-inline text-xs text-ink placeholder:text-ink-subtle"
                 />
               )}
 
               <button
                 type="submit"
                 disabled={!name.trim()}
-                className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent text-xs font-extrabold text-accent-on disabled:opacity-45"
+                className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent text-xs font-semibold text-accent-on disabled:opacity-45"
               >
                 Добавить снаряд
               </button>
@@ -193,14 +193,11 @@ export function EquipmentInventorySheet({
                       <Dumbbell className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-extrabold text-ink">{item.name}</p>
+                      <p className="truncate text-xs font-semibold text-ink">{item.name}</p>
                       <p className="mt-0.5 truncate text-[11px] text-ink-muted">
                         {EQUIPMENT_CATEGORY_LABELS[item.category]}
                         {weightBadge && (
-                          <span className="font-mono font-bold text-ink tabular-nums">
-                            {' '}
-                            · {weightBadge}
-                          </span>
+                          <span className="metric-inline font-bold text-ink"> · {weightBadge}</span>
                         )}
                         {item.quantity === 2 && ' · пара'}
                       </p>
@@ -229,7 +226,7 @@ export function EquipmentInventorySheet({
                 onClose();
                 onOpenProgramGenerator();
               }}
-              className="btn-subtle flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent-soft px-4 text-xs font-extrabold text-accent-bright"
+              className="btn-subtle flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent-soft px-4 text-xs font-semibold text-accent-bright"
             >
               <Sparkles className="h-4 w-4" />
               Подобрать программу под мой инвентарь

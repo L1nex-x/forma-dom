@@ -112,14 +112,14 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5 text-accent-bright" />
-                  <h3 className="text-xs font-extrabold text-ink">
+                  <h3 className="text-xs font-semibold text-ink">
                     Вчера ({formatShortDate(yesterdayDateKey)})
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={handleRepeatAllYesterday}
-                  className="btn-primary inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1 text-[11px] font-extrabold text-accent-on"
+                  className="btn-primary inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-accent-on"
                 >
                   <Repeat2 className="h-3 w-3" />
                   Повторить всё ({yesterdayEntries.length})
@@ -134,7 +134,7 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
                     <li key={item.id} className="flex items-center justify-between gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-bold text-ink">{item.name}</p>
-                        <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
+                        <p className="metric-inline text-[10.5px] text-ink-muted">
                           {item.grams} {item.isLiquid ? 'мл' : 'г'} · {item.kcal} ккал · Б{' '}
                           {item.protein}
                         </p>
@@ -167,7 +167,7 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
             <section className="space-y-2">
               <div className="flex items-center gap-1.5">
                 <Heart className="h-3.5 w-3.5 fill-current text-creatine-bright" />
-                <h3 className="text-xs font-extrabold text-ink">
+                <h3 className="text-xs font-semibold text-ink">
                   Избранные ({favoriteItems.length})
                 </h3>
               </div>
@@ -180,7 +180,7 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
                     <li key={item.id} className="flex items-center justify-between gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-bold text-ink">{item.name}</p>
-                        <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
+                        <p className="metric-inline text-[10.5px] text-ink-muted">
                           {item.grams} {item.isLiquid ? 'мл' : 'г'} · {item.kcal} ккал · Б{' '}
                           {item.protein} · Ж {item.fat} · У {item.carbs}
                         </p>
@@ -223,7 +223,7 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
             <section className="space-y-2">
               <div className="flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5 text-accent-bright" />
-                <h3 className="text-xs font-extrabold text-ink">Частые блюда</h3>
+                <h3 className="text-xs font-semibold text-ink">Частые блюда</h3>
               </div>
 
               <ul className="divide-y divide-line rounded-2xl bg-surface-raised/60 px-3">
@@ -237,12 +237,12 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
                         <div className="flex items-center gap-1.5">
                           <p className="truncate text-xs font-bold text-ink">{item.name}</p>
                           {item.count > 1 && (
-                            <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-ink-subtle tabular-nums">
+                            <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 metric-inline text-[9.5px] font-bold text-ink-subtle">
                               ×{item.count}
                             </span>
                           )}
                         </div>
-                        <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
+                        <p className="metric-inline text-[10.5px] text-ink-muted">
                           {item.grams} {item.isLiquid ? 'мл' : 'г'} · {item.kcal} ккал · Б{' '}
                           {item.protein}
                         </p>

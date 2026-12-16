@@ -1,4 +1,11 @@
-import type { ProgressionStage, WarmupItem, WorkoutId, WorkoutPlan } from '../types/app';
+import type {
+  ActiveWorkoutSession,
+  ProgressionStage,
+  WarmupItem,
+  WorkoutId,
+  WorkoutPlan,
+} from '../types/app';
+import { getLocalWeekdayIndex, isActiveSessionFromToday, toDateKey } from '../utils/dates';
 
 export const WARMUPS: Record<'upper' | 'lower' | 'full', { title: string; items: WarmupItem[] }> = {
   upper: {
@@ -237,4 +244,44 @@ export const WEEKLY_SCHEDULE: WeekdayScheduleItem[] = [
 
 export function getScheduleForWeekday(weekdayIndex: number): WeekdayScheduleItem {
   return WEEKLY_SCHEDULE.find((item) => item.weekdayIndex === weekdayIndex) ?? WEEKLY_SCHEDULE[0];
+}
+
+export interface ResolvedWorkoutTabTarget {
+  weekdayIndex: number;
+  workoutId: WorkoutId;
+  restWeekday: number | null;
+  customWorkoutId: string | null;
+  preservedActiveSession: boolean;
+}
+
+/**
+ * Определяет, какой день/тренировку открыть на вкладке «Тренировка».
+ * Защита активной сессии срабатывает ТОЛЬКО если она реально начата сегодня (по локальной дате).
+ * Любая устаревшая сессия со вчерашнего дня никогда не подменяет сегодняшний день недели.
+ */
+export function resolveWorkoutTabTarget(
+  activeSession: ActiveWorkoutSession | null | undefined,
+  now: Date = new Date(),
+): ResolvedWorkoutTabTarget {
+  const todayKey = toDateKey(now);
+  const weekdayIndex = getLocalWeekdayIndex(now);
+
+  if (activeSession && isActiveSessionFromToday(activeSession, todayKey)) {
+    return {
+      weekdayIndex,
+      workoutId: activeSession.workoutId,
+      restWeekday: null,
+      customWorkoutId: activeSession.customWorkoutId ?? null,
+      preservedActiveSession: true,
+    };
+  }
+
+  const todaySched = getScheduleForWeekday(weekdayIndex);
+  return {
+    weekdayIndex: todaySched.weekdayIndex,
+    workoutId: todaySched.workoutId ?? 'upper1',
+    restWeekday: todaySched.workoutId === null ? todaySched.weekdayIndex : null,
+    customWorkoutId: null,
+    preservedActiveSession: false,
+  };
 }

@@ -18,8 +18,9 @@ import {
   setParticleMotionIntensity,
 } from '../design-system/ParticleLayer';
 import { getThemeMeta } from '../design-system/themes';
-import { syncSystemThemeBar } from '../storage/native';
+import { registerNativeAppResumeHandler, syncSystemThemeBar } from '../storage/native';
 import {
+  archiveStaleActiveSession,
   createDefaultProfile,
   createDeferredSaver,
   createEmptyDailyLog,
@@ -69,7 +70,13 @@ import {
   getLatestWeightKg,
 } from '../utils/autoNorms';
 import { applyCustomAccentCss, normalizeHex } from '../utils/colorMath';
-import { getDateKeysBetween, getIsoWeeksBetween, toDateKey } from '../utils/dates';
+import {
+  getDateKeysBetween,
+  getIsoWeeksBetween,
+  isActiveSessionFromToday,
+  parseDateKey,
+  toDateKey,
+} from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
 import { computeFoodMacros } from '../utils/foodParser';
 import {
@@ -90,6 +97,7 @@ interface AppContextValue {
   state: AppState;
   todayKey: string;
   todayLog: DailyLog;
+  syncTodayKey: () => string;
   // Чек-лист дня, добавки, сон и заметки
   toggleCreatine: () => void;
   toggleSupplementDone: (supplementId: string) => boolean;
@@ -303,24 +311,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [todayKey, setTodayKey] = useState<string>(() => toDateKey());
 
-  // Мягкое обновление календарной даты (0% нагрузки в простое; срабатывает при возврате в приложение и раз в минуту)
+  const syncTodayKey = useCallback((): string => {
+    const next = toDateKey();
+    setTodayKey((prev) => (prev === next ? prev : next));
+    return next;
+  }, []);
+
+  // Мягкое обновление календарной даты (0% нагрузки в простое; срабатывает при возврате в приложение, фокусе и смене суток)
   useEffect(() => {
-    const syncDate = () => {
-      const next = toDateKey();
-      setTodayKey((prev) => (prev === next ? prev : next));
-    };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') syncDate();
+      if (document.visibilityState === 'visible') {
+        syncTodayKey();
+      }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', syncDate);
-    const timer = window.setInterval(syncDate, 60_000);
+    window.addEventListener('focus', syncTodayKey);
+    window.addEventListener('pageshow', syncTodayKey);
+    const unsubResume = registerNativeAppResumeHandler(syncTodayKey);
+    const timer = window.setInterval(syncTodayKey, 60_000);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', syncDate);
+      window.removeEventListener('focus', syncTodayKey);
+      window.removeEventListener('pageshow', syncTodayKey);
+      unsubResume();
       window.clearInterval(timer);
     };
-  }, []);
+  }, [syncTodayKey]);
+
+  // При наступлении нового календарного дня автоматически архивируем или очищаем вчерашнюю незавершённую сессию
+  useEffect(() => {
+    setState((prev) => {
+      if (!prev.activeSession || isActiveSessionFromToday(prev.activeSession, todayKey)) {
+        return prev;
+      }
+      const resolved = archiveStaleActiveSession(prev.activeSession, prev.workoutHistory, todayKey);
+      if (!resolved.changed) return prev;
+      return {
+        ...prev,
+        activeSession: resolved.activeSession,
+        workoutHistory: resolved.workoutHistory,
+      };
+    });
+  }, [todayKey]);
 
   // Синхронизация темы, пресета/RGB-акцента, живых цветов, анимаций, плотности, шрифта и статус-бара Android
   // Обновляем только реально изменившиеся свойства, чтобы не провоцировать лишние Recalculate Style
@@ -377,12 +409,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const todayLog = useMemo<DailyLog>(() => {
-    return state.dailyLogs[todayKey] ?? createEmptyDailyLog();
+    return state.dailyLogs[todayKey] ?? createEmptyDailyLog(parseDateKey(todayKey));
   }, [state.dailyLogs, todayKey]);
 
   const updateDayLog = useCallback((dateKey: string, updater: (prev: DailyLog) => DailyLog) => {
     setState((prev) => {
-      const current = prev.dailyLogs[dateKey] ?? createEmptyDailyLog();
+      const current = prev.dailyLogs[dateKey] ?? createEmptyDailyLog(parseDateKey(dateKey));
       return {
         ...prev,
         dailyLogs: {
@@ -870,6 +902,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => {
         if (
           prev.activeSession &&
+          isActiveSessionFromToday(prev.activeSession, todayKey) &&
           prev.activeSession.workoutId === workoutId &&
           !prev.activeSession.customWorkoutId
         ) {
@@ -918,7 +951,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => {
         const tpl = prev.customWorkouts.find((w) => w.id === templateId);
         if (!tpl) return prev;
-        if (prev.activeSession?.customWorkoutId === templateId) return prev;
+        if (
+          prev.activeSession &&
+          isActiveSessionFromToday(prev.activeSession, todayKey) &&
+          prev.activeSession.customWorkoutId === templateId
+        ) {
+          return prev;
+        }
 
         const adaptation = computeAdaptationStatus(prev, todayKey);
         const isDeload = !forceBaseline && Boolean(prev.deloadActive);
@@ -2137,6 +2176,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       state,
       todayKey,
       todayLog,
+      syncTodayKey,
       toggleCreatine,
       toggleSupplementDone,
       toggleSupplementEnabled,
@@ -2222,6 +2262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       state,
       todayKey,
       todayLog,
+      syncTodayKey,
       toggleCreatine,
       toggleSupplementDone,
       toggleSupplementEnabled,

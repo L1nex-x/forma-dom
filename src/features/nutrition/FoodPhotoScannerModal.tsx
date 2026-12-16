@@ -728,7 +728,7 @@ export function FoodPhotoScannerModal({
               <button
                 type="button"
                 onClick={() => setScanMode('dish')}
-                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
+                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold ${
                   scanMode === 'dish' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -738,7 +738,7 @@ export function FoodPhotoScannerModal({
               <button
                 type="button"
                 onClick={() => setScanMode('label')}
-                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
+                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold ${
                   scanMode === 'label'
                     ? 'bg-accent text-accent-on'
                     : 'text-ink-muted hover:text-ink'
@@ -855,7 +855,7 @@ export function FoodPhotoScannerModal({
                       <Camera className="h-5 w-5" />
                     </span>
                     <div className="space-y-1">
-                      <p className="text-sm font-extrabold text-ink">Камера не открылась</p>
+                      <p className="text-sm font-semibold text-ink">Камера не открылась</p>
                       <p className="text-xs text-ink-muted">
                         {cameraError ?? 'Выбери фото из галереи или открой системную камеру.'}
                       </p>
@@ -872,7 +872,7 @@ export function FoodPhotoScannerModal({
                       <button
                         type="button"
                         onClick={() => fallbackCameraInputRef.current?.click()}
-                        className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-extrabold text-accent-on"
+                        className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
                       >
                         <Camera className="h-3.5 w-3.5" />
                         Системная камера
@@ -964,7 +964,7 @@ export function FoodPhotoScannerModal({
               {(status === 'analyzing' || status === 'compressing') && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
                   <div className="scan-beam absolute inset-x-4 top-0 h-0.5 bg-accent" />
-                  <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-extrabold text-ink">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-semibold text-ink">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
                     {status === 'compressing'
                       ? 'Подготавливаю изображение…'
@@ -997,7 +997,7 @@ export function FoodPhotoScannerModal({
                   <button
                     type="button"
                     onClick={handleRecalculateWithComposition}
-                    className="btn-primary flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-extrabold text-accent-on"
+                    className="btn-primary flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-semibold text-accent-on"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     Повторить
@@ -1016,7 +1016,7 @@ export function FoodPhotoScannerModal({
                     <Ban className="h-5 w-5" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-ink">Это не похоже на еду</p>
+                    <p className="text-sm font-semibold text-ink">Это не похоже на еду</p>
                     <p className="mt-1 text-xs leading-relaxed font-semibold text-terracotta">
                       {result.rejectionReason ?? 'В кадре не найдено съедобного блюда или напитка.'}
                     </p>
@@ -1047,7 +1047,7 @@ export function FoodPhotoScannerModal({
                 <button
                   type="button"
                   onClick={handleRetake}
-                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
+                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
                 >
                   <Camera className="h-4 w-4" />
                   Переснять
@@ -1055,7 +1055,7 @@ export function FoodPhotoScannerModal({
                 <button
                   type="button"
                   onClick={() => galleryInputRef.current?.click()}
-                  className="btn-subtle flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-extrabold text-ink"
+                  className="btn-subtle flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-semibold text-ink"
                 >
                   <ImagePlus className="h-4 w-4 text-accent-bright" />
                   Из галереи
@@ -1070,12 +1070,12 @@ export function FoodPhotoScannerModal({
               {/* Шапка заказа: сеть + точность + переснять/галерея */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-extrabold text-accent-bright">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-accent-bright">
                     <ReceiptText className="h-3 w-3 shrink-0" />
                     {result.merchantName ?? 'Заказ из приложения'}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       CONFIDENCE_LABELS[result.confidence].cls
                     }`}
                   >
@@ -1101,21 +1101,21 @@ export function FoodPhotoScannerModal({
               </div>
 
               {/* Живой итог по отмеченным позициям */}
-              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center font-mono tabular-nums">
+              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center metric-inline">
                 <div>
-                  <p className="text-lg font-extrabold text-accent-bright">{orderTotals.kcal}</p>
+                  <p className="text-lg font-bold text-accent-bright">{orderTotals.kcal}</p>
                   <p className="text-[10px] text-ink-subtle">ккал</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{orderTotals.protein} г</p>
+                  <p className="text-base font-semibold text-ink">{orderTotals.protein} г</p>
                   <p className="text-[10px] text-ink-subtle">белки</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{orderTotals.fat} г</p>
+                  <p className="text-base font-semibold text-ink">{orderTotals.fat} г</p>
                   <p className="text-[10px] text-ink-subtle">жиры</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{orderTotals.carbs} г</p>
+                  <p className="text-base font-semibold text-ink">{orderTotals.carbs} г</p>
                   <p className="text-[10px] text-ink-subtle">углев.</p>
                 </div>
               </div>
@@ -1184,14 +1184,14 @@ export function FoodPhotoScannerModal({
                                 onClick={() => toggleOrderItemSelected(item.id)}
                                 className="min-w-0 flex-1 text-left"
                               >
-                                <p className="text-xs leading-snug font-extrabold text-ink">
+                                <p className="text-xs leading-snug font-semibold text-ink">
                                   {item.name}
                                 </p>
-                                <p className="mt-0.5 font-mono text-[10.5px] text-ink-muted tabular-nums">
+                                <p className="mt-0.5 metric-inline text-[10.5px] text-ink-muted">
                                   {m.grams} {unitLabel} · Б {m.protein} · Ж {m.fat} · У {m.carbs}
                                 </p>
                               </button>
-                              <span className="shrink-0 font-mono text-xs font-extrabold text-accent-bright tabular-nums">
+                              <span className="shrink-0 metric-inline text-xs font-semibold text-accent-bright">
                                 {m.kcal} ккал
                               </span>
                             </div>
@@ -1213,7 +1213,7 @@ export function FoodPhotoScannerModal({
                                     key={mult}
                                     type="button"
                                     onClick={() => setOrderItemMultiplier(item.id, mult)}
-                                    className={`rounded-lg px-2 py-1 font-mono text-[10.5px] font-extrabold tabular-nums transition-transform duration-100 active:scale-95 ${
+                                    className={`rounded-lg px-2 py-1 metric-inline text-[10.5px] font-semibold transition-transform duration-100 active:scale-95 ${
                                       active
                                         ? 'bg-accent text-accent-on'
                                         : 'bg-surface text-ink-muted hover:text-ink'
@@ -1224,7 +1224,7 @@ export function FoodPhotoScannerModal({
                                 );
                               })}
                               {extraQtyChip !== null && (
-                                <span className="rounded-lg bg-accent px-2 py-1 font-mono text-[10.5px] font-extrabold text-accent-on tabular-nums">
+                                <span className="rounded-lg bg-accent px-2 py-1 metric-inline text-[10.5px] font-semibold text-accent-on">
                                   ×{extraQtyChip}
                                 </span>
                               )}
@@ -1232,7 +1232,7 @@ export function FoodPhotoScannerModal({
                               <button
                                 type="button"
                                 onClick={() => toggleOrderItemGramsEditor(item.id)}
-                                className={`ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums ${
+                                className={`ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 metric-inline text-[10.5px] font-bold ${
                                   item.gramsEditorOpen || item.gramsOverride !== null
                                     ? 'bg-accent-soft text-accent-bright'
                                     : 'bg-surface text-ink-muted hover:text-ink'
@@ -1270,7 +1270,7 @@ export function FoodPhotoScannerModal({
                                     )
                                   }
                                   aria-label={`Вес для ${item.name}`}
-                                  className="h-8 w-20 rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                                  className="h-8 w-20 rounded-xl bg-surface px-2 text-center metric-inline text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                                 />
                               </div>
                             )}
@@ -1288,7 +1288,7 @@ export function FoodPhotoScannerModal({
                 type="button"
                 disabled={orderTotals.selectedCount === 0}
                 onClick={handleConfirmAddOrder}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on disabled:opacity-45"
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on disabled:opacity-45"
               >
                 <Sparkles className="h-4 w-4" />
                 Добавить выбранное ({orderTotals.selectedCount}) · +{orderTotals.kcal} ккал
@@ -1302,7 +1302,7 @@ export function FoodPhotoScannerModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                       CONFIDENCE_LABELS[result.confidence].cls
                     }`}
                   >
@@ -1331,25 +1331,25 @@ export function FoodPhotoScannerModal({
                   value={dishName}
                   onChange={(e) => setDishName(e.target.value)}
                   aria-label="Название распознанного блюда"
-                  className="font-display min-h-11 w-full rounded-2xl bg-surface-raised px-3.5 text-base font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="font-display min-h-11 w-full rounded-2xl bg-surface-raised px-3.5 text-base font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </div>
 
-              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center font-mono tabular-nums">
+              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center metric-inline">
                 <div>
-                  <p className="text-lg font-extrabold text-accent-bright">{adjustedKcal}</p>
+                  <p className="text-lg font-bold text-accent-bright">{adjustedKcal}</p>
                   <p className="text-[10px] text-ink-subtle">ккал</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{adjustedProtein} г</p>
+                  <p className="text-base font-semibold text-ink">{adjustedProtein} г</p>
                   <p className="text-[10px] text-ink-subtle">белки</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{adjustedFat} г</p>
+                  <p className="text-base font-semibold text-ink">{adjustedFat} г</p>
                   <p className="text-[10px] text-ink-subtle">жиры</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{adjustedCarbs} г</p>
+                  <p className="text-base font-semibold text-ink">{adjustedCarbs} г</p>
                   <p className="text-[10px] text-ink-subtle">углев.</p>
                 </div>
               </div>
@@ -1398,14 +1398,14 @@ export function FoodPhotoScannerModal({
                     <button
                       type="button"
                       onClick={() => nudgeGrams(-50)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       -50
                     </button>
                     <button
                       type="button"
                       onClick={() => nudgeGrams(-25)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       -25
                     </button>
@@ -1418,20 +1418,20 @@ export function FoodPhotoScannerModal({
                         onChange={(e) => applyManualGramsValue(e.target.value)}
                         onBlur={() => setGramsText(String(adjustedGrams))}
                         aria-label="Точный вес порции в граммах"
-                        className="h-9 w-[4.4rem] rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                        className="h-9 w-[4.4rem] rounded-xl bg-surface px-2 text-center metric-inline text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => nudgeGrams(25)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       +25
                     </button>
                     <button
                       type="button"
                       onClick={() => nudgeGrams(50)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 font-mono text-[11px] font-bold text-ink-muted hover:text-ink tabular-nums"
+                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
                     >
                       +50
                     </button>
@@ -1446,7 +1446,7 @@ export function FoodPhotoScannerModal({
                         key={m}
                         type="button"
                         onClick={() => handleSelectMultiplier(m)}
-                        className={`rounded-xl py-1.5 font-mono text-xs font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.94] ${
+                        className={`rounded-xl py-1.5 metric-inline text-xs font-semibold transition-transform duration-100 active:scale-[0.94] ${
                           active
                             ? 'bg-accent text-accent-on'
                             : 'bg-surface text-ink-muted hover:text-ink'
@@ -1462,7 +1462,7 @@ export function FoodPhotoScannerModal({
               <button
                 type="button"
                 onClick={handleConfirmAdd}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
               >
                 <Sparkles className="h-4 w-4" />
                 Добавить в день · +{adjustedKcal} ккал
@@ -1479,7 +1479,7 @@ export function FoodPhotoScannerModal({
                     <Ban className="h-5 w-5" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-ink">Этикетка не распознана</p>
+                    <p className="text-sm font-semibold text-ink">Этикетка не распознана</p>
                     <p className="mt-1 text-xs leading-relaxed font-semibold text-terracotta">
                       {labelResult.rejectionReason ??
                         'Сними ближе таблицу КБЖУ и текст состава при хорошем освещении.'}
@@ -1492,7 +1492,7 @@ export function FoodPhotoScannerModal({
                 <button
                   type="button"
                   onClick={handleRetake}
-                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
+                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
                 >
                   <Camera className="h-4 w-4" />
                   Переснять
@@ -1500,7 +1500,7 @@ export function FoodPhotoScannerModal({
                 <button
                   type="button"
                   onClick={() => galleryInputRef.current?.click()}
-                  className="btn-subtle flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-extrabold text-ink"
+                  className="btn-subtle flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-semibold text-ink"
                 >
                   <ImagePlus className="h-4 w-4 text-accent-bright" />
                   Из галереи
@@ -1514,7 +1514,7 @@ export function FoodPhotoScannerModal({
             <div className="animate-reveal space-y-3.5">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-sage-soft px-2.5 py-0.5 text-[10.5px] font-extrabold text-sage">
+                  <span className="rounded-full bg-sage-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-sage">
                     С этикетки · на 100 {labelResult.unit === 'ml' ? 'мл' : 'г'}
                   </span>
                   <div className="flex items-center gap-2.5">
@@ -1540,7 +1540,7 @@ export function FoodPhotoScannerModal({
                   value={dishName}
                   onChange={(e) => setDishName(e.target.value)}
                   aria-label="Название продукта с этикетки"
-                  className="font-display min-h-11 w-full rounded-2xl bg-surface-raised px-3.5 text-base font-extrabold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="font-display min-h-11 w-full rounded-2xl bg-surface-raised px-3.5 text-base font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </div>
 
@@ -1549,7 +1549,7 @@ export function FoodPhotoScannerModal({
                 <div className="flex items-start gap-2.5 rounded-2xl bg-terracotta-soft p-3 text-xs">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
                   <div className="min-w-0">
-                    <p className="font-extrabold text-terracotta">
+                    <p className="font-semibold text-terracotta">
                       В составе есть нелюбимые продукты: {labelDislikedHits.join(', ')}
                     </p>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
@@ -1577,26 +1577,26 @@ export function FoodPhotoScannerModal({
               </div>
 
               {/* Пересчитанные КБЖУ на выбранную порцию */}
-              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center font-mono tabular-nums">
+              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center metric-inline">
                 <div>
-                  <p className="text-lg font-extrabold text-accent-bright">{labelScaled.kcal}</p>
+                  <p className="text-lg font-bold text-accent-bright">{labelScaled.kcal}</p>
                   <p className="text-[10px] text-ink-subtle">ккал</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{labelScaled.protein} г</p>
+                  <p className="text-base font-semibold text-ink">{labelScaled.protein} г</p>
                   <p className="text-[10px] text-ink-subtle">белки</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{labelScaled.fat} г</p>
+                  <p className="text-base font-semibold text-ink">{labelScaled.fat} г</p>
                   <p className="text-[10px] text-ink-subtle">жиры</p>
                 </div>
                 <div>
-                  <p className="text-base font-extrabold text-ink">{labelScaled.carbs} г</p>
+                  <p className="text-base font-semibold text-ink">{labelScaled.carbs} г</p>
                   <p className="text-[10px] text-ink-subtle">углев.</p>
                 </div>
               </div>
 
-              <p className="text-center font-mono text-[10.5px] text-ink-subtle tabular-nums">
+              <p className="text-center metric-inline text-[10.5px] text-ink-subtle">
                 На 100 {labelResult.unit === 'ml' ? 'мл' : 'г'}: {labelResult.kcalPer100} ккал · Б{' '}
                 {labelResult.proteinPer100} · Ж {labelResult.fatPer100} · У{' '}
                 {labelResult.carbsPer100}
@@ -1616,7 +1616,7 @@ export function FoodPhotoScannerModal({
                     onChange={(e) => applyLabelManualAmount(e.target.value)}
                     onBlur={() => setLabelAmountText(String(labelAmount))}
                     aria-label="Количество продукта"
-                    className="h-9 w-[5rem] rounded-xl bg-surface px-2 text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                    className="h-9 w-[5rem] rounded-xl bg-surface px-2 text-center metric-inline text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                   />
                 </div>
 
@@ -1632,7 +1632,7 @@ export function FoodPhotoScannerModal({
                             setLabelAmount(preset.amount);
                             setLabelAmountText(String(preset.amount));
                           }}
-                          className={`rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold transition-transform duration-100 active:scale-[0.95] ${
+                          className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.95] ${
                             active
                               ? 'bg-accent text-accent-on'
                               : 'bg-surface text-ink-muted hover:text-ink'
@@ -1649,7 +1649,7 @@ export function FoodPhotoScannerModal({
               <button
                 type="button"
                 onClick={handleConfirmAddLabel}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
               >
                 <Sparkles className="h-4 w-4" />
                 Добавить в день · +{labelScaled.kcal} ккал

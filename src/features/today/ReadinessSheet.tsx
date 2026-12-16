@@ -57,14 +57,12 @@ export function ReadinessSheet({ open, report, onClose }: ReadinessSheetProps) {
               },
             ]}
             center={
-              <span className="font-mono text-xl font-extrabold text-ink tabular-nums">
-                {report.score}
-              </span>
+              <span className="metric-display text-xl font-bold text-ink">{report.score}</span>
             }
           />
           <div className="min-w-0 flex-1">
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                 TIER_BADGE_CLS[report.tier]
               }`}
             >
@@ -103,7 +101,7 @@ export function ReadinessSheet({ open, report, onClose }: ReadinessSheetProps) {
                   </div>
                 </div>
                 <span
-                  className={`shrink-0 font-mono text-xs font-extrabold tabular-nums ${
+                  className={`shrink-0 metric-inline text-xs font-semibold ${
                     factor.delta > 0
                       ? 'text-sage'
                       : factor.delta < 0

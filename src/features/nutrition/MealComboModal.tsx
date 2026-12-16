@@ -145,10 +145,10 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
           {/* Живой итог КБЖУ */}
           <div className="rounded-3xl bg-surface-raised/75 p-4">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-2xl font-extrabold text-accent-bright tabular-nums">
+              <span className="metric-display text-2xl font-bold text-accent-bright">
                 {scaledKcal} ккал
               </span>
-              <span className="font-mono text-xs font-bold text-ink-muted tabular-nums">
+              <span className="metric-inline text-xs font-bold text-ink-muted">
                 Б {scaledProt} · Ж {scaledFat} · У {scaledCarbs}
               </span>
             </div>
@@ -163,7 +163,7 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
                     key={mult}
                     type="button"
                     onClick={() => handleMultiplier(mult)}
-                    className={`rounded-full px-3 py-1.5 font-mono text-xs font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.94] ${
+                    className={`rounded-full px-3 py-1.5 metric-inline text-xs font-semibold transition-transform duration-100 active:scale-[0.94] ${
                       active
                         ? 'bg-accent text-accent-on'
                         : 'bg-surface text-ink-muted hover:text-ink'
@@ -174,7 +174,7 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
                 );
               })}
 
-              <label className="ml-auto inline-flex h-8 items-center gap-1 rounded-full bg-surface px-3 font-mono text-xs text-ink-subtle">
+              <label className="ml-auto inline-flex h-8 items-center gap-1 rounded-full bg-surface px-3 metric-inline text-xs text-ink-subtle">
                 <input
                   type="text"
                   inputMode="numeric"
@@ -183,7 +183,7 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
                   onChange={(e) => handleGramsInput(e.target.value)}
                   onBlur={() => setGramsText(String(grams))}
                   aria-label="Общий вес комбо в граммах"
-                  className="w-12 bg-transparent text-center font-mono text-xs font-extrabold text-ink tabular-nums focus:outline-none"
+                  className="w-12 bg-transparent text-center metric-inline text-xs font-semibold text-ink focus:outline-none"
                 />
                 <span>г</span>
               </label>
@@ -202,7 +202,7 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
                   className="flex items-center justify-between gap-2 py-2.5 text-xs"
                 >
                   <span className="min-w-0 truncate font-semibold text-ink">{item.name}</span>
-                  <span className="shrink-0 font-mono text-[11px] font-bold text-ink-muted tabular-nums">
+                  <span className="shrink-0 metric-inline text-[11px] font-bold text-ink-muted">
                     {g} {item.isLiquid ? 'мл' : 'г'} · {k} ккал · Б {p}
                   </span>
                 </li>
@@ -213,7 +213,7 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
           <button
             type="button"
             onClick={handleLog}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
           >
             <Plus className="h-4 w-4 stroke-[2.75]" />
             Добавить в день · {scaledKcal} ккал
@@ -405,11 +405,11 @@ export function MealComboBuilderModal({
         {/* Текущий состав комбо */}
         <div className="rounded-3xl bg-surface-raised/65 p-3.5">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
               <Layers className="h-3.5 w-3.5 text-accent-bright" />
               Состав ({items.length})
             </span>
-            <span className="font-mono text-[11px] font-bold text-accent-bright tabular-nums">
+            <span className="metric-inline text-[11px] font-bold text-accent-bright">
               {totals.grams} г · {totals.kcal} ккал · Б {totals.protein}
             </span>
           </div>
@@ -422,7 +422,7 @@ export function MealComboBuilderModal({
                   <li key={it.key} className="flex items-center justify-between gap-2 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-ink">{it.name}</p>
-                      <p className="font-mono text-[10.5px] text-ink-muted tabular-nums">
+                      <p className="metric-inline text-[10.5px] text-ink-muted">
                         {m.kcal} ккал · Б {m.protein}
                       </p>
                     </div>
@@ -435,7 +435,7 @@ export function MealComboBuilderModal({
                       >
                         <Minus className="h-3 w-3" />
                       </button>
-                      <span className="min-w-[3.2rem] text-center font-mono text-[11px] font-extrabold text-ink tabular-nums">
+                      <span className="min-w-[3.2rem] text-center metric-inline text-[11px] font-semibold text-ink">
                         {it.grams}
                         {it.isLiquid ? 'мл' : 'г'}
                       </span>
@@ -479,7 +479,7 @@ export function MealComboBuilderModal({
                 key={id}
                 type="button"
                 onClick={() => setSourceTab(id)}
-                className={`min-h-9 rounded-2xl px-2 text-xs font-extrabold transition-transform duration-100 active:scale-[0.96] ${
+                className={`min-h-9 rounded-2xl px-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.96] ${
                   sourceTab === id
                     ? 'bg-accent text-accent-on'
                     : 'bg-surface-raised text-ink-muted hover:text-ink'
@@ -532,7 +532,7 @@ export function MealComboBuilderModal({
                       className="flex w-full items-center justify-between gap-2 rounded-2xl bg-surface-raised/60 px-3 py-2 text-left text-xs hover:bg-surface-raised"
                     >
                       <span className="min-w-0 truncate font-semibold text-ink">{prod.name}</span>
-                      <span className="shrink-0 font-mono text-[11px] font-bold text-water-bright tabular-nums">
+                      <span className="shrink-0 metric-inline text-[11px] font-bold text-water-bright">
                         +{g}
                         {isLiq ? 'мл' : 'г'} · {m.kcal}
                       </span>
@@ -560,7 +560,7 @@ export function MealComboBuilderModal({
                       className="flex w-full items-center justify-between gap-2 rounded-2xl bg-surface-raised/60 px-3 py-2 text-left text-xs hover:bg-surface-raised"
                     >
                       <span className="min-w-0 truncate font-semibold text-ink">{f.name}</span>
-                      <span className="shrink-0 font-mono text-[11px] font-bold text-accent-bright tabular-nums">
+                      <span className="shrink-0 metric-inline text-[11px] font-bold text-accent-bright">
                         +{f.defaultGrams}
                         {f.isLiquid ? 'мл' : 'г'} · {m.kcal}
                       </span>
@@ -588,7 +588,7 @@ export function MealComboBuilderModal({
                   className="flex w-full items-center justify-between gap-2 rounded-2xl bg-surface-raised/60 px-3 py-2 text-left text-xs hover:bg-surface-raised"
                 >
                   <span className="min-w-0 truncate font-semibold text-ink">{r.title}</span>
-                  <span className="shrink-0 font-mono text-[11px] font-bold text-sage tabular-nums">
+                  <span className="shrink-0 metric-inline text-[11px] font-bold text-sage">
                     +300г · {r.kcal}
                   </span>
                 </button>
@@ -615,7 +615,7 @@ export function MealComboBuilderModal({
                       }`}
                     >
                       <span className="min-w-0 truncate font-semibold">{entry.name}</span>
-                      <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold tabular-nums">
+                      <span className="inline-flex shrink-0 items-center gap-1 metric-inline text-[11px] font-bold">
                         {alreadyIn && <Check className="h-3 w-3" />}
                         {entry.grams}
                         {entry.isLiquid ? 'мл' : 'г'} · {entry.kcal}
@@ -635,7 +635,7 @@ export function MealComboBuilderModal({
           type="button"
           disabled={!canSave}
           onClick={handleSave}
-          className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on disabled:opacity-45"
+          className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on disabled:opacity-45"
         >
           <Check className="h-4 w-4 stroke-[2.75]" />
           {editingCombo ? 'Сохранить комбо' : 'Создать комбо'}

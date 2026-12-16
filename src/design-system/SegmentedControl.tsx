@@ -72,7 +72,7 @@ export function SegmentedControl<T extends string>({
                   }`}
                 />
                 {opt.badge !== undefined && opt.badge > 0 && stacked && (
-                  <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[9px] font-bold text-accent-on tabular-nums">
+                  <span className="metric-inline absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9.5px] font-semibold text-accent-on">
                     {opt.badge}
                   </span>
                 )}
@@ -80,13 +80,13 @@ export function SegmentedControl<T extends string>({
             )}
             <span
               className={`max-w-full truncate leading-tight ${
-                stacked ? 'text-[10.5px]' : 'text-xs'
-              } ${active ? 'font-bold' : 'font-semibold'}`}
+                stacked ? 'text-[11px]' : 'text-[12.5px]'
+              } ${active ? 'font-semibold' : 'font-medium'}`}
             >
               {opt.label}
             </span>
             {opt.badge !== undefined && opt.badge > 0 && !stacked && (
-              <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-bright tabular-nums">
+              <span className="metric-inline rounded-full bg-accent-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-accent-bright">
                 {opt.badge}
               </span>
             )}

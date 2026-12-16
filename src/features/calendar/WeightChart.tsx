@@ -380,18 +380,18 @@ export const WeightChart = memo(function WeightChart({
       <div className="flex min-h-[54px] items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-[32px] leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+            <span className="metric-display text-[34px] leading-none font-bold text-ink">
               {formatKg(displayedKg)}
             </span>
-            <span className="text-xs font-bold text-ink-muted">кг</span>
+            <span className="text-[13px] font-medium text-ink-muted">кг</span>
             {showTrend && (
-              <span className="font-mono text-xs font-semibold text-accent-bright tabular-nums">
+              <span className="metric-inline text-[12.5px] font-medium text-accent-bright">
                 тренд {formatKg(displayedTrendKg)}
               </span>
             )}
           </div>
 
-          <p className="mt-1 truncate font-mono text-[11px] font-semibold text-ink-muted tabular-nums">
+          <p className="mt-1 truncate metric-inline text-[11px] font-semibold text-ink-muted">
             {activePoint ? (
               <>
                 <span className="text-ink">{formatShortDate(activePoint.entry.dateKey)}</span>
@@ -507,7 +507,7 @@ export const WeightChart = memo(function WeightChart({
                 fillOpacity="0.88"
                 fontSize="8.5"
                 fontWeight="700"
-                fontFamily="var(--font-mono)"
+                fontFamily="var(--metric-inline)"
               >
                 цель {targetMin}–{targetMax}
               </text>
@@ -533,7 +533,7 @@ export const WeightChart = memo(function WeightChart({
                   textAnchor="end"
                   fill="var(--text-subtle)"
                   fontSize="9"
-                  fontFamily="var(--font-mono)"
+                  fontFamily="var(--metric-inline)"
                 >
                   {geometry.range < 4 ? tick.toFixed(1) : Math.round(tick)}
                 </text>
@@ -691,7 +691,7 @@ export const WeightChart = memo(function WeightChart({
                 fill={safeActiveIdx === idx ? 'var(--accent-bright)' : 'var(--text-subtle)'}
                 fontSize="8.8"
                 fontWeight={safeActiveIdx === idx ? '700' : '500'}
-                fontFamily="var(--font-mono)"
+                fontFamily="var(--metric-inline)"
               >
                 {formatShortDate(p.entry.dateKey)}
               </text>

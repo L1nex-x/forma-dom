@@ -153,11 +153,11 @@ function BeforeAfterSlider({
       />
 
       {/* Подписи дат и веса слева / справа */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-canvas/85 px-2.5 py-1 font-mono text-[10.5px] font-extrabold text-ink tabular-nums">
+      <div className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-canvas/85 px-2.5 py-1 metric-inline text-[10.5px] font-semibold text-ink">
         До · {formatShortDate(beforePhoto.dateKey)}
         {beforePhoto.weightKg ? ` · ${beforePhoto.weightKg.toFixed(1).replace('.', ',')} кг` : ''}
       </div>
-      <div className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-canvas/85 px-2.5 py-1 font-mono text-[10.5px] font-extrabold text-accent-bright tabular-nums">
+      <div className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-canvas/85 px-2.5 py-1 metric-inline text-[10.5px] font-semibold text-accent-bright">
         После · {formatShortDate(afterPhoto.dateKey)}
         {afterPhoto.weightKg ? ` · ${afterPhoto.weightKg.toFixed(1).replace('.', ',')} кг` : ''}
       </div>
@@ -483,7 +483,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPose(item.id)}
-                className={`min-h-9 rounded-2xl px-2 text-xs font-extrabold transition-transform duration-100 active:scale-[0.96] ${
+                className={`min-h-9 rounded-2xl px-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.96] ${
                   active
                     ? 'bg-accent text-accent-on'
                     : 'bg-surface-raised text-ink-muted hover:text-ink'
@@ -491,9 +491,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
               >
                 {item.label}
                 {count > 0 && (
-                  <span className="ml-1 font-mono text-[10.5px] opacity-80 tabular-nums">
-                    ({count})
-                  </span>
+                  <span className="ml-1 metric-inline text-[10.5px] opacity-80">({count})</span>
                 )}
               </button>
             );
@@ -548,7 +546,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on"
+                    className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
                   >
                     <ImagePlus className="h-4 w-4" />
                     Выбрать из галереи
@@ -558,7 +556,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
 
               {countdown !== null && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-canvas/35">
-                  <span className="font-mono text-7xl font-extrabold text-white tabular-nums">
+                  <span className="metric-inline text-7xl font-semibold text-white">
                     {countdown}
                   </span>
                 </div>
@@ -574,7 +572,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                         key={opt.label}
                         type="button"
                         onClick={() => setGhostOpacity(opt.value)}
-                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-extrabold ${
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
                           ghostOpacity === opt.value
                             ? 'bg-accent text-accent-on'
                             : 'text-ink-muted hover:text-ink'
@@ -611,7 +609,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                     key={sec}
                     type="button"
                     onClick={() => setTimerSec(sec)}
-                    className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-extrabold tabular-nums ${
+                    className={`rounded-full px-2.5 py-1 metric-inline text-[11px] font-semibold ${
                       timerSec === sec
                         ? 'bg-accent text-accent-on'
                         : 'bg-surface text-ink-muted hover:text-ink'
@@ -670,7 +668,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                     <select
                       value={beforePhoto.id}
                       onChange={(e) => setBeforeId(e.target.value)}
-                      className="mt-1 min-h-9 w-full rounded-xl bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface-raised px-2.5 metric-inline text-xs font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                     >
                       {posePhotos.map((p) => (
                         <option key={`b-${p.id}`} value={p.id}>
@@ -685,7 +683,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                     <select
                       value={afterPhoto.id}
                       onChange={(e) => setAfterId(e.target.value)}
-                      className="mt-1 min-h-9 w-full rounded-xl bg-surface-raised px-2.5 font-mono text-xs font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                      className="mt-1 min-h-9 w-full rounded-xl bg-surface-raised px-2.5 metric-inline text-xs font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                     >
                       {posePhotos.map((p) => (
                         <option key={`a-${p.id}`} value={p.id}>
@@ -705,7 +703,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute right-2.5 bottom-2.5 left-2.5 rounded-2xl bg-canvas/85 px-3 py-2 text-xs text-ink">
-                  <p className="font-mono font-extrabold tabular-nums">
+                  <p className="metric-inline font-semibold">
                     {formatShortDate(posePhotos[0].dateKey)}
                     {posePhotos[0].weightKg
                       ? ` · ${posePhotos[0].weightKg.toFixed(1).replace('.', ',')} кг`
@@ -720,7 +718,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
               !loading && (
                 <div className="rounded-3xl bg-surface-raised/65 px-4 py-7 text-center">
                   <Camera className="mx-auto h-7 w-7 text-accent-bright" />
-                  <p className="mt-2 text-sm font-extrabold text-ink">
+                  <p className="mt-2 text-sm font-semibold text-ink">
                     Снимков «{POSES.find((p) => p.id === pose)?.label}» пока нет
                   </p>
                   <p className="mt-1 text-xs text-ink-muted">
@@ -736,7 +734,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
               <button
                 type="button"
                 onClick={() => setMode('camera')}
-                className="btn-primary flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+                className="btn-primary flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-semibold text-accent-on"
               >
                 <Camera className="h-4 w-4" />
                 {latestPosePhoto ? 'Камера + силуэт' : 'Снять на камеру'}
@@ -755,9 +753,7 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
             {/* Лента снимков этого ракурса с удалением */}
             {posePhotos.length > 0 && (
               <div className="space-y-2 border-t border-line pt-3">
-                <p className="text-xs font-extrabold text-ink-muted">
-                  Снимки ({posePhotos.length})
-                </p>
+                <p className="text-xs font-semibold text-ink-muted">Снимки ({posePhotos.length})</p>
                 <ul className="divide-y divide-line">
                   {[...posePhotos].reverse().map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2.5 py-2">
@@ -768,10 +764,10 @@ export function ProgressPhotosSheet({ open, onClose, onCountChanged }: ProgressP
                           className="h-11 w-9 shrink-0 rounded-xl object-cover"
                         />
                         <div className="min-w-0">
-                          <p className="font-mono text-xs font-extrabold text-ink tabular-nums">
+                          <p className="metric-inline text-xs font-semibold text-ink">
                             {formatShortDate(p.dateKey)}
                           </p>
-                          <p className="font-mono text-[11px] text-ink-muted tabular-nums">
+                          <p className="metric-inline text-[11px] text-ink-muted">
                             {p.weightKg ? `${p.weightKg.toFixed(1).replace('.', ',')} кг` : '—'}
                             {p.sizeBytes ? ` · ${Math.round(p.sizeBytes / 1024)} КБ` : ''}
                           </p>

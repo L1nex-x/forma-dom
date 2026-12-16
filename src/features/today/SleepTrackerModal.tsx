@@ -65,21 +65,21 @@ export function SleepTrackerModal({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-ink-muted">
                 <BedDouble className="h-4 w-4 text-sleep-bright" />
-                <span className="font-mono tabular-nums">
+                <span className="metric-inline">
                   {bedTime} → {wakeTime}
                 </span>
               </div>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${quality.badgeClass}`}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${quality.badgeClass}`}
               >
                 {quality.label}
               </span>
             </div>
 
-            <p className="font-mono mt-2 text-[34px] leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+            <p className="metric-display mt-2 text-[36px] leading-none font-bold text-ink">
               {formatSleepDuration(durationMinutes)}
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-ink-muted">{quality.hint}</p>
+            <p className="mt-2 text-[13px] leading-[1.45] text-ink-muted">{quality.hint}</p>
           </div>
 
           {/* 1. Во сколько лёг спать */}
@@ -87,7 +87,7 @@ export function SleepTrackerModal({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="sleep-bed-time"
-                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
               >
                 <Moon className="h-4 w-4 text-sleep-bright" />
                 Лёг спать
@@ -106,7 +106,7 @@ export function SleepTrackerModal({
               <button
                 type="button"
                 onClick={() => setBedTime((t) => shiftTimeHHMM(t, -15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 font-mono text-xs font-bold text-ink"
+                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
               >
                 −15м
               </button>
@@ -117,12 +117,12 @@ export function SleepTrackerModal({
                 onChange={(e) => {
                   if (e.target.value) setBedTime(e.target.value);
                 }}
-                className="h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3 text-center font-mono text-lg font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                className="h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3 text-center metric-display text-lg font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               />
               <button
                 type="button"
                 onClick={() => setBedTime((t) => shiftTimeHHMM(t, 15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 font-mono text-xs font-bold text-ink"
+                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
               >
                 +15м
               </button>
@@ -134,7 +134,7 @@ export function SleepTrackerModal({
                   key={preset}
                   type="button"
                   onClick={() => setBedTime(preset)}
-                  className={`rounded-xl py-1.5 font-mono text-[11px] font-bold tabular-nums ${
+                  className={`rounded-xl py-1.5 metric-inline text-[11px] font-bold ${
                     bedTime === preset
                       ? 'bg-sleep text-sleep-on'
                       : 'bg-surface text-ink-muted hover:text-ink'
@@ -151,7 +151,7 @@ export function SleepTrackerModal({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="sleep-wake-time"
-                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
               >
                 <Sun className="h-4 w-4 text-accent-bright" />
                 Проснулся
@@ -170,7 +170,7 @@ export function SleepTrackerModal({
               <button
                 type="button"
                 onClick={() => setWakeTime((t) => shiftTimeHHMM(t, -15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 font-mono text-xs font-bold text-ink"
+                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
               >
                 −15м
               </button>
@@ -181,12 +181,12 @@ export function SleepTrackerModal({
                 onChange={(e) => {
                   if (e.target.value) setWakeTime(e.target.value);
                 }}
-                className="h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3 text-center font-mono text-lg font-extrabold text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-accent"
+                className="h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3 text-center metric-display text-lg font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               />
               <button
                 type="button"
                 onClick={() => setWakeTime((t) => shiftTimeHHMM(t, 15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 font-mono text-xs font-bold text-ink"
+                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
               >
                 +15м
               </button>
@@ -198,7 +198,7 @@ export function SleepTrackerModal({
                   key={preset}
                   type="button"
                   onClick={() => setWakeTime(preset)}
-                  className={`rounded-xl py-1.5 font-mono text-[11px] font-bold tabular-nums ${
+                  className={`rounded-xl py-1.5 metric-inline text-[11px] font-bold ${
                     wakeTime === preset
                       ? 'bg-accent text-accent-on'
                       : 'bg-surface text-ink-muted hover:text-ink'
@@ -227,7 +227,7 @@ export function SleepTrackerModal({
             )}
             <button
               type="submit"
-              className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-accent-on"
+              className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
             >
               <Check className="h-4 w-4 stroke-[2.75]" />
               Сохранить · {formatSleepDuration(durationMinutes, true)}

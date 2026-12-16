@@ -63,7 +63,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
               <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-extrabold text-ink">{shownUpdate.title}</p>
+              <p className="text-sm font-semibold text-ink">{shownUpdate.title}</p>
               <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-ink-muted">
                 {shownUpdate.notes}
               </p>
@@ -77,7 +77,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                   <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-accent-bright" />
                   <span className="truncate">{STAGE_LABELS[stage]}</span>
                 </span>
-                <span className="shrink-0 font-mono tabular-nums">{progress}%</span>
+                <span className="shrink-0 metric-inline">{progress}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
                 <div
@@ -85,7 +85,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                   style={{ transform: `scaleX(${Math.max(0.04, progress / 100)})` }}
                 />
               </div>
-              <div className="flex justify-between font-mono text-[10px] text-ink-subtle">
+              <div className="flex justify-between metric-inline text-[10px] text-ink-subtle">
                 <span className={stage === 'downloading' ? 'font-bold text-accent-bright' : ''}>
                   1. Загрузка
                 </span>
@@ -122,7 +122,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                 type="button"
                 disabled={installing}
                 onClick={() => void handleInstallOta()}
-                className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-extrabold text-accent-on disabled:opacity-60"
+                className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-semibold text-accent-on disabled:opacity-60"
               >
                 <RefreshCw className="h-4 w-4" />
                 {installing ? 'Обновляю...' : 'Обновить мгновенно (без APK)'}
@@ -134,7 +134,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                 href={shownUpdate.apkUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold ${
+                className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold ${
                   canOta
                     ? 'btn-subtle bg-surface-raised text-ink'
                     : 'btn-primary bg-accent text-accent-on'

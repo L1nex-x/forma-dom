@@ -94,13 +94,13 @@ export function ProgramGeneratorSheet({
         {/* Сводка исходных данных */}
         <div className="rounded-3xl bg-surface-raised/70 p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-ink">{goalMeta.label}</span>
-            <span className="font-mono text-[11px] font-bold text-accent-bright tabular-nums">
+            <span className="font-semibold text-ink">{goalMeta.label}</span>
+            <span className="metric-inline text-[11px] font-bold text-accent-bright">
               {state.profile.workoutsPerWeek} дн/нед ·{' '}
               {EXPERIENCE_LEVEL_LABELS[state.profile.experienceLevel]}
             </span>
           </div>
-          <p className="mt-1 font-mono text-[11px] text-ink-muted tabular-nums">
+          <p className="mt-1 metric-inline text-[11px] text-ink-muted">
             {currentWeight.toFixed(1).replace('.', ',')} кг · {state.profile.heightCm} см ·{' '}
             {state.profile.age} лет
             {state.profile.age < 18 ? ' · бережная техника (<18)' : ''}
@@ -123,7 +123,7 @@ export function ProgramGeneratorSheet({
                   onClose();
                   onOpenInventory();
                 }}
-                className="text-[11px] font-extrabold text-accent-bright hover:underline"
+                className="text-[11px] font-semibold text-accent-bright hover:underline"
               >
                 Изменить инвентарь
               </button>
@@ -137,7 +137,7 @@ export function ProgramGeneratorSheet({
             type="button"
             disabled={loadingAi}
             onClick={() => void handleBuildAi()}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-extrabold text-accent-on disabled:opacity-60"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on disabled:opacity-60"
           >
             {loadingAi ? (
               <>
@@ -169,10 +169,10 @@ export function ProgramGeneratorSheet({
         {preview && (
           <div className="animate-reveal space-y-3 border-t border-line pt-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-extrabold text-ink">
+              <p className="text-xs font-semibold text-ink">
                 {preview.source === 'ai' ? 'План от ИИ-тренера' : 'Персональный офлайн-план'}
               </p>
-              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-extrabold text-accent-bright">
+              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-accent-bright">
                 {preview.days.length} дн/нед
               </span>
             </div>
@@ -181,7 +181,7 @@ export function ProgramGeneratorSheet({
             {/* Прозрачный блок «Как учтён твой опыт» */}
             {preview.backgroundAdaptations && preview.backgroundAdaptations.length > 0 && (
               <div className="space-y-1.5 rounded-2xl bg-accent-soft/65 p-3">
-                <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-accent-bright">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-accent-bright">
                   <Award className="h-3.5 w-3.5 shrink-0" />
                   Как учтён твой опыт
                 </p>
@@ -205,7 +205,7 @@ export function ProgramGeneratorSheet({
                   key={`${day.workoutId}-${day.weekdayIndex}`}
                   className="rounded-2xl bg-surface-raised/70 p-3"
                 >
-                  <p className="text-xs font-extrabold text-ink">{day.title}</p>
+                  <p className="text-xs font-semibold text-ink">{day.title}</p>
                   <p className="text-[10.5px] text-ink-muted">{day.subtitle}</p>
                   <ul className="mt-2 space-y-1 border-t border-line pt-1.5 text-[11px]">
                     {day.exerciseIds.map((exId) => {
@@ -217,7 +217,7 @@ export function ProgramGeneratorSheet({
                       return (
                         <li key={exId} className="flex items-center justify-between gap-2">
                           <span className="min-w-0 truncate font-semibold text-ink">{ex.name}</span>
-                          <span className="shrink-0 font-mono text-[10.5px] text-ink-muted tabular-nums">
+                          <span className="shrink-0 metric-inline text-[10.5px] text-ink-muted">
                             {sets}×{reps} · {load}
                           </span>
                         </li>
@@ -231,7 +231,7 @@ export function ProgramGeneratorSheet({
             <button
               type="button"
               onClick={handleApply}
-              className={`btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold ${
+              className={`btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold ${
                 applied ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
               }`}
             >

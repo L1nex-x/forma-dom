@@ -57,8 +57,8 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
             <div className="flex items-center gap-3 rounded-3xl bg-sage-soft p-4">
               <CheckCircle2 className="h-6 w-6 shrink-0 text-sage" />
               <div className="min-w-0">
-                <p className="text-sm font-extrabold text-ink">Цель дня закрыта</p>
-                <p className="mt-0.5 font-mono text-xs text-ink-muted tabular-nums">
+                <p className="text-sm font-semibold text-ink">Цель дня закрыта</p>
+                <p className="mt-0.5 metric-inline text-xs text-ink-muted">
                   {result.gap.consumedKcal} ккал · Белок {result.gap.consumedProtein} г
                 </p>
               </div>
@@ -67,7 +67,7 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
             <>
               <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-raised/70 px-3.5 py-2.5 text-xs">
                 <span className="font-semibold text-ink-muted">Остаток до минимума</span>
-                <span className="font-mono font-extrabold text-accent-bright tabular-nums">
+                <span className="metric-inline font-semibold text-accent-bright">
                   +{result.gap.remainingKcal} ккал · Б +{result.gap.remainingProtein} г
                 </span>
               </div>
@@ -83,17 +83,17 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
                             <Sparkles className="h-3 w-3" />
                             {sug.kindLabel}
                           </span>
-                          <span className="inline-flex items-center gap-1 font-mono text-ink-subtle tabular-nums">
+                          <span className="inline-flex items-center gap-1 metric-inline text-ink-subtle">
                             <Clock className="h-3 w-3" />
                             {sug.prepNote} · {sug.totalGrams} г
                           </span>
                         </div>
 
-                        <h3 className="font-display mt-1.5 text-[16px] leading-snug font-extrabold text-ink">
+                        <h3 className="font-display mt-1.5 text-[16px] leading-snug font-bold text-ink">
                           {sug.title}
                         </h3>
 
-                        <p className="mt-1 font-mono text-xs font-bold text-ink tabular-nums">
+                        <p className="mt-1 metric-inline text-xs font-bold text-ink">
                           {sug.kcal} ккал · Б {sug.protein} г · Ж {sug.fat} · У {sug.carbs}
                         </p>
 
@@ -105,7 +105,7 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
                                 className="flex items-center justify-between gap-2"
                               >
                                 <span className="truncate">{it.name}</span>
-                                <span className="shrink-0 font-mono font-semibold text-ink tabular-nums">
+                                <span className="shrink-0 metric-inline font-semibold text-ink">
                                   {it.grams} {it.isLiquid ? 'мл' : 'г'}
                                 </span>
                               </li>
@@ -116,7 +116,7 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
                         <button
                           type="button"
                           onClick={(e) => handleAddSuggestion(sug, e)}
-                          className={`btn-primary mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-extrabold ${
+                          className={`btn-primary mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold ${
                             isAdded ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
                           }`}
                         >

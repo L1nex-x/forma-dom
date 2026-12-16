@@ -195,7 +195,7 @@ export const SettingsModal = memo(function SettingsModal({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Palette className="h-4 w-4 text-accent-bright" />
-                    <h3 className="text-xs font-extrabold text-ink">Тема ({THEMES.length})</h3>
+                    <h3 className="text-xs font-semibold text-ink">Тема ({THEMES.length})</h3>
                   </div>
                   <span className="text-[10.5px] font-semibold text-ink-subtle">
                     {getThemeMeta(state.appearance.theme).name}
@@ -395,7 +395,7 @@ export const SettingsModal = memo(function SettingsModal({
               <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
                 <div className="flex items-center gap-2">
                   <Timer className="h-4 w-4 text-accent-bright" />
-                  <h3 className="text-xs font-extrabold text-ink">Таймер отдыха</h3>
+                  <h3 className="text-xs font-semibold text-ink">Таймер отдыха</h3>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
@@ -444,7 +444,7 @@ export const SettingsModal = memo(function SettingsModal({
                             autoStart: true,
                           })
                         }
-                        className={`min-h-9 rounded-xl font-mono text-xs font-extrabold tabular-nums ${
+                        className={`min-h-9 rounded-xl metric-inline text-xs font-semibold ${
                           active
                             ? 'btn-primary bg-accent text-accent-on'
                             : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
@@ -459,7 +459,7 @@ export const SettingsModal = memo(function SettingsModal({
 
               {/* Режим и устройство */}
               <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
-                <h3 className="text-xs font-extrabold text-ink">Режим и устройство</h3>
+                <h3 className="text-xs font-semibold text-ink">Режим и устройство</h3>
 
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
@@ -520,7 +520,7 @@ export const SettingsModal = memo(function SettingsModal({
               <section className="space-y-3 rounded-[22px] bg-surface-raised/65 p-3.5">
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal className="h-4 w-4 text-accent-bright" />
-                  <h3 className="text-xs font-extrabold text-ink">Блоки и подсказки</h3>
+                  <h3 className="text-xs font-semibold text-ink">Блоки и подсказки</h3>
                 </div>
 
                 <div className="space-y-3">
@@ -582,10 +582,10 @@ export const SettingsModal = memo(function SettingsModal({
                     <User className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-extrabold text-ink">
+                    <p className="truncate text-xs font-semibold text-ink">
                       Профиль тела и спортивный опыт
                     </p>
-                    <p className="truncate font-mono text-[11px] text-ink-muted tabular-nums">
+                    <p className="truncate metric-inline text-[11px] text-ink-muted">
                       {FITNESS_GOAL_META[profile.goal ?? 'tone'].shortLabel} ·{' '}
                       {currentWeightKg.toFixed(1).replace('.', ',')} кг
                       {bgSummary ? ` · ${bgSummary}` : ''}
@@ -611,7 +611,7 @@ export const SettingsModal = memo(function SettingsModal({
                       <Sparkles className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-ink">
+                      <p className="text-xs font-semibold text-ink">
                         {availableUpdate
                           ? `Доступна v${availableUpdate.version}`
                           : `Версия v${runningVersion}`}
@@ -641,7 +641,7 @@ export const SettingsModal = memo(function SettingsModal({
               </section>
 
               <section className="space-y-2.5 rounded-[22px] bg-surface-raised/65 p-3.5">
-                <h3 className="text-xs font-extrabold text-ink">Резервная копия</h3>
+                <h3 className="text-xs font-semibold text-ink">Резервная копия</h3>
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -686,7 +686,7 @@ export const SettingsModal = memo(function SettingsModal({
                   <button
                     type="button"
                     onClick={onInstallPwa}
-                    className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-extrabold text-accent-on"
+                    className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-semibold text-accent-on"
                   >
                     <Smartphone className="h-3.5 w-3.5" />
                     Установить PWA на экран телефона
@@ -724,7 +724,7 @@ export const SettingsModal = memo(function SettingsModal({
                           setConfirmReset(false);
                           setStatusMsg({ kind: 'ok', text: 'Данные сброшены.' });
                         }}
-                        className="btn-primary min-h-9 rounded-xl bg-terracotta text-xs font-extrabold text-white"
+                        className="btn-primary min-h-9 rounded-xl bg-terracotta text-xs font-semibold text-white"
                       >
                         Сбросить
                       </button>

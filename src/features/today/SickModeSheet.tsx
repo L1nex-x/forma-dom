@@ -44,7 +44,7 @@ export function SickModeSheet({
               onResumeWithRampUp();
               onClose();
             }}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
           >
             Плавный возврат к нагрузкам
           </button>
@@ -78,7 +78,7 @@ export function SickModeSheet({
               onConfirmFreeze();
               onClose();
             }}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-extrabold text-accent-on"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
           >
             <HeartPulse className="h-4 w-4" />
             Включить паузу

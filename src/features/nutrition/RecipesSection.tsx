@@ -112,17 +112,15 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
               <span className="font-bold text-ink-muted">
                 {RECIPE_CATEGORY_LABELS[recipe.category]}
               </span>
-              <span className="inline-flex items-center gap-1 font-mono text-ink-subtle tabular-nums">
+              <span className="inline-flex items-center gap-1 metric-inline text-ink-subtle">
                 <Clock className="h-3 w-3" />
                 {recipe.prepTime}
               </span>
-              <span className="font-mono font-bold text-accent-bright tabular-nums">
+              <span className="metric-inline font-bold text-accent-bright">
                 {recipe.kcal} ккал · Б {recipe.protein} г
               </span>
             </div>
-            <h3 className="mt-1 text-[15px] leading-snug font-extrabold text-ink">
-              {recipe.title}
-            </h3>
+            <h3 className="mt-1 text-[15px] leading-snug font-semibold text-ink">{recipe.title}</h3>
             {dislikedHits.length > 0 && (
               <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-terracotta">
                 <AlertCircle className="h-3 w-3" /> {dislikedHits.join(', ')}
@@ -156,8 +154,8 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
           <div className="mt-3 space-y-3.5 rounded-[22px] bg-surface p-3.5">
             {/* Порции ×1 / ×1,5 / ×2 + живой пересчёт КБЖУ */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5 font-mono text-[11px] text-ink-muted tabular-nums">
-                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-extrabold text-accent-bright">
+              <div className="flex flex-wrap gap-1.5 metric-inline text-[11px] text-ink-muted">
+                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold text-accent-bright">
                   {scaledKcal} ккал
                 </span>
                 <span className="rounded-full bg-surface-raised px-2 py-0.5">
@@ -176,7 +174,7 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
                         key={m}
                         type="button"
                         onClick={() => handleSelectMultiplier(m)}
-                        className={`rounded-full px-2 py-1 font-mono text-[11px] font-extrabold tabular-nums transition-transform duration-100 active:scale-[0.94] ${
+                        className={`rounded-full px-2 py-1 metric-inline text-[11px] font-semibold transition-transform duration-100 active:scale-[0.94] ${
                           active ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
                         }`}
                       >
@@ -185,7 +183,7 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
                     );
                   })}
                 </div>
-                <label className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-subtle">
+                <label className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 metric-inline text-[11px] text-ink-subtle">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -194,7 +192,7 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
                     onChange={(e) => handleManualGrams(e.target.value)}
                     onBlur={() => setGramsText(String(effectiveGrams))}
                     aria-label={`Вес порции для ${recipe.title}`}
-                    className="w-11 bg-transparent text-center font-mono text-[11px] font-extrabold text-ink tabular-nums focus:outline-none"
+                    className="w-11 bg-transparent text-center metric-inline text-[11px] font-semibold text-ink focus:outline-none"
                   />
                   <span>г</span>
                 </label>
@@ -204,7 +202,7 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
             <p className="text-[11px] text-ink-subtle">{recipe.yieldNote}</p>
 
             <div>
-              <p className="text-xs font-extrabold text-ink">
+              <p className="text-xs font-semibold text-ink">
                 Ингредиенты
                 {gramsOverride !== null
                   ? ` (${effectiveGrams} г)`
@@ -223,11 +221,11 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
             </div>
 
             <div>
-              <p className="text-xs font-extrabold text-ink">Приготовление</p>
+              <p className="text-xs font-semibold text-ink">Приготовление</p>
               <ol className="mt-1.5 space-y-1.5">
                 {recipe.steps.map((step, i) => (
                   <li key={step} className="flex gap-2 text-xs leading-relaxed text-ink">
-                    <span className="font-mono text-[11px] font-bold text-accent-bright">
+                    <span className="metric-inline text-[11px] font-bold text-accent-bright">
                       {i + 1}.
                     </span>
                     <span>{step}</span>
@@ -240,7 +238,7 @@ const RecipeAccordionCard = memo(function RecipeAccordionCard({
               <button
                 type="button"
                 onClick={handleLogClick}
-                className={`btn-primary flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                className={`btn-primary flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
                   loggedJustNow ? 'bg-sage text-sage-on' : 'bg-accent text-accent-on'
                 }`}
               >
@@ -436,7 +434,7 @@ export function RecipesSection() {
         {/* Компактная строка количества + сортировка */}
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-bold text-ink-muted">
-            Показано: <span className="font-mono text-ink tabular-nums">{filtered.length}</span>
+            Показано: <span className="metric-inline text-ink">{filtered.length}</span>
           </p>
           <div className="flex items-center gap-1">
             <ArrowUpDown className="h-3 w-3 text-ink-subtle" />
@@ -478,7 +476,7 @@ export function RecipesSection() {
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + 30)}
-                className="btn-subtle min-h-11 flex-1 rounded-2xl bg-surface px-4 text-xs font-extrabold text-ink"
+                className="btn-subtle min-h-11 flex-1 rounded-2xl bg-surface px-4 text-xs font-semibold text-ink"
               >
                 Показать ещё · осталось {filtered.length - visibleCount}
               </button>
