@@ -1,31 +1,53 @@
-import { BedDouble, Check, Clock, Moon, RotateCcw, Sun } from 'lucide-react';
+import { Check, Clock, Moon, RotateCcw, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
-import type { SleepLog } from '../../types/app';
+import type { SleepInputMethod, SleepLog } from '../../types/app';
 import {
-  calculateSleepMinutes,
+  adjustSleepBoundary,
+  clampSleepSpan,
+  DEFAULT_SLEEP_TARGET_MINUTES,
   formatSleepDuration,
   getCurrentTimeHHMM,
   getSleepQualityMeta,
-  shiftTimeHHMM,
+  getSleepStepLimits,
+  minutesToTimeHHMM,
+  setSleepBoundaryTime,
+  snapTo5Minutes,
+  timeToMinutes,
 } from '../../utils/sleep';
+import { SleepRadialClock } from './SleepRadialClock';
+import { SleepTimeWheelPicker } from './SleepTimeWheelPicker';
 
 interface SleepTrackerModalProps {
   open: boolean;
   currentSleep?: SleepLog | null;
-  onSave: (bedTime: string, wakeTime: string) => void;
+  onSave: (
+    bedTime: string,
+    wakeTime: string,
+    meta?: { targetMinutes?: number; inputMethod?: SleepInputMethod },
+  ) => void;
   onClear: () => void;
   onClose: () => void;
 }
 
-const BED_PRESETS = ['22:30', '22:45', '23:30', '00:00'];
-const WAKE_PRESETS = ['06:40', '07:15', '08:00', '09:00'];
-
 /**
- * Трекер сна (v4.2):
- * — ввод времени отхода ко сну и пробуждения (нативный time-picker + шаги ±15 мин + пресеты + «Сейчас»);
- * — автоматический расчёт длительности через полночь и цветной индикатор качества восстановления.
+ * Трекер сна v6.0 — 0 системных <input type="time">:
+ * — 120 Гц радиальные 24-часовые часы (Pointer Events, дуга сна через полночь);
+ * — карточки «Лёг» / «Встал» с ±15 мин, «Сейчас» и собственным плавным барабаном.
  */
+function normalizeInitialPair(sleep?: SleepLog | null): { bedTime: string; wakeTime: string } {
+  const safe = clampSleepSpan(
+    timeToMinutes(sleep?.bedTime ?? '22:45'),
+    timeToMinutes(sleep?.wakeTime ?? '06:40'),
+    'wake',
+  );
+  return {
+    bedTime: minutesToTimeHHMM(safe.bedMinutes),
+    wakeTime: minutesToTimeHHMM(safe.wakeMinutes),
+  };
+}
+
 export function SleepTrackerModal({
   open,
   currentSleep,
@@ -33,22 +55,47 @@ export function SleepTrackerModal({
   onClear,
   onClose,
 }: SleepTrackerModalProps) {
-  const [bedTime, setBedTime] = useState(currentSleep?.bedTime ?? '22:45');
-  const [wakeTime, setWakeTime] = useState(currentSleep?.wakeTime ?? '06:40');
+  const { state } = useApp();
+  const [bedTime, setBedTime] = useState(() => normalizeInitialPair(currentSleep).bedTime);
+  const [wakeTime, setWakeTime] = useState(() => normalizeInitialPair(currentSleep).wakeTime);
+  const [inputMethod, setInputMethod] = useState<SleepInputMethod>(
+    currentSleep?.inputMethod ?? 'arc',
+  );
+  const [editingWheel, setEditingWheel] = useState<'bed' | 'wake' | null>(null);
+
+  const targetMinutes = currentSleep?.targetMinutes ?? DEFAULT_SLEEP_TARGET_MINUTES;
 
   useEffect(() => {
     if (!open) return;
-    setBedTime(currentSleep?.bedTime ?? '22:45');
-    setWakeTime(currentSleep?.wakeTime ?? '06:40');
+    const normalized = normalizeInitialPair(currentSleep);
+    setBedTime(normalized.bedTime);
+    setWakeTime(normalized.wakeTime);
+    setInputMethod(currentSleep?.inputMethod ?? 'arc');
+    setEditingWheel(null);
   }, [open, currentSleep]);
 
-  const durationMinutes = calculateSleepMinutes(bedTime, wakeTime);
+  const limits = getSleepStepLimits(bedTime, wakeTime);
+  const durationMinutes = limits.durationMinutes;
   const quality = getSleepQualityMeta(durationMinutes);
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSave(bedTime, wakeTime);
+  const handleSave = () => {
+    onSave(bedTime, wakeTime, { targetMinutes, inputMethod });
     onClose();
+  };
+
+  const handleStep = (edge: 'bed' | 'wake', deltaMinutes: number) => {
+    const res = adjustSleepBoundary(bedTime, wakeTime, edge, deltaMinutes);
+    if (!res.changed) return;
+    setBedTime(res.bedTime);
+    setWakeTime(res.wakeTime);
+    setInputMethod('quick');
+  };
+
+  const handleSetEdgeTime = (edge: 'bed' | 'wake', nextVal: string, method: SleepInputMethod) => {
+    const res = setSleepBoundaryTime(bedTime, wakeTime, edge, nextVal);
+    setBedTime(res.bedTime);
+    setWakeTime(res.wakeTime);
+    setInputMethod(method);
   };
 
   return (
@@ -56,159 +103,162 @@ export function SleepTrackerModal({
       open={open}
       onClose={onClose}
       title="Сон за сегодня"
-      subtitle="Во сколько лёг и во сколько проснулся"
+      subtitle="Потяни Луну, Солнце или всю дугу"
     >
       {() => (
-        <form onSubmit={handleSave} className="space-y-4 pb-1">
-          {/* Живой итог длительности и качества сна */}
-          <div className="rounded-[24px] bg-surface-raised/75 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-ink-muted">
-                <BedDouble className="h-4 w-4 text-sleep-bright" />
-                <span className="metric-inline">
-                  {bedTime} → {wakeTime}
-                </span>
-              </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${quality.badgeClass}`}
-              >
-                {quality.label}
-              </span>
-            </div>
-
-            <p className="metric-display mt-2 text-[36px] leading-none font-bold text-ink">
-              {formatSleepDuration(durationMinutes)}
+        <div className="space-y-4 pb-1">
+          {/* Радиальные 120 Гц часы */}
+          <div className="surface-card rounded-[24px] px-3 pt-3 pb-3.5">
+            <SleepRadialClock
+              bedTime={bedTime}
+              wakeTime={wakeTime}
+              targetMinutes={targetMinutes}
+              vibrationEnabled={state.vibrationEnabled}
+              onChange={(nextBed, nextWake) => {
+                setBedTime(nextBed);
+                setWakeTime(nextWake);
+                setInputMethod('arc');
+              }}
+            />
+            <p className="mt-1.5 text-center text-[11.5px] leading-snug text-ink-muted">
+              {quality.hint}
             </p>
-            <p className="mt-2 text-[13px] leading-[1.45] text-ink-muted">{quality.hint}</p>
           </div>
 
-          {/* 1. Во сколько лёг спать */}
-          <div className="space-y-2.5 rounded-[22px] bg-surface-raised/55 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="sleep-bed-time"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
-              >
-                <Moon className="h-4 w-4 text-sleep-bright" />
-                Лёг спать
-              </label>
-              <button
-                type="button"
-                onClick={() => setBedTime(getCurrentTimeHHMM())}
-                className="btn-subtle inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-ink-muted hover:text-ink"
-              >
-                <Clock className="h-3 w-3 text-sleep-bright" />
-                Лёг сейчас
-              </button>
-            </div>
+          {/* Собственный барабан выбора времени (открывается по нажатию на время) */}
+          {editingWheel === 'bed' ? (
+            <SleepTimeWheelPicker
+              label="Во сколько лёг спать"
+              value={bedTime}
+              edge="bed"
+              otherTime={wakeTime}
+              vibrationEnabled={state.vibrationEnabled}
+              onConfirm={(val) => {
+                handleSetEdgeTime('bed', val, 'wheel');
+                setEditingWheel(null);
+              }}
+              onCancel={() => setEditingWheel(null)}
+            />
+          ) : editingWheel === 'wake' ? (
+            <SleepTimeWheelPicker
+              label="Во сколько проснулся"
+              value={wakeTime}
+              edge="wake"
+              otherTime={bedTime}
+              vibrationEnabled={state.vibrationEnabled}
+              onConfirm={(val) => {
+                handleSetEdgeTime('wake', val, 'wheel');
+                setEditingWheel(null);
+              }}
+              onCancel={() => setEditingWheel(null)}
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              {/* Карточка «Лёг» */}
+              <div className="surface-card space-y-2.5 rounded-[20px] p-3">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                    <Moon className="h-3.5 w-3.5 text-sleep-bright" />
+                    Лёг
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSetEdgeTime(
+                        'bed',
+                        minutesToTimeHHMM(snapTo5Minutes(timeToMinutes(getCurrentTimeHHMM()))),
+                        'quick',
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-[10.5px] font-medium text-ink-muted hover:text-ink"
+                  >
+                    <Clock className="h-2.5 w-2.5" />
+                    Сейчас
+                  </button>
+                </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setBedTime((t) => shiftTimeHHMM(t, -15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
-              >
-                −15м
-              </button>
-              <input
-                id="sleep-bed-time"
-                type="time"
-                value={bedTime}
-                onChange={(e) => {
-                  if (e.target.value) setBedTime(e.target.value);
-                }}
-                className="h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3 text-center metric-display text-lg font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
-              />
-              <button
-                type="button"
-                onClick={() => setBedTime((t) => shiftTimeHHMM(t, 15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
-              >
-                +15м
-              </button>
-            </div>
-
-            <div className="grid grid-cols-4 gap-1.5">
-              {BED_PRESETS.map((preset) => (
                 <button
-                  key={preset}
                   type="button"
-                  onClick={() => setBedTime(preset)}
-                  className={`rounded-xl py-1.5 metric-inline text-[11px] font-bold ${
-                    bedTime === preset
-                      ? 'bg-sleep text-sleep-on'
-                      : 'bg-surface text-ink-muted hover:text-ink'
-                  }`}
+                  onClick={() => setEditingWheel('bed')}
+                  aria-label="Изменить время отхода ко сну"
+                  className="btn-secondary flex min-h-11 w-full items-center justify-center rounded-xl metric-display text-[22px] font-bold text-ink"
                 >
-                  {preset}
+                  {bedTime}
                 </button>
-              ))}
-            </div>
-          </div>
 
-          {/* 2. Во сколько проснулся */}
-          <div className="space-y-2.5 rounded-[22px] bg-surface-raised/55 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="sleep-wake-time"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink"
-              >
-                <Sun className="h-4 w-4 text-accent-bright" />
-                Проснулся
-              </label>
-              <button
-                type="button"
-                onClick={() => setWakeTime(getCurrentTimeHHMM())}
-                className="btn-subtle inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-ink-muted hover:text-ink"
-              >
-                <Clock className="h-3 w-3 text-accent-bright" />
-                Проснулся сейчас
-              </button>
-            </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!limits.canBedMinus}
+                    onClick={() => handleStep('bed', -15)}
+                    className="btn-secondary min-h-8 rounded-lg metric-inline text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    −15м
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!limits.canBedPlus}
+                    onClick={() => handleStep('bed', 15)}
+                    className="btn-secondary min-h-8 rounded-lg metric-inline text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    +15м
+                  </button>
+                </div>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setWakeTime((t) => shiftTimeHHMM(t, -15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
-              >
-                −15м
-              </button>
-              <input
-                id="sleep-wake-time"
-                type="time"
-                value={wakeTime}
-                onChange={(e) => {
-                  if (e.target.value) setWakeTime(e.target.value);
-                }}
-                className="h-11 min-w-0 flex-1 rounded-2xl bg-surface px-3 text-center metric-display text-lg font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
-              />
-              <button
-                type="button"
-                onClick={() => setWakeTime((t) => shiftTimeHHMM(t, 15))}
-                className="btn-subtle h-11 shrink-0 rounded-2xl bg-surface px-3 metric-inline text-xs font-bold text-ink"
-              >
-                +15м
-              </button>
-            </div>
+              {/* Карточка «Встал» */}
+              <div className="surface-card space-y-2.5 rounded-[20px] p-3">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                    <Sun className="h-3.5 w-3.5 text-accent-bright" />
+                    Встал
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSetEdgeTime(
+                        'wake',
+                        minutesToTimeHHMM(snapTo5Minutes(timeToMinutes(getCurrentTimeHHMM()))),
+                        'quick',
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-[10.5px] font-medium text-ink-muted hover:text-ink"
+                  >
+                    <Clock className="h-2.5 w-2.5" />
+                    Сейчас
+                  </button>
+                </div>
 
-            <div className="grid grid-cols-4 gap-1.5">
-              {WAKE_PRESETS.map((preset) => (
                 <button
-                  key={preset}
                   type="button"
-                  onClick={() => setWakeTime(preset)}
-                  className={`rounded-xl py-1.5 metric-inline text-[11px] font-bold ${
-                    wakeTime === preset
-                      ? 'bg-accent text-accent-on'
-                      : 'bg-surface text-ink-muted hover:text-ink'
-                  }`}
+                  onClick={() => setEditingWheel('wake')}
+                  aria-label="Изменить время пробуждения"
+                  className="btn-secondary flex min-h-11 w-full items-center justify-center rounded-xl metric-display text-[22px] font-bold text-ink"
                 >
-                  {preset}
+                  {wakeTime}
                 </button>
-              ))}
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!limits.canWakeMinus}
+                    onClick={() => handleStep('wake', -15)}
+                    className="btn-secondary min-h-8 rounded-lg metric-inline text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    −15м
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!limits.canWakePlus}
+                    onClick={() => handleStep('wake', 15)}
+                    className="btn-secondary min-h-8 rounded-lg metric-inline text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    +15м
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Кнопки сохранения и сброса */}
           <div className="flex items-center gap-2 pt-0.5">
@@ -219,21 +269,22 @@ export function SleepTrackerModal({
                   onClear();
                   onClose();
                 }}
-                className="btn-subtle flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-surface-raised px-3.5 text-xs font-bold text-ink-muted hover:text-terracotta"
+                className="btn-secondary flex min-h-12 shrink-0 items-center justify-center rounded-2xl px-3.5 text-ink-muted hover:text-terracotta"
                 aria-label="Сбросить запись сна"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
             )}
             <button
-              type="submit"
-              className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
+              type="button"
+              onClick={handleSave}
+              className="btn-contrast flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
             >
               <Check className="h-4 w-4 stroke-[2.75]" />
               Сохранить · {formatSleepDuration(durationMinutes, true)}
             </button>
           </div>
-        </form>
+        </div>
       )}
     </ModalDialog>
   );

@@ -1,7 +1,7 @@
 {
   "name": "forma-pwa",
   "private": true,
-  "version": "5.3.0",
+  "version": "6.0.0",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {
@@ -11,7 +11,8 @@
     "cap:sync": "cap sync android",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "check": "biome check .",
-    "test:weekday": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/weekday-selection.test.ts'); } finally { await s.close(); }\""
+    "test:weekday": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/weekday-selection.test.ts'); } finally { await s.close(); }\"",
+    "test:migration": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/migration-v17.test.ts'); } finally { await s.close(); }\""
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^8.0.1",

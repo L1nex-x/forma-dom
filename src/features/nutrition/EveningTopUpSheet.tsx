@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, Clock, Plus, Sparkles } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Plus, Utensils } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
@@ -80,7 +80,7 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
                       <article key={sug.id} className="rounded-3xl bg-surface-raised/75 p-4">
                         <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="inline-flex items-center gap-1 font-bold text-accent-bright">
-                            <Sparkles className="h-3 w-3" />
+                            <Utensils className="h-3 w-3" />
                             {sug.kindLabel}
                           </span>
                           <span className="inline-flex items-center gap-1 metric-inline text-ink-subtle">

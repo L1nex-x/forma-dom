@@ -15,6 +15,8 @@ import type {
   CustomWorkoutTemplate,
   DailyLog,
   DensityMode,
+  DishClarificationRecord,
+  DishIngredientBreakdownItem,
   EffortRating,
   EquipmentCategory,
   EquipmentItem,
@@ -36,6 +38,7 @@ import type {
   SavedFoodTemplate,
   SessionEffortRating,
   SickModeState,
+  SleepInputMethod,
   SleepLog,
   SportExperienceEntry,
   SportKind,
@@ -69,7 +72,7 @@ import {
 } from '../utils/dates';
 import { buildSleepLog } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -384,7 +387,14 @@ function normalizeSleepLog(raw: unknown): SleepLog | null {
   const obj = raw as Partial<SleepLog>;
   if (typeof obj.bedTime !== 'string' || typeof obj.wakeTime !== 'string') return null;
   if (!obj.bedTime.trim() || !obj.wakeTime.trim()) return null;
-  return buildSleepLog(obj.bedTime, obj.wakeTime);
+  const inputMethod: SleepInputMethod | undefined =
+    obj.inputMethod === 'arc' || obj.inputMethod === 'wheel' || obj.inputMethod === 'quick'
+      ? obj.inputMethod
+      : undefined;
+  return buildSleepLog(obj.bedTime, obj.wakeTime, {
+    targetMinutes: obj.targetMinutes,
+    inputMethod,
+  });
 }
 
 function normalizeSupplements(
@@ -555,6 +565,75 @@ function convertLegacyCafeteriaToFreeFood(raw: unknown): FreeFoodEntry[] {
   return entries;
 }
 
+function normalizeIngredientsBreakdown(raw: unknown): DishIngredientBreakdownItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: DishIngredientBreakdownItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<DishIngredientBreakdownItem>;
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 80) : '';
+    if (!name) continue;
+    const grams =
+      typeof obj.grams === 'number' && Number.isFinite(obj.grams)
+        ? Math.max(1, Math.min(3000, Math.round(obj.grams)))
+        : 100;
+    const optNum = (v: unknown) =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : undefined;
+    out.push({
+      id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `ing-${out.length + 1}`,
+      name,
+      grams,
+      isLiquid: Boolean(obj.isLiquid),
+      kcal:
+        typeof obj.kcal === 'number' && Number.isFinite(obj.kcal)
+          ? Math.max(0, Math.round(obj.kcal))
+          : 0,
+      protein:
+        typeof obj.protein === 'number' && Number.isFinite(obj.protein)
+          ? Math.max(0, Math.round(obj.protein * 10) / 10)
+          : 0,
+      fat:
+        typeof obj.fat === 'number' && Number.isFinite(obj.fat)
+          ? Math.max(0, Math.round(obj.fat * 10) / 10)
+          : 0,
+      carbs:
+        typeof obj.carbs === 'number' && Number.isFinite(obj.carbs)
+          ? Math.max(0, Math.round(obj.carbs * 10) / 10)
+          : 0,
+      kcalPer100g: optNum(obj.kcalPer100g),
+      proteinPer100g: optNum(obj.proteinPer100g),
+      fatPer100g: optNum(obj.fatPer100g),
+      carbsPer100g: optNum(obj.carbsPer100g),
+    });
+  }
+  return out.length > 0 ? out.slice(0, 24) : undefined;
+}
+
+function normalizeClarifications(raw: unknown): DishClarificationRecord[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: DishClarificationRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<DishClarificationRecord>;
+    const question = typeof obj.question === 'string' ? obj.question.trim().slice(0, 140) : '';
+    const answers = Array.isArray(obj.answers)
+      ? obj.answers
+          .filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+          .map((a) => a.trim().slice(0, 80))
+      : [];
+    if (!question || answers.length === 0) continue;
+    out.push({
+      questionId:
+        typeof obj.questionId === 'string' && obj.questionId.trim()
+          ? obj.questionId.trim()
+          : `q-${out.length + 1}`,
+      question,
+      answers: answers.slice(0, 8),
+    });
+  }
+  return out.length > 0 ? out.slice(0, 8) : undefined;
+}
+
 function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
   if (!Array.isArray(raw)) return [];
   const entries: FreeFoodEntry[] = [];
@@ -604,6 +683,12 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
       components: Array.isArray(obj.components)
         ? obj.components.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
         : undefined,
+      ingredientsBreakdown: normalizeIngredientsBreakdown(obj.ingredientsBreakdown),
+      clarifications: normalizeClarifications(obj.clarifications),
+      clarificationNote:
+        typeof obj.clarificationNote === 'string' && obj.clarificationNote.trim()
+          ? obj.clarificationNote.trim().slice(0, 260)
+          : undefined,
       confidence:
         obj.confidence === 'high' || obj.confidence === 'medium' || obj.confidence === 'low'
           ? obj.confidence
@@ -1156,7 +1241,7 @@ export function archiveStaleActiveSession(
 }
 
 /**
- * Безопасная миграция сохранённого состояния (v1–v16)
+ * Безопасная миграция сохранённого состояния (v1–v17)
  * и старых JSON-бэкапов без потери истории тренировок, весов, сна, добавок, комбо и замеров.
  */
 export function migrateState(parsed: Partial<AppState>, todayKey: string = toDateKey()): AppState {

@@ -7,11 +7,11 @@ import {
   Dumbbell,
   Info,
   Lightbulb,
+  MessageSquareText,
   Pill,
   Plus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
@@ -404,7 +404,7 @@ export function WeeklyReviewSheet({
               {aiComment ? (
                 <div className="animate-reveal rounded-[20px] bg-surface-raised p-3.5">
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-accent-bright">
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <MessageSquareText className="h-3.5 w-3.5" />
                     Личный разбор от ИИ-тренера
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-ink">{aiComment}</p>
@@ -419,7 +419,7 @@ export function WeeklyReviewSheet({
                   {aiLoading ? (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
                   ) : (
-                    <Sparkles className="h-3.5 w-3.5 text-accent-bright" />
+                    <MessageSquareText className="h-3.5 w-3.5 text-accent-bright" />
                   )}
                   {aiLoading ? 'Анализирую неделю…' : 'Личный разбор от ИИ-тренера'}
                 </button>

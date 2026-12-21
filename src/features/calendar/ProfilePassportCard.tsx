@@ -42,7 +42,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
   const bg = useMemo(() => analyzeAthleticBackground(profile), [profile]);
 
   return (
-    <section className="-mx-4 -mt-2 px-4 pt-2 pb-5 hero-aura-accent">
+    <section className="pb-5">
       {/* Верхняя строка: профиль и 1-тап переход в Профиль тела */}
       <div className="flex items-start justify-between gap-2">
         <button
@@ -52,12 +52,13 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
         >
           <p className="text-[13px] font-bold text-accent-bright">{profile.goalTitle}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 metric-inline text-[11.5px] text-ink-muted">
-            <span>
-              {profile.age} лет · {profile.heightCm.toFixed(1).replace('.', ',')} см ·{' '}
-              {profile.workoutsPerWeek ?? 4} тр./нед
+            <span className="whitespace-nowrap">
+              {profile.age} лет · {profile.heightCm.toFixed(1).replace('.', ',')} см
             </span>
             <span className="text-ink-subtle">·</span>
-            <span>старт {formatShortDate(profile.startDateKey)}</span>
+            <span className="whitespace-nowrap">
+              {profile.workoutsPerWeek ?? 4} тр./нед · старт {formatShortDate(profile.startDateKey)}
+            </span>
           </p>
           {bg.summaryBadge && (
             <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-[10.5px] font-bold text-ink">
@@ -167,7 +168,9 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           <span className="block text-xs font-semibold text-water-bright">
             {profile.waterLiters.toFixed(1).replace('.', ',')} л · {profile.creatineGrams} г
           </span>
-          <span className="mt-0.5 block text-[10.5px] text-ink-subtle">вода · креатин · авто</span>
+          <span className="mt-0.5 block text-[10.5px] whitespace-nowrap text-ink-subtle">
+            вода · креатин
+          </span>
         </div>
       </div>
     </section>

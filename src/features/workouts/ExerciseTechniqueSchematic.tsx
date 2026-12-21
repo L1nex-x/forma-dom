@@ -22,7 +22,7 @@ const ACCENT = 'var(--accent)';
 const ACCENT_BRIGHT = 'var(--accent-bright)';
 const SAGE = 'var(--sage)';
 const PROP_FILL = 'var(--bg-surface-raised)';
-const LINE_STROKE = 'var(--line-strong)';
+const LINE_STROKE = 'var(--border-strong)';
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;

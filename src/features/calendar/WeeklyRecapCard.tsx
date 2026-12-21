@@ -44,35 +44,35 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
 
       {/* 2×2 чистая сетка ключевых метрик недели */}
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-[22px] bg-surface p-3.5">
+        <div className="surface-card rounded-[20px] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-ink-muted">Тренировки</span>
+            <span className="text-[11px] font-semibold text-ink-muted">Тренировки</span>
             <Dumbbell className="h-3.5 w-3.5 text-sage" />
           </div>
           <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
             {stats.workoutsCount}
           </p>
-          <p className="mt-1 metric-inline text-[10.5px] text-ink-subtle">
+          <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
             {stats.totalSets} подх. · {stats.totalReps} повт.
           </p>
         </div>
 
-        <div className="rounded-[22px] bg-surface p-3.5">
+        <div className="surface-card rounded-[20px] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-ink-muted">Питание / день</span>
+            <span className="text-[11px] font-semibold text-ink-muted">Питание / день</span>
             <Utensils className="h-3.5 w-3.5 text-accent-bright" />
           </div>
           <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
             {stats.avgKcal > 0 ? stats.avgKcal : '—'}
           </p>
-          <p className="mt-1 metric-inline text-[10.5px] text-ink-subtle">
+          <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
             {stats.avgProtein > 0 ? `Б ~${stats.avgProtein} г` : 'нет записей'}
           </p>
         </div>
 
-        <div className="rounded-[22px] bg-surface p-3.5">
+        <div className="surface-card rounded-[20px] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-ink-muted">Режим</span>
+            <span className="text-[11px] font-semibold text-ink-muted">Режим</span>
             <div className="flex items-center gap-1">
               <Droplets className="h-3.5 w-3.5 text-water" />
               <Pill className="h-3.5 w-3.5 text-creatine-bright" />
@@ -81,23 +81,23 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
           <p className="mt-1.5 metric-display text-lg leading-none font-bold text-ink">
             {stats.waterGoalDays}/7 · {stats.creatineDays}/7
           </p>
-          <p className="mt-1.5 text-[10.5px] text-ink-subtle">вода · креатин</p>
+          <p className="mt-1.5 text-[11px] text-ink-subtle">вода · креатин</p>
         </div>
 
-        <div className="rounded-[22px] bg-surface p-3.5">
+        <div className="surface-card rounded-[20px] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-ink-muted">Вес за неделю</span>
+            <span className="text-[11px] font-semibold text-ink-muted">Вес за неделю</span>
             <TrendingUp className="h-3.5 w-3.5 text-accent-bright" />
           </div>
           <p className="mt-1.5 metric-display text-xl leading-none font-bold text-ink">
             {deltaText}
           </p>
-          <p className="mt-1.5 text-[10.5px] text-ink-subtle">ориентир +0,3–0,4</p>
+          <p className="mt-1.5 text-[11px] text-ink-subtle">ориентир +0,3–0,4</p>
         </div>
       </div>
 
       {/* Полоса средней длительности сна за неделю */}
-      <div className="flex items-center justify-between gap-3 rounded-[22px] bg-surface px-4 py-3">
+      <div className="surface-card flex items-center justify-between gap-3 rounded-[20px] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sleep-soft text-sleep-bright">
             <BedDouble className="h-4 w-4" />

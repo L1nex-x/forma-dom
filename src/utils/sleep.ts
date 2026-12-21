@@ -1,4 +1,8 @@
-import type { SleepLog } from '../types/app';
+import type { SleepInputMethod, SleepLog } from '../types/app';
+
+export const DEFAULT_SLEEP_TARGET_MINUTES = 480;
+export const MIN_SLEEP_MINUTES = 30;
+export const MAX_SLEEP_MINUTES = 960;
 
 export type SleepQuality = 'low' | 'fair' | 'optimal' | 'long';
 
@@ -61,14 +65,174 @@ export function calculateSleepMinutes(bedTime: string, wakeTime: string): number
   return Math.max(15, Math.min(1440, diff));
 }
 
-export function buildSleepLog(bedTime: string, wakeTime: string): SleepLog {
-  const bed = normalizeTimeHHMM(bedTime, '23:00');
-  const wake = normalizeTimeHHMM(wakeTime, '07:00');
+/** Округляет минуты суток к ближайшим 5 минутам (0..1435) */
+export function snapTo5Minutes(totalMinutes: number): number {
+  const snapped = Math.round(totalMinutes / 5) * 5;
+  return ((snapped % 1440) + 1440) % 1440;
+}
+
+/**
+ * Ограничивает длительность сна в пределах 30 мин – 16 ч, фиксируя anchor-край.
+ * В запрещённой зоне [0, min) ∪ (max, 1440) выбирает ближайшую границу по кругу,
+ * чтобы перетягивание через 0 мин не телепортировало к 16 ч.
+ */
+export function clampSleepSpan(
+  bedMinutes: number,
+  wakeMinutes: number,
+  anchor: 'bed' | 'wake' = 'wake',
+  minMinutes = MIN_SLEEP_MINUTES,
+  maxMinutes = MAX_SLEEP_MINUTES,
+): { bedMinutes: number; wakeMinutes: number; durationMinutes: number } {
+  const wrappedBed = ((Math.round(bedMinutes) % 1440) + 1440) % 1440;
+  const wrappedWake = ((Math.round(wakeMinutes) % 1440) + 1440) % 1440;
+  const diff = (((wrappedWake - wrappedBed) % 1440) + 1440) % 1440;
+
+  if (diff >= minMinutes && diff <= maxMinutes) {
+    return { bedMinutes: wrappedBed, wakeMinutes: wrappedWake, durationMinutes: diff };
+  }
+
+  const forbiddenMid = (maxMinutes + 1440 + minMinutes) / 2;
+  const targetDuration = diff > maxMinutes && diff <= forbiddenMid ? maxMinutes : minMinutes;
+
+  if (anchor === 'wake') {
+    const nextBed = (((wrappedWake - targetDuration) % 1440) + 1440) % 1440;
+    return { bedMinutes: nextBed, wakeMinutes: wrappedWake, durationMinutes: targetDuration };
+  }
+  const nextWake = (((wrappedBed + targetDuration) % 1440) + 1440) % 1440;
+  return { bedMinutes: wrappedBed, wakeMinutes: nextWake, durationMinutes: targetDuration };
+}
+
+/**
+ * Линейный шаг ±N минут для одного края («Лёг» или «Встал») с жёстким упором в 30 мин – 16 ч.
+ * Противоположный край никогда не сдвигается; если до лимита меньше |deltaMinutes|, доводит точно до границы.
+ */
+export function adjustSleepBoundary(
+  bedTime: string,
+  wakeTime: string,
+  edge: 'bed' | 'wake',
+  deltaMinutes: number,
+  minMinutes = MIN_SLEEP_MINUTES,
+  maxMinutes = MAX_SLEEP_MINUTES,
+): { bedTime: string; wakeTime: string; durationMinutes: number; changed: boolean } {
+  const current = clampSleepSpan(
+    timeToMinutes(normalizeTimeHHMM(bedTime, '23:00')),
+    timeToMinutes(normalizeTimeHHMM(wakeTime, '07:00')),
+    'wake',
+    minMinutes,
+    maxMinutes,
+  );
+  const durationDelta = edge === 'bed' ? -deltaMinutes : deltaMinutes;
+  const nextDuration = Math.max(
+    minMinutes,
+    Math.min(maxMinutes, current.durationMinutes + durationDelta),
+  );
+  const applied = nextDuration - current.durationMinutes;
+
+  const nextBed =
+    edge === 'bed' ? (((current.bedMinutes - applied) % 1440) + 1440) % 1440 : current.bedMinutes;
+  const nextWake =
+    edge === 'wake'
+      ? (((current.wakeMinutes + applied) % 1440) + 1440) % 1440
+      : current.wakeMinutes;
+
   return {
-    bedTime: bed,
-    wakeTime: wake,
-    durationMinutes: calculateSleepMinutes(bed, wake),
+    bedTime: minutesToTimeHHMM(nextBed),
+    wakeTime: minutesToTimeHHMM(nextWake),
+    durationMinutes: nextDuration,
+    changed: applied !== 0,
   };
+}
+
+/**
+ * Устанавливает произвольное время одного края (барабан / «Сейчас»), фиксируя противоположный край
+ * и предсказуемо клампя итог к ближайшей границе диапазона 30 мин – 16 ч.
+ */
+export function setSleepBoundaryTime(
+  bedTime: string,
+  wakeTime: string,
+  edge: 'bed' | 'wake',
+  nextTime: string,
+  minMinutes = MIN_SLEEP_MINUTES,
+  maxMinutes = MAX_SLEEP_MINUTES,
+): { bedTime: string; wakeTime: string; durationMinutes: number; wasClamped: boolean } {
+  const normBed = normalizeTimeHHMM(bedTime, '23:00');
+  const normWake = normalizeTimeHHMM(wakeTime, '07:00');
+  const normNext = normalizeTimeHHMM(nextTime, edge === 'bed' ? normBed : normWake);
+
+  const rawBedMin = edge === 'bed' ? timeToMinutes(normNext) : timeToMinutes(normBed);
+  const rawWakeMin = edge === 'wake' ? timeToMinutes(normNext) : timeToMinutes(normWake);
+  const anchor = edge === 'bed' ? 'wake' : 'bed';
+
+  const clamped = clampSleepSpan(rawBedMin, rawWakeMin, anchor, minMinutes, maxMinutes);
+  const finalBed = minutesToTimeHHMM(clamped.bedMinutes);
+  const finalWake = minutesToTimeHHMM(clamped.wakeMinutes);
+
+  return {
+    bedTime: finalBed,
+    wakeTime: finalWake,
+    durationMinutes: clamped.durationMinutes,
+    wasClamped: (edge === 'bed' ? finalBed : finalWake) !== normNext,
+  };
+}
+
+/** Единый расчёт доступности кнопок ±15м и валидной длительности для SleepTrackerModal */
+export function getSleepStepLimits(
+  bedTime: string,
+  wakeTime: string,
+  minMinutes = MIN_SLEEP_MINUTES,
+  maxMinutes = MAX_SLEEP_MINUTES,
+): {
+  durationMinutes: number;
+  canBedMinus: boolean;
+  canBedPlus: boolean;
+  canWakeMinus: boolean;
+  canWakePlus: boolean;
+} {
+  const safe = clampSleepSpan(
+    timeToMinutes(normalizeTimeHHMM(bedTime, '23:00')),
+    timeToMinutes(normalizeTimeHHMM(wakeTime, '07:00')),
+    'wake',
+    minMinutes,
+    maxMinutes,
+  );
+  return {
+    durationMinutes: safe.durationMinutes,
+    canBedMinus: safe.durationMinutes < maxMinutes,
+    canBedPlus: safe.durationMinutes > minMinutes,
+    canWakeMinus: safe.durationMinutes > minMinutes,
+    canWakePlus: safe.durationMinutes < maxMinutes,
+  };
+}
+
+export function buildSleepLog(
+  bedTime: string,
+  wakeTime: string,
+  meta?: { targetMinutes?: number; inputMethod?: SleepInputMethod },
+): SleepLog {
+  const rawBed = normalizeTimeHHMM(bedTime, '23:00');
+  const rawWake = normalizeTimeHHMM(wakeTime, '07:00');
+  const safe = clampSleepSpan(timeToMinutes(rawBed), timeToMinutes(rawWake), 'wake');
+  const log: SleepLog = {
+    bedTime: minutesToTimeHHMM(safe.bedMinutes),
+    wakeTime: minutesToTimeHHMM(safe.wakeMinutes),
+    durationMinutes: safe.durationMinutes,
+  };
+  if (
+    typeof meta?.targetMinutes === 'number' &&
+    Number.isFinite(meta.targetMinutes) &&
+    meta.targetMinutes >= 240 &&
+    meta.targetMinutes <= 720
+  ) {
+    log.targetMinutes = Math.round(meta.targetMinutes);
+  }
+  if (
+    meta?.inputMethod === 'arc' ||
+    meta?.inputMethod === 'wheel' ||
+    meta?.inputMethod === 'quick'
+  ) {
+    log.inputMethod = meta.inputMethod;
+  }
+  return log;
 }
 
 /** Форматирует минуты сна: "7 ч 45 мин" или компактно "7ч 45м" */

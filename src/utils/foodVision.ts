@@ -6,6 +6,8 @@
  * — текстовый подбор/генерация домашнего блюда без блендера по списку продуктов.
  */
 
+import type { DishClarificationRecord, DishIngredientBreakdownItem } from '../types/app';
+
 export const SYSTEM_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
 
@@ -68,6 +70,52 @@ export interface FoodLabelAnalysisResult {
   servingAmount?: number;
   ingredientsText: string;
   compositionSummary: string;
+}
+
+export interface FoodClarificationOption {
+  id: string;
+  label: string;
+  isDefault?: boolean;
+}
+
+export interface FoodClarificationQuestion {
+  id: string;
+  question: string;
+  category: 'composition' | 'cooking' | 'portion' | 'sauce';
+  allowMultiple: boolean;
+  options: FoodClarificationOption[];
+}
+
+export interface FoodInitialAnalysisResult {
+  isEdible: boolean;
+  rejectionReason?: string;
+  inputKind: 'dish_photo' | 'order_screenshot';
+  merchantName?: string;
+  dishName: string;
+  components: string[];
+  ingredientsBreakdown: DishIngredientBreakdownItem[];
+  questions: FoodClarificationQuestion[];
+  grams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  confidence: 'high' | 'medium' | 'low';
+  note?: string;
+  orderItems?: RecognizedOrderItem[];
+}
+
+export interface FoodRefinedBreakdownResult {
+  dishName: string;
+  note?: string;
+  confidence: 'high' | 'medium' | 'low';
+  ingredientsBreakdown: DishIngredientBreakdownItem[];
+  grams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  usedFallback?: boolean;
 }
 
 export interface CompressedPhoto {
@@ -902,4 +950,678 @@ export async function analyzeFoodLabel(photo: CompressedPhoto): Promise<FoodLabe
   });
 
   return sanitizeLabelResult(raw);
+}
+
+/* ==================== ДВУХШАГОВЫЙ ИИ-РАЗБОР БЛЮДА (v6.0) ==================== */
+
+const TWO_STEP_PHOTO_PROMPT = `${PHOTO_SYSTEM_PROMPT}
+
+ДОПОЛНИТЕЛЬНО ДЛЯ "dish_photo" (если "isEdible": true):
+- Верни предварительный поэлементный разбор в "ingredients" (2–8 строк: name, grams, isLiquid, kcal, protein, fat, carbs — строго целые/десятые числа именно для этой порции).
+- Верни "questions": 2–4 КОНКРЕТНЫХ коротких вопроса именно про это блюдо (не общих фраз!), которые реально влияют на калораж: скрытое масло/способ готовки, соусы/сыр/сахар, начинка/мясо, точный размер порции.
+  * У каждого вопроса: id (латиницей), question (короткий русский вопрос до 72 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 коротких варианта ответа: id, label до 36 символов, isDefault: boolean).
+  * Для "order_screenshot" верни "questions": [] и "ingredients": [].`;
+
+const TWO_STEP_TEXT_PROMPT = `Ты — точный нутрициолог. Пользователь вписал название блюда или короткое описание приёма пищи.
+1. Проверь съедобность: если это не еда, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 90 символов).
+2. Если это еда — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (короткий комментарий до 100 символов).
+3. Разбери блюдо на 2–8 базовых ингредиентов в "ingredients" (name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной стандартной порции).
+4. Сформулируй 2–4 конкретных уточняющих вопроса именно про это блюдо в "questions" (состав/мясо, масло/способ готовки, соус/заправка/сахар, размер порции).
+   У каждого вопроса: id, question (до 72 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 варианта: id, label до 36 символов, isDefault: boolean).
+Верни СТРОГО валидный JSON без markdown-обёрток.`;
+
+function withPer100(item: DishIngredientBreakdownItem): DishIngredientBreakdownItem {
+  const safeGrams = Math.max(1, item.grams);
+  const ratio = 100 / safeGrams;
+  return {
+    ...item,
+    kcalPer100g: item.kcalPer100g ?? Math.round(item.kcal * ratio),
+    proteinPer100g: item.proteinPer100g ?? Math.round(item.protein * ratio * 10) / 10,
+    fatPer100g: item.fatPer100g ?? Math.round(item.fat * ratio * 10) / 10,
+    carbsPer100g: item.carbsPer100g ?? Math.round(item.carbs * ratio * 10) / 10,
+  };
+}
+
+export function sumIngredientsBreakdown(items: DishIngredientBreakdownItem[]): {
+  grams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+} {
+  let grams = 0;
+  let kcal = 0;
+  let protein = 0;
+  let fat = 0;
+  let carbs = 0;
+  for (const item of items) {
+    grams += Math.max(0, Math.round(item.grams));
+    kcal += Math.max(0, Math.round(item.kcal));
+    protein += Math.max(0, item.protein);
+    fat += Math.max(0, item.fat);
+    carbs += Math.max(0, item.carbs);
+  }
+  return {
+    grams: Math.max(1, grams),
+    kcal,
+    protein: Math.round(protein),
+    fat: Math.round(fat),
+    carbs: Math.round(carbs),
+  };
+}
+
+function sanitizeBreakdownItems(
+  rawList: unknown,
+  fallbackName: string,
+  fallbackTotals?: { grams: number; kcal: number; protein: number; fat: number; carbs: number },
+): DishIngredientBreakdownItem[] {
+  const out: DishIngredientBreakdownItem[] = [];
+  if (Array.isArray(rawList)) {
+    for (let i = 0; i < rawList.length; i += 1) {
+      const row = rawList[i];
+      if (!row || typeof row !== 'object') continue;
+      const r = row as Record<string, unknown>;
+      const name = typeof r.name === 'string' ? r.name.trim().slice(0, 72) : '';
+      if (!name) continue;
+      const grams = clampInt(r.grams, 100, 1, 2500);
+      const protein = clampFloat1(r.protein, 0, 0, 250);
+      const fat = clampFloat1(r.fat, 0, 0, 250);
+      const carbs = clampFloat1(r.carbs, 0, 0, 400);
+      const fallbackKcal = Math.round(protein * 4 + fat * 9 + carbs * 4);
+      const kcal = clampInt(r.kcal, fallbackKcal, 0, 4500);
+      out.push(
+        withPer100({
+          id:
+            typeof r.id === 'string' && r.id.trim()
+              ? r.id.trim()
+              : `ing-${i + 1}-${Date.now().toString(36)}`,
+          name,
+          grams,
+          isLiquid: Boolean(r.isLiquid),
+          kcal,
+          protein,
+          fat,
+          carbs,
+        }),
+      );
+      if (out.length >= 16) break;
+    }
+  }
+
+  if (out.length > 0) return out;
+
+  const ft = fallbackTotals ?? { grams: 250, kcal: 360, protein: 18, fat: 14, carbs: 40 };
+  return [
+    withPer100({
+      id: `ing-base-${Date.now().toString(36)}`,
+      name: fallbackName || 'Основное блюдо',
+      grams: Math.max(10, ft.grams),
+      kcal: Math.max(0, ft.kcal),
+      protein: Math.max(0, ft.protein),
+      fat: Math.max(0, ft.fat),
+      carbs: Math.max(0, ft.carbs),
+    }),
+  ];
+}
+
+function buildDefaultQuestions(): FoodClarificationQuestion[] {
+  return [
+    {
+      id: 'cooking_oil',
+      question: 'Как готовилось блюдо?',
+      category: 'cooking',
+      allowMultiple: false,
+      options: [
+        { id: 'boiled_baked', label: 'Варилось / запекалось', isDefault: true },
+        { id: 'pan_little', label: 'Жарилось (чуть масла)' },
+        { id: 'pan_rich', label: 'Жарилось щедро / во фритюре' },
+      ],
+    },
+    {
+      id: 'sauces_extras',
+      question: 'Есть ли соус, сыр или добавки?',
+      category: 'sauce',
+      allowMultiple: true,
+      options: [
+        { id: 'none', label: 'Без добавок', isDefault: true },
+        { id: 'sauce', label: 'Майонез / соус' },
+        { id: 'sour_cream', label: 'Сметана / сливки' },
+        { id: 'cheese', label: 'Сыр' },
+      ],
+    },
+    {
+      id: 'portion_size',
+      question: 'Оцени размер порции',
+      category: 'portion',
+      allowMultiple: false,
+      options: [
+        { id: 'small', label: 'Небольшая (≈0,75×)' },
+        { id: 'medium', label: 'Обычная (×1)', isDefault: true },
+        { id: 'large', label: 'Большая (≈1,3×)' },
+      ],
+    },
+  ];
+}
+
+function sanitizeQuestions(rawQuestions: unknown): FoodClarificationQuestion[] {
+  const validCategories = new Set(['composition', 'cooking', 'portion', 'sauce']);
+  const out: FoodClarificationQuestion[] = [];
+  if (Array.isArray(rawQuestions)) {
+    for (let i = 0; i < rawQuestions.length; i += 1) {
+      const q = rawQuestions[i];
+      if (!q || typeof q !== 'object') continue;
+      const qr = q as Record<string, unknown>;
+      const question = typeof qr.question === 'string' ? qr.question.trim().slice(0, 110) : '';
+      if (!question) continue;
+      const rawOpts = Array.isArray(qr.options) ? qr.options : [];
+      const options: FoodClarificationOption[] = [];
+      for (let j = 0; j < rawOpts.length; j += 1) {
+        const opt = rawOpts[j];
+        if (!opt || typeof opt !== 'object') continue;
+        const or = opt as Record<string, unknown>;
+        const label = typeof or.label === 'string' ? or.label.trim().slice(0, 48) : '';
+        if (!label) continue;
+        options.push({
+          id: typeof or.id === 'string' && or.id.trim() ? or.id.trim() : `o-${i}-${j}`,
+          label,
+          isDefault: Boolean(or.isDefault),
+        });
+        if (options.length >= 5) break;
+      }
+      if (options.length < 2) continue;
+      const cat = String(qr.category ?? 'composition');
+      out.push({
+        id: typeof qr.id === 'string' && qr.id.trim() ? qr.id.trim() : `q-${i + 1}`,
+        question,
+        category: validCategories.has(cat)
+          ? (cat as FoodClarificationQuestion['category'])
+          : 'composition',
+        allowMultiple: Boolean(qr.allowMultiple),
+        options,
+      });
+      if (out.length >= 4) break;
+    }
+  }
+
+  return out.length >= 2 ? out : buildDefaultQuestions();
+}
+
+async function callGeminiWithSchemaFallback(
+  contents: Record<string, unknown>[],
+  responseSchema: Record<string, unknown>,
+  temperature = 0.2,
+  timeoutMs = 28000,
+): Promise<Record<string, unknown>> {
+  try {
+    return await callSystemGemini(
+      {
+        contents,
+        generationConfig: {
+          temperature,
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      },
+      timeoutMs,
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    // Если Gemini отклонил глубокую вложенную схему (HTTP 400), повторяем без responseSchema
+    if (msg.includes('HTTP 400') || msg.toLowerCase().includes('schema')) {
+      return await callSystemGemini(
+        {
+          contents,
+          generationConfig: {
+            temperature,
+            responseMimeType: 'application/json',
+          },
+        },
+        timeoutMs,
+      );
+    }
+    throw err;
+  }
+}
+
+const INITIAL_QUESTIONS_SCHEMA = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      id: { type: 'STRING' },
+      question: { type: 'STRING' },
+      category: { type: 'STRING', enum: ['composition', 'cooking', 'portion', 'sauce'] },
+      allowMultiple: { type: 'BOOLEAN' },
+      options: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            id: { type: 'STRING' },
+            label: { type: 'STRING' },
+            isDefault: { type: 'BOOLEAN' },
+          },
+          required: ['id', 'label'],
+        },
+      },
+    },
+    required: ['id', 'question', 'category', 'allowMultiple', 'options'],
+  },
+};
+
+const BREAKDOWN_ITEMS_SCHEMA = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      name: { type: 'STRING' },
+      grams: { type: 'INTEGER' },
+      isLiquid: { type: 'BOOLEAN' },
+      kcal: { type: 'INTEGER' },
+      protein: { type: 'NUMBER' },
+      fat: { type: 'NUMBER' },
+      carbs: { type: 'NUMBER' },
+    },
+    required: ['name', 'grams', 'kcal', 'protein', 'fat', 'carbs'],
+  },
+};
+
+/** Шаг 1 (Фото): предварительный состав + 2–4 уточняющих вопроса именно про блюдо (или разбор чека/заказа) */
+export async function analyzeFoodPhotoInitial(
+  photo: CompressedPhoto,
+  compositionHint?: string,
+): Promise<FoodInitialAnalysisResult> {
+  const hint = compositionHint?.trim();
+  const promptText = hint
+    ? `${TWO_STEP_PHOTO_PROMPT}\n\nПодсказка пользователя: «${hint.slice(0, 320)}».`
+    : TWO_STEP_PHOTO_PROMPT;
+
+  const raw = await callGeminiWithSchemaFallback(
+    [
+      {
+        role: 'user',
+        parts: [
+          { text: promptText },
+          { inline_data: { mime_type: photo.mimeType, data: photo.base64 } },
+        ],
+      },
+    ],
+    {
+      type: 'OBJECT',
+      properties: {
+        isEdible: { type: 'BOOLEAN' },
+        rejectionReason: { type: 'STRING' },
+        inputKind: { type: 'STRING', enum: ['dish_photo', 'order_screenshot'] },
+        merchantName: { type: 'STRING' },
+        dishName: { type: 'STRING' },
+        components: { type: 'ARRAY', items: { type: 'STRING' } },
+        ingredients: BREAKDOWN_ITEMS_SCHEMA,
+        questions: INITIAL_QUESTIONS_SCHEMA,
+        grams: { type: 'INTEGER' },
+        kcal: { type: 'INTEGER' },
+        protein: { type: 'INTEGER' },
+        fat: { type: 'INTEGER' },
+        carbs: { type: 'INTEGER' },
+        confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+        note: { type: 'STRING' },
+        orderItems: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              portionLabel: { type: 'STRING' },
+              qty: { type: 'INTEGER' },
+              grams: { type: 'INTEGER' },
+              unit: { type: 'STRING', enum: ['g', 'ml'] },
+              kcal: { type: 'INTEGER' },
+              protein: { type: 'INTEGER' },
+              fat: { type: 'INTEGER' },
+              carbs: { type: 'INTEGER' },
+            },
+            required: ['name', 'qty', 'grams', 'unit', 'kcal', 'protein', 'fat', 'carbs'],
+          },
+        },
+      },
+      required: [
+        'isEdible',
+        'rejectionReason',
+        'inputKind',
+        'dishName',
+        'components',
+        'grams',
+        'kcal',
+        'protein',
+        'fat',
+        'carbs',
+        'confidence',
+      ],
+    },
+    0.15,
+  );
+
+  const base = sanitizePhotoResult(raw);
+  if (!base.isEdible) {
+    return {
+      ...base,
+      ingredientsBreakdown: [],
+      questions: [],
+    };
+  }
+
+  if (base.inputKind === 'order_screenshot' && base.orderItems && base.orderItems.length > 0) {
+    let orderItems = base.orderItems;
+    if (base.confidence !== 'high' && base.merchantName) {
+      orderItems = await refineBrandedOrderWithSearch(base.merchantName, orderItems);
+    }
+    const sumGrams = orderItems.reduce((s, it) => s + it.grams * it.qty, 0);
+    const sumKcal = orderItems.reduce((s, it) => s + it.kcal * it.qty, 0);
+    const sumP = orderItems.reduce((s, it) => s + it.protein * it.qty, 0);
+    const sumF = orderItems.reduce((s, it) => s + it.fat * it.qty, 0);
+    const sumC = orderItems.reduce((s, it) => s + it.carbs * it.qty, 0);
+    return {
+      ...base,
+      orderItems,
+      grams: Math.max(10, sumGrams),
+      kcal: sumKcal,
+      protein: sumP,
+      fat: sumF,
+      carbs: sumC,
+      ingredientsBreakdown: [],
+      questions: [],
+    };
+  }
+
+  const ingredientsBreakdown = sanitizeBreakdownItems(raw.ingredients, base.dishName, {
+    grams: base.grams,
+    kcal: base.kcal,
+    protein: base.protein,
+    fat: base.fat,
+    carbs: base.carbs,
+  });
+  const sums = sumIngredientsBreakdown(ingredientsBreakdown);
+  const questions = sanitizeQuestions(raw.questions);
+
+  return {
+    ...base,
+    components: ingredientsBreakdown.map((it) => it.name),
+    ingredientsBreakdown,
+    questions,
+    grams: sums.grams,
+    kcal: sums.kcal,
+    protein: sums.protein,
+    fat: sums.fat,
+    carbs: sums.carbs,
+  };
+}
+
+/** Шаг 1 (Текст): предварительный разбор текстового описания блюда + 2–4 уточняющих вопроса */
+export async function analyzeFoodTextInitial(dishText: string): Promise<FoodInitialAnalysisResult> {
+  const clean = dishText.trim().slice(0, 260);
+  if (!clean) {
+    throw new Error('Напиши название блюда или его состав.');
+  }
+
+  const raw = await callGeminiWithSchemaFallback(
+    [
+      {
+        role: 'user',
+        parts: [{ text: `${TWO_STEP_TEXT_PROMPT}\n\nЗапрос пользователя: «${clean}»` }],
+      },
+    ],
+    {
+      type: 'OBJECT',
+      properties: {
+        isEdible: { type: 'BOOLEAN' },
+        rejectionReason: { type: 'STRING' },
+        dishName: { type: 'STRING' },
+        confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+        note: { type: 'STRING' },
+        ingredients: BREAKDOWN_ITEMS_SCHEMA,
+        questions: INITIAL_QUESTIONS_SCHEMA,
+      },
+      required: ['isEdible', 'dishName', 'confidence', 'ingredients', 'questions'],
+    },
+    0.2,
+  );
+
+  const isEdible = raw.isEdible !== false;
+  if (!isEdible) {
+    return {
+      isEdible: false,
+      rejectionReason:
+        typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim()
+          ? raw.rejectionReason.trim().slice(0, 140)
+          : 'Не удалось распознать съедобное блюдо.',
+      inputKind: 'dish_photo',
+      dishName: '',
+      components: [],
+      ingredientsBreakdown: [],
+      questions: [],
+      grams: 0,
+      kcal: 0,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+      confidence: 'low',
+    };
+  }
+
+  const dishName =
+    typeof raw.dishName === 'string' && raw.dishName.trim()
+      ? raw.dishName.trim().slice(0, 80)
+      : clean.slice(0, 64);
+  const ingredientsBreakdown = sanitizeBreakdownItems(raw.ingredients, dishName);
+  const sums = sumIngredientsBreakdown(ingredientsBreakdown);
+  const confRaw = String(raw.confidence ?? '').toLowerCase();
+  const confidence: 'high' | 'medium' | 'low' =
+    confRaw === 'high' || confRaw === 'low' ? confRaw : 'medium';
+
+  return {
+    isEdible: true,
+    inputKind: 'dish_photo',
+    dishName,
+    components: ingredientsBreakdown.map((it) => it.name),
+    ingredientsBreakdown,
+    questions: sanitizeQuestions(raw.questions),
+    grams: sums.grams,
+    kcal: sums.kcal,
+    protein: sums.protein,
+    fat: sums.fat,
+    carbs: sums.carbs,
+    confidence,
+    note:
+      typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
+  };
+}
+
+/** Локальный детерминированный fallback: обновляет разбор по выбранным чипам, если нет сети/ИИ */
+export function buildLocalFallbackBreakdown(params: {
+  dishName: string;
+  baseIngredients: DishIngredientBreakdownItem[];
+  answers: DishClarificationRecord[];
+  freeTextNote?: string;
+}): FoodRefinedBreakdownResult {
+  let items = params.baseIngredients.map((it) => withPer100({ ...it }));
+  const answersText = [...params.answers.flatMap((a) => a.answers), params.freeTextNote ?? '']
+    .join(' ')
+    .toLowerCase();
+
+  // Масштабирование порции
+  let scale = 1;
+  if (/маленьк|небольш|0[.,]75|полпорц/.test(answersText)) scale = 0.75;
+  else if (/больш|двойн|1[.,]3|1[.,]5/.test(answersText)) scale = 1.25;
+
+  if (scale !== 1) {
+    items = items.map((it) => {
+      const grams = Math.max(5, Math.round(it.grams * scale));
+      const mult = grams / Math.max(1, it.grams);
+      return withPer100({
+        ...it,
+        grams,
+        kcal: Math.round(it.kcal * mult),
+        protein: Math.round(it.protein * mult * 10) / 10,
+        fat: Math.round(it.fat * mult * 10) / 10,
+        carbs: Math.round(it.carbs * mult * 10) / 10,
+      });
+    });
+  }
+
+  const hasName = (re: RegExp) => items.some((it) => re.test(it.name.toLowerCase()));
+
+  if (/без масла/.test(answersText)) {
+    items = items.filter((it) => !/масло/.test(it.name.toLowerCase()));
+  } else if (/(щедр|фритюр)/.test(answersText) && !hasName(/масло/)) {
+    items.push(
+      withPer100({
+        id: `ing-oil-${Date.now().toString(36)}`,
+        name: 'Масло растительное (жарка)',
+        grams: 15,
+        kcal: 135,
+        protein: 0,
+        fat: 15,
+        carbs: 0,
+      }),
+    );
+  } else if (/жарил|на масле/.test(answersText) && !hasName(/масло/)) {
+    items.push(
+      withPer100({
+        id: `ing-oil-${Date.now().toString(36)}`,
+        name: 'Масло для жарки',
+        grams: 8,
+        kcal: 72,
+        protein: 0,
+        fat: 8,
+        carbs: 0,
+      }),
+    );
+  }
+
+  if (/майонез|соус/.test(answersText) && !hasName(/майонез|соус/)) {
+    items.push(
+      withPer100({
+        id: `ing-sauce-${Date.now().toString(36)}`,
+        name: 'Соус / майонез',
+        grams: 25,
+        kcal: 95,
+        protein: 0.4,
+        fat: 9.5,
+        carbs: 2,
+      }),
+    );
+  }
+
+  if (/сметан|сливк/.test(answersText) && !hasName(/сметан|сливк/)) {
+    items.push(
+      withPer100({
+        id: `ing-cream-${Date.now().toString(36)}`,
+        name: 'Сметана 15%',
+        grams: 35,
+        kcal: 56,
+        protein: 1,
+        fat: 5.3,
+        carbs: 1.2,
+      }),
+    );
+  }
+
+  if (/сыр/.test(answersText) && !hasName(/сыр/)) {
+    items.push(
+      withPer100({
+        id: `ing-cheese-${Date.now().toString(36)}`,
+        name: 'Сыр полутвёрдый',
+        grams: 25,
+        kcal: 88,
+        protein: 6.2,
+        fat: 7,
+        carbs: 0,
+      }),
+    );
+  }
+
+  const safeItems = items.length > 0 ? items : params.baseIngredients;
+  const sums = sumIngredientsBreakdown(safeItems);
+  return {
+    dishName: params.dishName,
+    note: 'Расчёт применён локально — при необходимости поправь граммы ниже.',
+    confidence: 'medium',
+    ingredientsBreakdown: safeItems,
+    ...sums,
+    usedFallback: true,
+  };
+}
+
+/** Шаг 2: пересчитывает поэлементный состав и КБЖУ блюда с учётом ответов пользователя */
+export async function refineFoodWithClarifications(params: {
+  photo?: CompressedPhoto | null;
+  dishName: string;
+  baseIngredients: DishIngredientBreakdownItem[];
+  answers: DishClarificationRecord[];
+  freeTextNote?: string;
+}): Promise<FoodRefinedBreakdownResult> {
+  const baseListText = params.baseIngredients
+    .map(
+      (it) =>
+        `- ${it.name}: ${it.grams} ${it.isLiquid ? 'мл' : 'г'} (${it.kcal} ккал, Б ${it.protein}, Ж ${it.fat}, У ${it.carbs})`,
+    )
+    .join('\n');
+  const answersText = params.answers
+    .map((a) => `- ${a.question} → ${a.answers.join(', ')}`)
+    .join('\n');
+  const noteLine = params.freeTextNote?.trim()
+    ? `\nДополнительный комментарий пользователя: «${params.freeTextNote.trim().slice(0, 260)}».`
+    : '';
+
+  const prompt = `Ты — точный нутрициолог. Пересчитай поэлементный состав и КБЖУ блюда «${params.dishName}» с учётом ответов пользователя.
+
+Предварительный состав:
+${baseListText}
+
+Ответы пользователя:
+${answersText || '- Без дополнительных ответов'}${noteLine}
+
+Правила:
+- Скорректируй граммы и КБЖУ существующих строк, добавь скрытое масло, соусы, сыр или сахар, если пользователь их отметил, и убери то, чего нет.
+- Верни итоговое аккуратное название "dishName", короткий "note" (до 100 символов), "confidence" ("high" | "medium" | "low") и точный массив "ingredients" (2–12 строк: name, grams, isLiquid, kcal, protein, fat, carbs).
+- Верни СТРОГО валидный JSON без markdown.`;
+
+  const parts: Record<string, unknown>[] = [{ text: prompt }];
+  if (params.photo) {
+    parts.push({ inline_data: { mime_type: params.photo.mimeType, data: params.photo.base64 } });
+  }
+
+  const raw = await callGeminiWithSchemaFallback(
+    [{ role: 'user', parts }],
+    {
+      type: 'OBJECT',
+      properties: {
+        dishName: { type: 'STRING' },
+        note: { type: 'STRING' },
+        confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+        ingredients: BREAKDOWN_ITEMS_SCHEMA,
+      },
+      required: ['dishName', 'confidence', 'ingredients'],
+    },
+    0.15,
+  );
+
+  const dishName =
+    typeof raw.dishName === 'string' && raw.dishName.trim()
+      ? raw.dishName.trim().slice(0, 80)
+      : params.dishName;
+  const ingredientsBreakdown = sanitizeBreakdownItems(raw.ingredients, dishName);
+  const sums = sumIngredientsBreakdown(ingredientsBreakdown);
+  const confRaw = String(raw.confidence ?? '').toLowerCase();
+  const confidence: 'high' | 'medium' | 'low' =
+    confRaw === 'high' || confRaw === 'low' ? confRaw : 'high';
+
+  return {
+    dishName,
+    note:
+      typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
+    confidence,
+    ingredientsBreakdown,
+    ...sums,
+    usedFallback: false,
+  };
 }

@@ -5,7 +5,7 @@ import {
   ImagePlus,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  ScanLine,
   SwitchCamera,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -295,7 +295,7 @@ export function EquipmentCameraModal({ open, onClose, onSaved }: EquipmentCamera
 
         {status === 'analyzing' && (
           <div className="flex flex-col items-center rounded-3xl bg-surface-raised/70 px-4 py-10 text-center">
-            <Sparkles className="h-7 w-7 animate-pulse text-accent-bright" />
+            <ScanLine className="h-7 w-7 animate-pulse text-accent-bright" />
             <p className="mt-3 text-sm font-semibold text-ink">Определяю снаряд и вес...</p>
             <p className="mt-1 text-xs text-ink-muted">Ищу маркировку кг и тип инвентаря</p>
           </div>

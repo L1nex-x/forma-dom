@@ -12,7 +12,6 @@ import {
   ReceiptText,
   RefreshCw,
   RotateCcw,
-  Sparkles,
   SwitchCamera,
   Utensils,
   X,
@@ -21,18 +20,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
+import type { FreeFoodEntry } from '../../types/app';
 import { findDislikedFoodHitsInText } from '../../utils/dislikedFoodsMatcher';
 import {
   analyzeFoodLabel,
-  analyzeFoodPhoto,
+  analyzeFoodPhotoInitial,
   type CompressedPhoto,
   captureVideoFrameForVision,
   compressImageForVision,
+  type FoodInitialAnalysisResult,
   type FoodLabelAnalysisResult,
-  type FoodPhotoAnalysisResult,
   type RecognizedOrderItem,
 } from '../../utils/foodVision';
 import { saveProductsToCache } from '../../utils/onlineFoodSearch';
+import { FoodClarificationSheet } from './FoodClarificationSheet';
 
 interface OrderDraftItem {
   id: string;
@@ -97,8 +98,6 @@ interface FoodPhotoScannerModalProps {
   onSaved?: () => void;
 }
 
-const PORTION_MULTIPLIERS = [0.5, 0.75, 1, 1.25, 1.5];
-
 const CONFIDENCE_LABELS: Record<'high' | 'medium' | 'low', { text: string; cls: string }> = {
   high: { text: 'Высокая точность', cls: 'bg-sage-soft text-sage' },
   medium: { text: 'Средняя точность', cls: 'bg-accent-soft text-accent-bright' },
@@ -145,13 +144,10 @@ export function FoodPhotoScannerModal({
     'camera',
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [result, setResult] = useState<FoodPhotoAnalysisResult | null>(null);
+  const [result, setResult] = useState<FoodInitialAnalysisResult | null>(null);
   const [orderDrafts, setOrderDrafts] = useState<OrderDraftItem[]>([]);
   const [labelResult, setLabelResult] = useState<FoodLabelAnalysisResult | null>(null);
   const [dishName, setDishName] = useState('');
-  const [scale, setScale] = useState(1);
-  const [gramsText, setGramsText] = useState('');
-  const [gramsOverride, setGramsOverride] = useState<number | null>(null);
   const [labelAmount, setLabelAmount] = useState(100);
   const [labelAmountText, setLabelAmountText] = useState('100');
 
@@ -241,9 +237,6 @@ export function FoodPhotoScannerModal({
       setResult(null);
       setOrderDrafts([]);
       setLabelResult(null);
-      setScale(1);
-      setGramsOverride(null);
-      setGramsText('');
       setPhoto(compressed);
       setStatus('analyzing');
       try {
@@ -263,11 +256,10 @@ export function FoodPhotoScannerModal({
           }
           setStatus('ready');
         } else {
-          const analyzed = await analyzeFoodPhoto(compressed, hint);
+          const analyzed = await analyzeFoodPhotoInitial(compressed, hint);
           setResult(analyzed);
           if (analyzed.isEdible) {
             setDishName(analyzed.dishName);
-            setGramsText(String(analyzed.grams));
             if (
               analyzed.inputKind === 'order_screenshot' &&
               analyzed.orderItems &&
@@ -381,9 +373,6 @@ export function FoodPhotoScannerModal({
     setOrderDrafts([]);
     setLabelResult(null);
     setErrorMsg(null);
-    setScale(1);
-    setGramsOverride(null);
-    setGramsText('');
     setStatus('camera');
     window.setTimeout(() => {
       void startCameraStream(facingMode);
@@ -503,41 +492,22 @@ export function FoodPhotoScannerModal({
     onClose();
   };
 
-  const baseGrams = result?.isEdible ? Math.max(10, result.grams) : 0;
-  const adjustedGrams = result?.isEdible
-    ? Math.max(
-        5,
-        Math.min(3000, Math.round(gramsOverride !== null ? gramsOverride : baseGrams * scale)),
-      )
-    : 0;
-  const effectiveRatio = baseGrams > 0 ? adjustedGrams / baseGrams : 1;
-  const adjustedKcal = result?.isEdible ? Math.round(result.kcal * effectiveRatio) : 0;
-  const adjustedProtein = result?.isEdible ? Math.round(result.protein * effectiveRatio) : 0;
-  const adjustedFat = result?.isEdible ? Math.round(result.fat * effectiveRatio) : 0;
-  const adjustedCarbs = result?.isEdible ? Math.round(result.carbs * effectiveRatio) : 0;
-
-  const applyManualGramsValue = (rawStr: string) => {
-    const digits = rawStr.replace(/[^\d]/g, '').slice(0, 4);
-    setGramsText(digits);
-    if (!digits) return;
-    const parsed = Number.parseInt(digits, 10);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      setGramsOverride(Math.max(5, Math.min(3000, parsed)));
-    }
-  };
-
-  const nudgeGrams = (delta: number) => {
-    const next = Math.max(5, Math.min(3000, adjustedGrams + delta));
-    setGramsOverride(next);
-    setGramsText(String(next));
-  };
-
-  const handleSelectMultiplier = (m: number) => {
-    setGramsOverride(null);
-    setScale(m);
-    if (baseGrams > 0) {
-      setGramsText(String(Math.max(5, Math.round(baseGrams * m))));
-    }
+  const handleSavedClarifiedDish = (
+    entry: Omit<FreeFoodEntry, 'id'>,
+    e: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    addFreeFoodEntries([entry]);
+    emitParticlesFromEvent(e, 'meal');
+    stopCameraStream();
+    setPhoto(null);
+    setResult(null);
+    setOrderDrafts([]);
+    setCompositionText('');
+    setCompositionOpen(false);
+    setLabelResult(null);
+    setStatus('camera');
+    onSaved?.();
+    onClose();
   };
 
   const isOrderScreenshotResult = Boolean(
@@ -641,34 +611,6 @@ export function FoodPhotoScannerModal({
 
     if (entries.length === 0) return;
     addFreeFoodEntries(entries);
-    emitParticlesFromEvent(e, 'meal');
-    stopCameraStream();
-    setPhoto(null);
-    setResult(null);
-    setOrderDrafts([]);
-    setCompositionText('');
-    setCompositionOpen(false);
-    setStatus('camera');
-    onSaved?.();
-    onClose();
-  };
-
-  const handleConfirmAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (!result?.isEdible) return;
-    addFreeFoodEntries([
-      {
-        name: dishName.trim() || result.dishName,
-        grams: adjustedGrams,
-        unitSummary: `${adjustedGrams} г`,
-        kcal: adjustedKcal,
-        protein: adjustedProtein,
-        fat: adjustedFat,
-        carbs: adjustedCarbs,
-        source: 'photo',
-        components: result.components,
-        confidence: result.confidence,
-      },
-    ]);
     emitParticlesFromEvent(e, 'meal');
     stopCameraStream();
     setPhoto(null);
@@ -954,28 +896,30 @@ export function FoodPhotoScannerModal({
           )}
 
           {/* ==================== 2. МИНИАТЮРА ФОТО + ПРОГРЕСС АНАЛИЗА ==================== */}
-          {status !== 'camera' && photo && (
-            <div className="relative overflow-hidden rounded-[22px] bg-surface-raised">
-              <img
-                src={photo.previewDataUrl}
-                alt="Снимок блюда"
-                className="max-h-52 w-full object-cover"
-              />
-              {(status === 'analyzing' || status === 'compressing') && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
-                  <div className="scan-beam absolute inset-x-4 top-0 h-0.5 bg-accent" />
-                  <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-semibold text-ink">
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
-                    {status === 'compressing'
-                      ? 'Подготавливаю изображение…'
-                      : scanMode === 'label'
-                        ? 'Читаю состав и КБЖУ с этикетки…'
-                        : 'Разбираю блюдо или позиции заказа…'}
+          {status !== 'camera' &&
+            photo &&
+            !(status === 'ready' && result?.isEdible && !isOrderScreenshotResult) && (
+              <div className="relative overflow-hidden rounded-[22px] bg-surface-raised">
+                <img
+                  src={photo.previewDataUrl}
+                  alt="Снимок блюда"
+                  className="max-h-52 w-full object-cover"
+                />
+                {(status === 'analyzing' || status === 'compressing') && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
+                    <div className="scan-beam absolute inset-x-4 top-0 h-0.5 bg-accent" />
+                    <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-semibold text-ink">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
+                      {status === 'compressing'
+                        ? 'Подготавливаю изображение…'
+                        : scanMode === 'label'
+                          ? 'Читаю состав и КБЖУ с этикетки…'
+                          : 'Разбираю блюдо или позиции заказа…'}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
 
           {/* ==================== 3. ОШИБКА СЕТИ / АНАЛИЗА ==================== */}
           {status === 'error' && errorMsg && (
@@ -1288,186 +1232,24 @@ export function FoodPhotoScannerModal({
                 type="button"
                 disabled={orderTotals.selectedCount === 0}
                 onClick={handleConfirmAddOrder}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on disabled:opacity-45"
+                className="btn-contrast flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold disabled:opacity-45"
               >
-                <Sparkles className="h-4 w-4" />
+                <Check className="h-4 w-4 stroke-[2.6]" />
                 Добавить выбранное ({orderTotals.selectedCount}) · +{orderTotals.kcal} ккал
               </button>
             </div>
           )}
 
-          {/* ==================== 5B. РЕЗУЛЬТАТ СЪЕДОБНОГО БЛЮДА ==================== */}
+          {/* ==================== 5B. ДВУХШАГОВЫЙ РАЗБОР И УТОЧНЕНИЕ БЛЮДА (v6.0) ==================== */}
           {status === 'ready' && result && result.isEdible && !isOrderScreenshotResult && (
-            <div className="animate-reveal space-y-3.5">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                      CONFIDENCE_LABELS[result.confidence].cls
-                    }`}
-                  >
-                    {CONFIDENCE_LABELS[result.confidence].text}
-                  </span>
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleRetake}
-                      className="text-[11px] font-bold text-ink-muted hover:text-ink"
-                    >
-                      Переснять
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => galleryInputRef.current?.click()}
-                      className="text-[11px] font-bold text-ink-muted hover:text-ink"
-                    >
-                      Галерея
-                    </button>
-                  </div>
-                </div>
-
-                <input
-                  type="text"
-                  value={dishName}
-                  onChange={(e) => setDishName(e.target.value)}
-                  aria-label="Название распознанного блюда"
-                  className="font-display min-h-11 w-full rounded-2xl bg-surface-raised px-3.5 text-base font-bold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
-                />
-              </div>
-
-              <div className="grid grid-cols-4 divide-x divide-line rounded-[22px] bg-surface-raised/70 py-3 text-center metric-inline">
-                <div>
-                  <p className="text-lg font-bold text-accent-bright">{adjustedKcal}</p>
-                  <p className="text-[10px] text-ink-subtle">ккал</p>
-                </div>
-                <div>
-                  <p className="text-base font-semibold text-ink">{adjustedProtein} г</p>
-                  <p className="text-[10px] text-ink-subtle">белки</p>
-                </div>
-                <div>
-                  <p className="text-base font-semibold text-ink">{adjustedFat} г</p>
-                  <p className="text-[10px] text-ink-subtle">жиры</p>
-                </div>
-                <div>
-                  <p className="text-base font-semibold text-ink">{adjustedCarbs} г</p>
-                  <p className="text-[10px] text-ink-subtle">углев.</p>
-                </div>
-              </div>
-
-              {result.components.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {result.components.map((comp) => (
-                    <span
-                      key={comp}
-                      className="rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-semibold text-ink-muted"
-                    >
-                      {comp}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {result.note && <p className="text-[11px] text-ink-subtle">{result.note}</p>}
-
-              <div className="space-y-2 rounded-2xl bg-surface-raised/55 p-3">
-                <label className="block text-[11px] font-bold text-ink-muted">
-                  Уточнить состав (масло, соус, начинка)
-                  <input
-                    type="text"
-                    value={compositionText}
-                    onChange={(e) => setCompositionText(e.target.value)}
-                    placeholder="Напр.: жарилось на масле, сверху сыр и сметана"
-                    className="mt-1.5 min-h-10 w-full rounded-xl bg-surface px-3 text-xs font-medium text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={!compositionText.trim()}
-                  onClick={handleRecalculateWithComposition}
-                  className="btn-subtle flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-surface text-xs font-bold text-ink disabled:opacity-45"
-                >
-                  <RefreshCw className="h-3.5 w-3.5 text-accent-bright" />
-                  Пересчитать с составом
-                </button>
-              </div>
-
-              <div className="space-y-2.5 rounded-2xl bg-surface-raised/55 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-ink">Вес порции (г)</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => nudgeGrams(-50)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
-                    >
-                      -50
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => nudgeGrams(-25)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
-                    >
-                      -25
-                    </button>
-                    <div className="relative flex items-center">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        value={gramsText}
-                        onChange={(e) => applyManualGramsValue(e.target.value)}
-                        onBlur={() => setGramsText(String(adjustedGrams))}
-                        aria-label="Точный вес порции в граммах"
-                        className="h-9 w-[4.4rem] rounded-xl bg-surface px-2 text-center metric-inline text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => nudgeGrams(25)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
-                    >
-                      +25
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => nudgeGrams(50)}
-                      className="btn-subtle h-8 rounded-full bg-surface px-2 metric-inline text-[11px] font-bold text-ink-muted hover:text-ink"
-                    >
-                      +50
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-5 gap-1.5">
-                  {PORTION_MULTIPLIERS.map((m) => {
-                    const active = gramsOverride === null && scale === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => handleSelectMultiplier(m)}
-                        className={`rounded-xl py-1.5 metric-inline text-xs font-semibold transition-transform duration-100 active:scale-[0.94] ${
-                          active
-                            ? 'bg-accent text-accent-on'
-                            : 'bg-surface text-ink-muted hover:text-ink'
-                        }`}
-                      >
-                        ×{String(m).replace('.', ',')}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleConfirmAdd}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
-              >
-                <Sparkles className="h-4 w-4" />
-                Добавить в день · +{adjustedKcal} ккал
-              </button>
-            </div>
+            <FoodClarificationSheet
+              initialResult={result}
+              photo={photo}
+              source="photo"
+              onSaved={handleSavedClarifiedDish}
+              onRetake={handleRetake}
+              onGallery={() => galleryInputRef.current?.click()}
+            />
           )}
 
           {/* ==================== 6. ОТКЛОНЕНИЕ НЕ-ЭТИКЕТКИ (OCR) ==================== */}
@@ -1649,9 +1431,9 @@ export function FoodPhotoScannerModal({
               <button
                 type="button"
                 onClick={handleConfirmAddLabel}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
+                className="btn-contrast flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
               >
-                <Sparkles className="h-4 w-4" />
+                <Check className="h-4 w-4 stroke-[2.6]" />
                 Добавить в день · +{labelScaled.kcal} ккал
               </button>
             </div>

@@ -1,4 +1,4 @@
-import { Camera, Dumbbell, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Camera, Dumbbell, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
@@ -228,7 +228,7 @@ export function EquipmentInventorySheet({
               }}
               className="btn-subtle flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent-soft px-4 text-xs font-semibold text-accent-bright"
             >
-              <Sparkles className="h-4 w-4" />
+              <SlidersHorizontal className="h-4 w-4" />
               Подобрать программу под мой инвентарь
             </button>
           )}

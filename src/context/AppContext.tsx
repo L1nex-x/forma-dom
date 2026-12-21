@@ -54,6 +54,7 @@ import type {
   SavedFoodTemplate,
   SessionEffortRating,
   SetLog,
+  SleepInputMethod,
   SupplementColor,
   SupplementItem,
   SupplementTiming,
@@ -112,7 +113,11 @@ interface AppContextValue {
   addWater: (ml: number) => void;
   resetWater: () => void;
   toggleSleep: () => void;
-  setTodaySleep: (bedTime: string, wakeTime: string) => void;
+  setTodaySleep: (
+    bedTime: string,
+    wakeTime: string,
+    meta?: { targetMinutes?: number; inputMethod?: SleepInputMethod },
+  ) => void;
   clearTodaySleep: () => void;
   togglePlanB: () => void;
   setDayNote: (dateKey: string, note: string) => void;
@@ -528,10 +533,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [updateTodayLog]);
 
   const setTodaySleep = useCallback(
-    (bedTime: string, wakeTime: string) => {
+    (
+      bedTime: string,
+      wakeTime: string,
+      meta?: { targetMinutes?: number; inputMethod?: SleepInputMethod },
+    ) => {
       const { soundEnabled, vibrationEnabled } = stateRef.current;
       playSoftTick(soundEnabled, vibrationEnabled);
-      const sleep = buildSleepLog(bedTime, wakeTime);
+      const sleep = buildSleepLog(bedTime, wakeTime, meta);
       updateTodayLog((log) => ({
         ...log,
         sleep,

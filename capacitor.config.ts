@@ -5,14 +5,14 @@ const config: CapacitorConfig = {
   appName: 'Форма',
   webDir: 'dist',
   android: {
-    backgroundColor: '#0f1115',
+    backgroundColor: '#0e1014',
     allowMixedContent: false,
   },
   plugins: {
     StatusBar: {
       overlaysWebView: false,
       style: 'DARK',
-      backgroundColor: '#0f1115',
+      backgroundColor: '#0e1014',
     },
     CapacitorUpdater: {
       autoUpdate: 'off',

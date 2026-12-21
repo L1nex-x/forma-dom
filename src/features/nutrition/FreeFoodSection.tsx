@@ -1,6 +1,8 @@
 import {
   Camera,
+  Check,
   ChefHat,
+  ChevronDown,
   FileText,
   Globe,
   Heart,
@@ -11,7 +13,7 @@ import {
   RefreshCw,
   Repeat2,
   Search,
-  Sparkles,
+  SlidersHorizontal,
   Trash2,
   WifiOff,
   X,
@@ -19,6 +21,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { FoodDbItem } from '../../data/foodDatabase';
+import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import type { FreeFoodEntry } from '../../types/app';
 import {
@@ -27,7 +30,11 @@ import {
   parseFreeFoodInput,
   searchFoodDatabase,
 } from '../../utils/foodParser';
-import { generateDishFromIngredients } from '../../utils/foodVision';
+import {
+  analyzeFoodTextInitial,
+  type FoodInitialAnalysisResult,
+  generateDishFromIngredients,
+} from '../../utils/foodVision';
 import {
   buildProductPresets,
   computeOnlineProductMacros,
@@ -36,6 +43,7 @@ import {
   searchOnlineFoodCache,
   searchOnlineFoodProducts,
 } from '../../utils/onlineFoodSearch';
+import { FoodClarificationSheet } from './FoodClarificationSheet';
 
 interface EditableDraft {
   key: string;
@@ -155,7 +163,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
             )}
             {entry.source === 'topup' && (
               <span className="inline-flex items-center gap-1 rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold text-sage">
-                <Sparkles className="h-2.5 w-2.5" />
+                <Plus className="h-2.5 w-2.5" />
                 Добор
               </span>
             )}
@@ -169,8 +177,30 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
           <p className="mt-0.5 metric-inline text-[11px] text-ink-muted">
             {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
           </p>
-          {entry.components && entry.components.length > 0 && (
-            <p className="mt-1 text-[11px] text-ink-subtle">{entry.components.join(' · ')}</p>
+          {entry.ingredientsBreakdown && entry.ingredientsBreakdown.length > 0 ? (
+            <details className="disclosure mt-1.5">
+              <summary className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-subtle hover:text-ink">
+                Состав ({entry.ingredientsBreakdown.length})
+                <ChevronDown className="disclosure-chevron h-3 w-3" />
+              </summary>
+              <div className="mt-1.5 space-y-1 border-l border-line pl-2.5">
+                {entry.ingredientsBreakdown.map((ing) => (
+                  <p key={ing.id} className="metric-inline text-[11px] text-ink-muted">
+                    {ing.name} · {ing.grams} {ing.isLiquid ? 'мл' : 'г'} · {ing.kcal} ккал
+                  </p>
+                ))}
+                {entry.clarificationNote && (
+                  <p className="pt-0.5 text-[10.5px] text-ink-subtle">
+                    Заметка: {entry.clarificationNote}
+                  </p>
+                )}
+              </div>
+            </details>
+          ) : (
+            entry.components &&
+            entry.components.length > 0 && (
+              <p className="mt-1 text-[11px] text-ink-subtle">{entry.components.join(' · ')}</p>
+            )
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -265,6 +295,12 @@ export function FreeFoodSection({
   const [drafts, setDrafts] = useState<EditableDraft[]>([]);
   const [aiParsingIdx, setAiParsingIdx] = useState<number | null>(null);
   const [aiParseError, setAiParseError] = useState<string | null>(null);
+
+  // Двухшаговое уточнение и разбор текстового блюда (v6.0)
+  const [clarifyOpen, setClarifyOpen] = useState(false);
+  const [clarifyLoading, setClarifyLoading] = useState(false);
+  const [clarifyError, setClarifyError] = useState<string | null>(null);
+  const [clarifyInitial, setClarifyInitial] = useState<FoodInitialAnalysisResult | null>(null);
 
   // Состояние гибридного онлайн-поисковика брендовых продуктов
   const [onlineLoading, setOnlineLoading] = useState(false);
@@ -674,7 +710,7 @@ export function FreeFoodSection({
                   void handleOnlineSearch();
                 }
               }}
-              placeholder="Продукт или бренд, напр. сок любимый…"
+              placeholder="Продукт или бренд…"
               className="min-h-12 w-full rounded-2xl bg-surface py-2.5 pr-9 pl-10 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
               aria-label="Поиск продуктов и запись еды"
             />
@@ -742,17 +778,17 @@ export function FreeFoodSection({
             </div>
           )}
 
-        {/* Кнопка точного интернет-поиска бренда / упаковки */}
+        {/* Кнопки точного интернет-поиска бренда и двухшагового ИИ-разбора блюда */}
         {rawInput.trim().length >= 3 && !selectedProduct && (
-          <div className="flex items-center justify-between gap-2">
+          <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
             <button
               type="button"
               disabled={onlineLoading}
               onClick={() => void handleOnlineSearch()}
-              className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-2xl px-3.5 text-xs font-semibold disabled:opacity-60 ${
+              className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-60 ${
                 isLikelyBrandedQuery
-                  ? 'btn-subtle bg-accent-soft text-accent-bright'
-                  : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                  ? 'btn-primary bg-accent text-accent-on'
+                  : 'btn-secondary text-ink'
               }`}
             >
               {onlineLoading ? (
@@ -760,7 +796,38 @@ export function FreeFoodSection({
               ) : (
                 <Globe className="h-3.5 w-3.5" />
               )}
-              {onlineLoading ? 'Ищу упаковку в интернете…' : 'Найти точно в интернете'}
+              {onlineLoading ? 'Ищу…' : 'Найти упаковку'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const query = rawInput.trim();
+                if (!query) return;
+                setClarifyOpen(true);
+                setClarifyLoading(true);
+                setClarifyError(null);
+                setClarifyInitial(null);
+                void analyzeFoodTextInitial(query)
+                  .then((res) => {
+                    if (!res.isEdible) {
+                      setClarifyError(res.rejectionReason ?? 'Не похоже на съедобное блюдо.');
+                    } else {
+                      setClarifyInitial(res);
+                    }
+                  })
+                  .catch((err) => {
+                    setClarifyError(
+                      err instanceof Error ? err.message : 'Не удалось разобрать блюдо.',
+                    );
+                  })
+                  .finally(() => {
+                    setClarifyLoading(false);
+                  });
+              }}
+              className="btn-secondary inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-ink"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-accent-bright" />
+              Уточнить состав
             </button>
           </div>
         )}
@@ -971,9 +1038,9 @@ export function FreeFoodSection({
             <button
               type="button"
               onClick={handleSaveSelectedProduct}
-              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
+              className="btn-contrast flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
             >
-              <Sparkles className="h-4 w-4" />
+              <Check className="h-4 w-4 stroke-[2.6]" />
               Записать · +{selectedProductMacros.kcal} ккал
             </button>
           </div>
@@ -1098,7 +1165,7 @@ export function FreeFoodSection({
                             {aiParsingIdx === idx ? (
                               <RefreshCw className="h-3 w-3 animate-spin" />
                             ) : (
-                              <Sparkles className="h-3 w-3" />
+                              <SlidersHorizontal className="h-3 w-3" />
                             )}
                             Оценить
                           </button>
@@ -1154,9 +1221,9 @@ export function FreeFoodSection({
             <button
               type="button"
               onClick={handleSaveDrafts}
-              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
+              className="btn-contrast flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
             >
-              <Sparkles className="h-4 w-4" />
+              <Check className="h-4 w-4 stroke-[2.6]" />
               Записать · +{draftTotals.kcal} ккал · Б {draftTotals.protein} г
             </button>
           </div>
@@ -1165,17 +1232,19 @@ export function FreeFoodSection({
 
       {/* Записанное за сегодня */}
       <section className="space-y-3 border-t border-line pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-bold text-ink">Записано сегодня</h2>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <h2 className="font-display text-lg font-bold whitespace-nowrap text-ink">
+              Записано сегодня
+            </h2>
             {todayEntries.length > 0 && (
-              <p className="mt-0.5 metric-inline text-xs text-ink-muted">
+              <p className="metric-inline text-xs whitespace-nowrap text-ink-muted">
                 +{todayFreeTotals.kcal} ккал · Б {todayFreeTotals.protein} · Ж {todayFreeTotals.fat}{' '}
                 · У {todayFreeTotals.carbs}
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {onSaveTodayAsCombo && todayEntries.length >= 2 && (
               <button
                 type="button"
@@ -1244,6 +1313,58 @@ export function FreeFoodSection({
           </p>
         )}
       </section>
+
+      {/* Автоматическая шторка 2-шагового ИИ-разбора текстового блюда */}
+      <ModalDialog
+        open={clarifyOpen}
+        onClose={() => {
+          setClarifyOpen(false);
+          setClarifyError(null);
+        }}
+        title="Уточнение и состав блюда"
+        subtitle={rawInput.trim() || undefined}
+      >
+        {clarifyLoading ? (
+          <div className="space-y-3 py-2" aria-busy="true">
+            <div className="surface-card flex items-center gap-2.5 rounded-[20px] p-4 text-sm font-medium text-ink">
+              <RefreshCw className="h-4 w-4 animate-spin text-accent-bright" />
+              Анализирую блюдо и подбираю уточнения…
+            </div>
+            <div className="skeleton-pulse h-14 rounded-2xl" />
+            <div className="skeleton-pulse h-10 rounded-xl" />
+            <div className="skeleton-pulse h-10 rounded-xl" />
+          </div>
+        ) : clarifyError ? (
+          <div className="space-y-3 py-2">
+            <div className="rounded-2xl bg-terracotta-soft p-4 text-xs text-terracotta">
+              <p className="font-semibold">{clarifyError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setClarifyOpen(false);
+                setClarifyError(null);
+              }}
+              className="btn-secondary min-h-11 w-full rounded-2xl text-xs font-semibold"
+            >
+              Вернуться к вводу
+            </button>
+          </div>
+        ) : clarifyInitial ? (
+          <FoodClarificationSheet
+            initialResult={clarifyInitial}
+            source="text"
+            onSaved={(entry, e) => {
+              addFreeFoodEntries([entry]);
+              emitParticlesFromEvent(e, 'meal');
+              setClarifyOpen(false);
+              setClarifyInitial(null);
+              setRawInput('');
+              setDrafts([]);
+            }}
+          />
+        ) : null}
+      </ModalDialog>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { HeartPulse, ShieldCheck, Sparkles } from 'lucide-react';
+import { HeartPulse, Leaf, ShieldCheck } from 'lucide-react';
 import { ModalDialog } from '../../design-system/ModalDialog';
 
 interface SickModeSheetProps {
@@ -32,7 +32,7 @@ export function SickModeSheet({
       {isActive ? (
         <div className="space-y-3">
           <div className="flex items-start gap-3 rounded-2xl bg-sage-soft p-3.5">
-            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-sage" />
+            <Leaf className="mt-0.5 h-5 w-5 shrink-0 text-sage" />
             <p className="text-xs leading-relaxed text-ink">
               Серия сохранена. Рекомендуется начать с 2 тренировок плавного возврата (50–60%
               объёма).

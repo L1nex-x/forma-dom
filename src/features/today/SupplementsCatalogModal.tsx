@@ -1,4 +1,5 @@
 import {
+  Award,
   Check,
   ChevronDown,
   Clock,
@@ -6,7 +7,6 @@ import {
   Pill,
   Plus,
   ShieldCheck,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -115,7 +115,7 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
                           <p className="truncate text-xs font-semibold text-ink">{item.name}</p>
                           {isRecommended && (
                             <span className="inline-flex items-center gap-0.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-semibold text-accent-bright">
-                              <Sparkles className="h-2.5 w-2.5" />
+                              <Award className="h-2.5 w-2.5" />
                               Рекомендуем
                             </span>
                           )}

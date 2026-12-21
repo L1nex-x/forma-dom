@@ -8,8 +8,8 @@ import {
   Heart,
   Plus,
   RefreshCw,
-  Sparkles,
   Timer,
+  Utensils,
   X,
 } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
@@ -512,7 +512,7 @@ export function RecipeMatcherSection() {
             </>
           ) : (
             <>
-              <Sparkles className="h-4 w-4" />
+              <Utensils className="h-4 w-4" />
               Собрать рецепт / разобрать блюдо
             </>
           )}
@@ -555,7 +555,7 @@ export function RecipeMatcherSection() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold text-accent-bright">
-                  <Sparkles className="h-3 w-3" />
+                  <Utensils className="h-3 w-3" />
                   Собрано под тебя
                 </span>
                 <span className="inline-flex items-center gap-1 metric-inline text-ink-muted">

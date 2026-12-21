@@ -1,4 +1,4 @@
-import { CheckCircle2, Sparkles, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { CheckCircle2, SlidersHorizontal, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { memo } from 'react';
 import type { CalorieCoachInsight } from '../../utils/calorieCoach';
 
@@ -60,7 +60,7 @@ export const CalorieCoachBanner = memo(function CalorieCoachBanner({
           onClick={() => onApply(insight.deltaKcal, insight.deltaProtein, insight.detail)}
           className="btn-primary mt-2.5 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on"
         >
-          <Sparkles className="h-3.5 w-3.5" />
+          <SlidersHorizontal className="h-3.5 w-3.5" />
           {btnLabel}
         </button>
       </div>

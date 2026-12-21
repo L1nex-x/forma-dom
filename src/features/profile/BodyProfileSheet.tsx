@@ -7,7 +7,8 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Sparkles,
+  SlidersHorizontal,
+  Target,
   Trash2,
   User,
 } from 'lucide-react';
@@ -728,7 +729,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
               {adaptation.programInsights.length > 0 && (
                 <section className="space-y-2 rounded-[22px] bg-accent-soft/60 p-3.5">
                   <div className="flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-accent-bright" />
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-accent-bright" />
                     <h3 className="text-[11px] font-semibold text-accent-bright">
                       Как это учтёт «Форма»
                     </h3>
@@ -823,7 +824,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                   : 'btn-subtle bg-surface-raised text-ink'
               }`}
             >
-              <Sparkles className="h-4 w-4" />
+              <Target className="h-4 w-4" />
               {changedHint
                 ? 'Пересобрать программу под профиль'
                 : 'План тренировок под мой профиль'}

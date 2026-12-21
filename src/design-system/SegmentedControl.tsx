@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string>({
       {/* Плавно скользящая подложка */}
       <span
         aria-hidden="true"
-        className="segment-thumb pointer-events-none absolute top-1 bottom-1 left-1 rounded-[13px] bg-surface shadow-xs"
+        className="segment-thumb pointer-events-none absolute top-1 bottom-1 left-1 rounded-[13px] border border-line bg-surface"
         style={{
           width: `calc((100% - 0.5rem) / ${count})`,
           transform: `translateX(${activeIndex * 100}%)`,

@@ -464,6 +464,28 @@ export interface CafeteriaLogEntry {
   protein: number;
 }
 
+export interface DishIngredientBreakdownItem {
+  id: string;
+  name: string;
+  grams: number;
+  isLiquid?: boolean;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  /** Справочная база на 100 г для мгновенного локального пересчёта при ±10 г */
+  kcalPer100g?: number;
+  proteinPer100g?: number;
+  fatPer100g?: number;
+  carbsPer100g?: number;
+}
+
+export interface DishClarificationRecord {
+  questionId: string;
+  question: string;
+  answers: string[];
+}
+
 export interface FreeFoodEntry {
   id: string;
   foodId?: string;
@@ -489,9 +511,17 @@ export interface FreeFoodEntry {
     | 'legacy-cafeteria';
   /** Распознанные компоненты блюда (для фото-сканера) */
   components?: string[];
+  /** Поэлементный разбор состава блюда с весом и КБЖУ каждого ингредиента (v17) */
+  ingredientsBreakdown?: DishIngredientBreakdownItem[];
+  /** История ответов на уточняющие вопросы ИИ по блюду (v17) */
+  clarifications?: DishClarificationRecord[];
+  /** Свободная пометка пользователя при уточнении блюда (v17) */
+  clarificationNote?: string;
   /** Уровень уверенности модели */
   confidence?: 'high' | 'medium' | 'low';
 }
+
+export type SleepInputMethod = 'arc' | 'wheel' | 'quick';
 
 export interface SleepLog {
   /** Время отхода ко сну (HH:MM, например "23:30") */
@@ -500,6 +530,10 @@ export interface SleepLog {
   wakeTime: string;
   /** Точная длительность в минутах (корректно через полночь) */
   durationMinutes: number;
+  /** Целевая длительность сна в минутах (по умолчанию 480 = 8 ч) */
+  targetMinutes?: number;
+  /** Способ ввода (радиальная дуга, барабан или быстрая кнопка) */
+  inputMethod?: SleepInputMethod;
 }
 
 export type SupplementTiming = 'morning' | 'day' | 'post_workout' | 'evening' | 'any';

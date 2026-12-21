@@ -1,4 +1,4 @@
-import { Award, Check, Dumbbell, RefreshCw, Sparkles, Zap } from 'lucide-react';
+import { Award, Check, Dumbbell, RefreshCw, Target, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getExerciseById } from '../../data/exercises';
@@ -146,7 +146,7 @@ export function ProgramGeneratorSheet({
               </>
             ) : (
               <>
-                <Sparkles className="h-4 w-4" />
+                <Target className="h-4 w-4" />
                 Подобрать программу под меня (ИИ)
               </>
             )}

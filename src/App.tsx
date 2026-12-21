@@ -1,4 +1,4 @@
-import { Settings, Sparkles, User } from 'lucide-react';
+import { ArrowUpCircle, Settings, User } from 'lucide-react';
 import { startTransition, useCallback, useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { TimerProvider } from './context/TimerContext';
@@ -250,7 +250,7 @@ function AppShell() {
     <TimerProvider soundEnabled={state.soundEnabled} vibrationEnabled={state.vibrationEnabled}>
       <div className="min-h-dvh bg-canvas text-ink">
         {/* Чистая минималистичная шапка без лишних подписей */}
-        <header className="safe-top-header sticky top-0 z-30 bg-canvas">
+        <header className="safe-top-header sticky top-0 z-30 border-b border-line bg-canvas">
           <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-2 px-4">
             <button
               type="button"
@@ -268,19 +268,19 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => setUpdateSheetOpen(true)}
-                  className="btn-subtle inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-semibold text-accent-bright"
+                  className="btn-secondary inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-semibold text-accent-bright"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />v{availableUpdate.version}
+                  <ArrowUpCircle className="h-3.5 w-3.5" />v{availableUpdate.version}
                 </button>
               )}
               <WakeLockIndicator />
               <button
                 type="button"
                 onClick={() => handleOpenBodyProfile('body')}
-                className="btn-subtle flex h-10 items-center gap-1.5 rounded-full bg-surface px-3 text-ink hover:text-accent-bright"
+                className="btn-secondary flex h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-ink hover:text-accent-bright"
                 aria-label="Профиль тела и спортивный опыт"
               >
-                <User className="h-4 w-4 text-accent-bright" />
+                <User className="h-3.5 w-3.5 text-ink-muted" />
                 <span className="metric-inline text-[12.5px] font-semibold">
                   {currentWeightKg.toFixed(1).replace('.', ',')} кг
                 </span>
@@ -288,10 +288,10 @@ function AppShell() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="btn-subtle relative flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
+                className="btn-secondary relative flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
                 aria-label="Настройки и оформление"
               >
-                <Settings className="h-[18px] w-[18px]" />
+                <Settings className="h-[17px] w-[17px]" />
                 {availableUpdate && (
                   <span
                     className="absolute top-2 right-2 h-2 w-2 rounded-full bg-accent"
@@ -304,7 +304,7 @@ function AppShell() {
         </header>
 
         {/* Основной контент вкладки с плавным переходом */}
-        <main className="mx-auto max-w-md px-4 pt-2 pb-36">
+        <main className="safe-main-bottom mx-auto max-w-md px-4 pt-3">
           <div key={activeTab} className="animate-view-enter">
             {activeTab === 'today' && (
               <TodayPage

@@ -12,7 +12,8 @@ import {
   Pill,
   Plus,
   Repeat2,
-  Sparkles,
+  ScanLine,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -177,7 +178,7 @@ export function NutritionPage({
   return (
     <div className="pb-6">
       {/* ==================== 1. КОМПАКТНЫЙ БАЛАНС КБЖУ (MacroFactor / Apple Health) ==================== */}
-      <section className="-mx-4 -mt-2 px-4 pt-2 pb-4 hero-aura-accent">
+      <section className="pb-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -308,7 +309,7 @@ export function NutritionPage({
             }}
             className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
           >
-            <Sparkles className="h-4 w-4 text-accent-bright" />
+            <ScanLine className="h-4 w-4 text-accent-bright" />
             <span className="text-[10.5px] font-bold">Состав</span>
           </button>
 
@@ -374,13 +375,13 @@ export function NutritionPage({
             ) : (
               <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-surface px-3.5 py-2.5">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-ink-muted">Добор дня</p>
-                  <p className="mt-0.5 truncate metric-inline text-xs font-semibold text-ink">
+                  <p className="text-[11px] font-semibold text-ink-muted">Добор дня</p>
+                  <p className="mt-0.5 metric-inline text-xs leading-snug font-semibold text-ink">
                     {kcalRemaining > 0 && proteinRemaining > 0
-                      ? `Осталось ${kcalRemaining} ккал · ${proteinRemaining} г белка`
+                      ? `${kcalRemaining} ккал · Б ${proteinRemaining} г`
                       : kcalRemaining > 0
                         ? `Осталось ${kcalRemaining} ккал`
-                        : `Добрать ${proteinRemaining} г белка`}
+                        : `Добрать Б ${proteinRemaining} г`}
                   </p>
                 </div>
                 <button
@@ -391,7 +392,7 @@ export function NutritionPage({
                   }}
                   className="btn-subtle inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-xs font-semibold text-accent-bright"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
                   Подобрать
                 </button>
               </div>
@@ -667,7 +668,7 @@ export function NutritionPage({
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <Sparkles className="h-3 w-3" />
+                  <SlidersHorizontal className="h-3 w-3" />
                   Из того, что есть
                 </button>
               </div>

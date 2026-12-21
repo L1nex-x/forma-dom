@@ -1,11 +1,11 @@
 import {
   ChevronDown,
   Clock,
+  Compass,
   Dumbbell,
   Pill,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
 } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -35,7 +35,7 @@ export const RecommendationsCard = memo(function RecommendationsCard({
     <section className="card-contain space-y-3 rounded-[26px] bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Sparkles className="h-4 w-4 shrink-0 text-accent-bright" />
+          <Compass className="h-4 w-4 shrink-0 text-accent-bright" />
           <h2 className="font-display text-base font-bold text-ink">Советы</h2>
         </div>
 

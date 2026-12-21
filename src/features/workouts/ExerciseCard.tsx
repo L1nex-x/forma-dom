@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowLeftRight,
+  ArrowRight,
   Award,
   Check,
   ChevronDown,
@@ -12,7 +13,6 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Sparkles,
   Timer,
   TrendingDown,
   TrendingUp,
@@ -800,7 +800,7 @@ export const ExerciseCard = memo(function ExerciseCard({
               onClick={onJumpNext}
               className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-sage-soft px-3 py-2 text-xs font-semibold text-sage active:scale-[0.97]"
             >
-              <Sparkles className="h-3.5 w-3.5" />К следующему упражнению
+              <ArrowRight className="h-3.5 w-3.5" />К следующему упражнению
               <ArrowDown className="h-3.5 w-3.5" />
             </button>
           )}
@@ -809,9 +809,9 @@ export const ExerciseCard = memo(function ExerciseCard({
         <button
           type="button"
           onClick={onStartWorkout}
-          className="btn-subtle mt-3 flex min-h-11 w-full items-center justify-center rounded-2xl bg-surface-raised px-3 py-2 text-xs font-bold text-ink"
+          className="btn-secondary mt-3 flex min-h-10 w-full items-center justify-center rounded-xl px-3 py-2 text-xs font-medium text-ink-muted hover:text-ink"
         >
-          Начать тренировку
+          Открыть и записать подходы
         </button>
       )}
 

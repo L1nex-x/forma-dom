@@ -1,4 +1,4 @@
-import { Activity, ArrowUpRight, BatteryCharging, Sparkles, X } from 'lucide-react';
+import { Activity, ArrowUpRight, BatteryCharging, TrendingUp, X } from 'lucide-react';
 import { memo } from 'react';
 import type { BodyDevelopmentReport } from '../../utils/progressionEngine';
 
@@ -139,7 +139,7 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
         <div className="space-y-2 border-t border-line pt-3.5">
           <div className="flex items-center justify-between gap-2">
             <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <Sparkles className="h-3.5 w-3.5 text-accent-bright" />
+              <TrendingUp className="h-3.5 w-3.5 text-accent-bright" />
               Ближайшие прорывы
             </p>
             {report.totalLevelUps > 0 && (

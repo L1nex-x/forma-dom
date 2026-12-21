@@ -1,4 +1,4 @@
-import { Check, Clock, Heart, History, Plus, Repeat2, Sparkles } from 'lucide-react';
+import { Check, Clock, Heart, History, Plus, Repeat2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
@@ -222,7 +222,7 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
           {frequentItems.length > 0 && (
             <section className="space-y-2">
               <div className="flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-accent-bright" />
+                <History className="h-3.5 w-3.5 text-accent-bright" />
                 <h3 className="text-xs font-semibold text-ink">Частые блюда</h3>
               </div>
 

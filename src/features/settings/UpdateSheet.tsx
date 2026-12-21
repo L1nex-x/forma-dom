@@ -1,4 +1,4 @@
-import { ChevronDown, Download, ExternalLink, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowUpCircle, ChevronDown, Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { isNativeApp } from '../../storage/native';
@@ -60,7 +60,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
         <div className="space-y-4">
           <div className="flex items-start gap-3 rounded-2xl bg-accent-soft p-3.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-on">
-              <Sparkles className="h-5 w-5" />
+              <ArrowUpCircle className="h-5 w-5" />
             </span>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-ink">{shownUpdate.title}</p>

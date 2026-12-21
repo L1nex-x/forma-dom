@@ -11,7 +11,6 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
-  Sparkles,
   Timer,
   TrendingDown,
   TrendingUp,
@@ -573,15 +572,7 @@ export function WorkoutPage({
   return (
     <div className="pb-6">
       {/* ==================== 1. КОМПАКТНАЯ ШАПКА + ЧИСТЫЕ ДНИ НЕДЕЛИ (Пн–Вс) ==================== */}
-      <section
-        className={`-mx-4 -mt-2 px-4 pt-2 pb-4 ${
-          restDayItem
-            ? 'hero-aura-accent'
-            : isCurrentPlanActive
-              ? 'hero-aura-done'
-              : 'hero-aura-accent'
-        }`}
-      >
+      <section className="pb-4">
         {/* 7-дневный селектор дней недели: только Пн, Вт, Ср, Чт, Пт, Сб, Вс */}
         <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="Дни недели">
           {WEEKLY_SCHEDULE.map((day) => {
@@ -735,7 +726,7 @@ export function WorkoutPage({
             }}
             className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full bg-surface px-3 text-[11.5px] font-bold text-ink-muted hover:text-ink"
           >
-            <Sparkles className="h-3 w-3 text-accent-bright" />
+            <SlidersHorizontal className="h-3 w-3 text-accent-bright" />
             <span>Подобрать план</span>
           </button>
         </div>
@@ -748,7 +739,7 @@ export function WorkoutPage({
                   <BedDouble className="h-3.5 w-3.5" />
                   День восстановления
                 </span>
-                <h1 className="font-display mt-1 text-[30px] leading-[1.06] font-bold tracking-[-0.03em] text-ink">
+                <h1 className="font-display mt-1 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   {restDayItem.fullDay}
                 </h1>
                 <p className="mt-1 text-[13px] leading-snug text-ink-muted">
@@ -839,7 +830,11 @@ export function WorkoutPage({
                     </>
                   )}
                 </div>
-                <h1 className="font-display mt-1 text-[30px] leading-[1.06] font-bold tracking-[-0.03em] text-ink">
+                <h1
+                  className={`font-display mt-1 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] text-ink ${
+                    isCustomView ? 'truncate' : 'whitespace-nowrap'
+                  }`}
+                >
                   {displayTitle}
                 </h1>
                 {displaySubtitle && (
@@ -926,7 +921,7 @@ export function WorkoutPage({
                   <button
                     type="button"
                     onClick={handleStartCurrent}
-                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
+                    className="btn-contrast flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     {isDeloadView

@@ -8,7 +8,6 @@ import {
   Lock,
   Plus,
   Scale,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -308,16 +307,16 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
               setWeeklyReviewMounted(true);
               setWeeklyReviewOpen(true);
             }}
-            className="btn-subtle flex w-full items-center justify-between gap-3 rounded-[24px] bg-surface px-4 py-3.5 text-left"
+            className="surface-card flex w-full items-center justify-between gap-3 rounded-[20px] px-4 py-3.5 text-left transition-transform duration-100 active:scale-[0.985]"
           >
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
-                <Sparkles className="h-4.5 w-4.5" />
+                <BarChart3 className="h-4.5 w-4.5" />
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-ink">Итог недели</p>
-                <p className="truncate text-[11.5px] text-ink-muted">
-                  Честный разбор: плюсы, рост, пробелы и фокус + архив
+                <p className="text-[11.5px] leading-snug text-ink-muted">
+                  Плюсы, динамика и фокус следующей недели
                 </p>
               </div>
             </div>

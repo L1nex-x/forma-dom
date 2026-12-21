@@ -132,8 +132,8 @@ export function computeCustomAccentTokens(
   // Порог WCAG: если яркость выше 0.34 (жёлтый, лайм, яркий циан, белый) — текст глубокий графит
   const accentOn = lum > 0.34 ? '#121316' : '#ffffff';
 
-  const white: RgbColor = { r: 255, g: 255, b: 255 };
-  const darkBase: RgbColor = { r: 17, g: 19, b: 24 };
+  const white: RgbColor = { r: 242, g: 243, b: 245 };
+  const darkBase: RgbColor = { r: 14, g: 16, b: 20 };
   const lightBase: RgbColor = { r: 246, g: 247, b: 250 };
 
   if (isLightTheme) {
@@ -150,9 +150,9 @@ export function computeCustomAccentTokens(
   }
 
   // На тёмном фоне: гарантируем высокий контраст --accent-bright даже для глубоких синих/фиолетовых оттенков
-  const whiteMix = lum < 0.14 ? 0.48 : lum < 0.28 ? 0.34 : lum < 0.45 ? 0.22 : 0;
+  const whiteMix = lum < 0.14 ? 0.44 : lum < 0.28 ? 0.3 : lum < 0.45 ? 0.18 : 0;
   const brightRgb = whiteMix > 0 ? mixRgb(baseRgb, white, whiteMix) : baseRgb;
-  const softRgb = mixRgb(darkBase, baseRgb, 0.22);
+  const softRgb = mixRgb(darkBase, baseRgb, 0.15);
   return {
     accent: baseHex,
     accentBright: rgbToHex(brightRgb),

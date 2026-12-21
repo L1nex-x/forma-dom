@@ -1,4 +1,5 @@
 import {
+  ArrowUpCircle,
   Check,
   ChevronRight,
   Database,
@@ -9,7 +10,6 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Timer,
   Trash2,
   Upload,
@@ -608,7 +608,7 @@ export const SettingsModal = memo(function SettingsModal({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
-                      <Sparkles className="h-4 w-4" />
+                      <ArrowUpCircle className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-ink">
