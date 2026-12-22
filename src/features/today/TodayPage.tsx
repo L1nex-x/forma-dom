@@ -65,11 +65,7 @@ interface TodayPageProps {
 }
 
 const WATER_SEGMENTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const WATER_QUICK_AMOUNTS = [
-  { ml: 150, caption: 'глоток' },
-  { ml: 250, caption: 'стакан', primary: true },
-  { ml: 500, caption: 'бутылка' },
-] as const;
+const WATER_QUICK_AMOUNTS = [{ ml: 150 }, { ml: 250, primary: true }, { ml: 500 }] as const;
 
 export function TodayPage({
   onGoToWorkout,
@@ -96,6 +92,7 @@ export function TodayPage({
   } = useApp();
 
   const [waterBounceKey, setWaterBounceKey] = useState(0);
+  const [waterInfoOpen, setWaterInfoOpen] = useState(false);
   const [suppAnimKey, setSuppAnimKey] = useState<Record<string, number>>({});
   const [sickSheetOpen, setSickSheetOpen] = useState(false);
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
@@ -330,7 +327,6 @@ export function TodayPage({
                 <h1 className="font-display mt-1.5 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   Режим паузы
                 </h1>
-                <p className="mt-1.5 text-[13px] text-ink-muted">Вода · сон · покой</p>
               </>
             ) : doneToday && latestTodayWorkout ? (
               <>
@@ -373,7 +369,6 @@ export function TodayPage({
                 <h1 className="font-display mt-1.5 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   {scheduleToday.label}
                 </h1>
-                <p className="mt-1.5 text-[13px] text-ink-muted">Вода · добавки · сон</p>
               </>
             )}
           </div>
@@ -428,13 +423,13 @@ export function TodayPage({
           </span>
         </div>
 
-        {/* Главный тактильный блок действий: контрастная матовая кнопка + фото еды */}
+        {/* Главный тактильный блок действий: матовая акцентная кнопка + фото еды */}
         <div className="mt-5 flex items-stretch gap-2.5">
           {sickActive ? (
             <button
               type="button"
               onClick={() => setSickSheetOpen(true)}
-              className="btn-contrast flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-[14.5px] font-semibold"
+              className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-[14.5px] font-semibold"
             >
               <HeartPulse className="h-4 w-4" />
               Выйти из паузы
@@ -444,7 +439,7 @@ export function TodayPage({
               <button
                 type="button"
                 onClick={() => onGoToTab('progress')}
-                className="btn-contrast flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-[14.5px] font-semibold"
+                className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-[14.5px] font-semibold"
               >
                 Дневник
                 <ArrowUpRight className="h-4 w-4" />
@@ -461,7 +456,7 @@ export function TodayPage({
             <button
               type="button"
               onClick={handleStartTodayWorkout}
-              className="btn-contrast flex min-h-13 flex-1 items-center justify-center gap-2.5 rounded-2xl px-5 text-[15px] font-semibold"
+              className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2.5 rounded-2xl px-5 text-[15px] font-semibold"
             >
               <Play className="h-4 w-4 fill-current" />
               {activeSession?.workoutId === effectiveWorkoutId
@@ -533,14 +528,14 @@ export function TodayPage({
             <div className="flex items-center justify-between gap-3 py-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
                 <HeartPulse className="h-4 w-4 shrink-0 text-pause-bright" />
-                <p className="text-[13px] font-semibold text-ink-muted">Пауза / болезнь</p>
+                <p className="text-[13px] font-semibold text-ink-muted">Пауза</p>
               </div>
               <button
                 type="button"
                 onClick={() => setSickSheetOpen(true)}
                 className="btn-subtle shrink-0 rounded-full bg-surface px-3.5 py-1.5 text-[11px] font-bold text-ink"
               >
-                Заморозить серию
+                Заморозить
               </button>
             </div>
           </div>
@@ -563,9 +558,6 @@ export function TodayPage({
             </span>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-ink">Итог недели готов</p>
-              <p className="text-[11px] leading-snug text-ink-muted">
-                Плюсы, динамика и фокус следующей недели
-              </p>
             </div>
           </button>
           <button
@@ -596,9 +588,9 @@ export function TodayPage({
                   onGoToRestDay(item.weekdayIndex);
                 }
               }}
-              className={`flex min-w-0 flex-col items-center justify-center rounded-2xl py-2.5 transition-transform duration-100 active:scale-[0.94] ${
+              className={`pressable flex min-w-0 flex-col items-center justify-center rounded-2xl py-2.5 ${
                 isToday
-                  ? 'btn-primary bg-accent text-accent-on'
+                  ? 'btn-primary border-transparent bg-accent text-accent-on'
                   : isDone
                     ? 'bg-sage-soft text-sage'
                     : 'bg-surface text-ink-muted hover:text-ink'
@@ -659,11 +651,22 @@ export function TodayPage({
                   decimals={2}
                   className="metric-display text-[34px] leading-none font-bold text-ink"
                 />
-                <span className="metric-inline text-[13px] font-medium text-ink-muted">
-                  / {autoWater.effectiveLiters.toFixed(1).replace('.', ',')} л
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setWaterInfoOpen((v) => !v)}
+                  aria-expanded={waterInfoOpen}
+                  title="Как рассчитана норма воды"
+                  className="metric-inline inline-flex items-center gap-1 rounded-full py-0.5 text-[13px] font-medium text-ink-muted hover:text-ink"
+                >
+                  <span>/ {autoWater.effectiveLiters.toFixed(1).replace('.', ',')} л</span>
+                  <Info className="h-3 w-3 text-ink-subtle" />
+                </button>
               </div>
-              <p className="mt-1 text-[11.5px] text-ink-subtle">{autoWater.reasonShort}</p>
+              {waterInfoOpen && (
+                <p className="animate-reveal mt-1 text-[11px] text-ink-subtle">
+                  {autoWater.reasonShort}
+                </p>
+              )}
             </div>
 
             {todayLog.waterMl > 0 && (
@@ -713,19 +716,14 @@ export function TodayPage({
                   key={opt.ml}
                   type="button"
                   onClick={(e) => handleAddWaterAmount(opt.ml, e)}
-                  className={`flex min-h-11 flex-col items-center justify-center rounded-xl px-2 py-1.5 tabular-nums ${
-                    isPrimary ? 'btn-primary bg-water text-water-on' : 'btn-secondary'
+                  className={`flex min-h-10 items-center justify-center rounded-xl px-2 py-2 tabular-nums ${
+                    isPrimary
+                      ? 'btn-primary border-transparent bg-water text-water-on'
+                      : 'btn-secondary'
                   }`}
                 >
                   <span className="metric-inline text-xs leading-tight font-semibold">
                     +{opt.ml} мл
-                  </span>
-                  <span
-                    className={`text-[10px] font-medium ${
-                      isPrimary ? 'opacity-85' : 'text-ink-subtle'
-                    }`}
-                  >
-                    {opt.caption}
                   </span>
                 </button>
               );
@@ -748,7 +746,9 @@ export function TodayPage({
                       type="button"
                       onClick={(e) => handleSupplementTap(single, e)}
                       className={`card-contain relative flex min-h-[112px] w-full flex-col justify-between overflow-hidden rounded-[24px] p-4 text-left ${
-                        done ? `btn-primary ${cMeta.activeClass}` : 'btn-subtle bg-surface text-ink'
+                        done
+                          ? `btn-primary border-transparent ${cMeta.activeClass}`
+                          : 'btn-subtle bg-surface text-ink'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-1 pr-7">
@@ -801,7 +801,7 @@ export function TodayPage({
                             done ? 'opacity-90' : 'text-ink-muted'
                           }`}
                         >
-                          {done ? 'Принят ✓' : getSupplementTimingDetail(single)}
+                          {done ? 'Принят' : getSupplementTimingDetail(single)}
                         </p>
                       </div>
                     </button>
@@ -852,7 +852,7 @@ export function TodayPage({
                 </span>
                 <div className="mt-2.5">
                   <p className="text-[15px] leading-tight font-semibold text-ink">Добавки</p>
-                  <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">Выбрать список</p>
+                  <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">Настроить</p>
                 </div>
               </button>
             )}
@@ -900,7 +900,7 @@ export function TodayPage({
                       sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
                     }`}
                   >
-                    {sleepLog ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}` : 'Записать время'}
+                    {sleepLog ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}` : 'Записать'}
                   </p>
                 </div>
               </button>
@@ -964,9 +964,9 @@ export function TodayPage({
                             <button
                               type="button"
                               onClick={(e) => handleSupplementTap(item, e)}
-                              className={`flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-left transition-transform duration-100 active:scale-[0.98] ${
+                              className={`flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-left ${
                                 done
-                                  ? `btn-primary ${cMeta.activeClass}`
+                                  ? `btn-primary border-transparent ${cMeta.activeClass}`
                                   : 'btn-subtle bg-surface-raised text-ink'
                               }`}
                             >
@@ -1050,18 +1050,14 @@ export function TodayPage({
                   </span>
                   <div className="min-w-0">
                     <p className="text-[15px] font-semibold text-ink">
-                      {sleepLog
-                        ? `Сон · ${formatSleepDuration(sleepLog.durationMinutes)}`
-                        : 'Сон за сегодня'}
+                      {sleepLog ? `Сон · ${formatSleepDuration(sleepLog.durationMinutes)}` : 'Сон'}
                     </p>
                     <p
                       className={`mt-0.5 metric-inline text-xs font-semibold ${
                         sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
                       }`}
                     >
-                      {sleepLog
-                        ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}`
-                        : 'Укажи, во сколько лёг и проснулся'}
+                      {sleepLog ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}` : 'Записать время'}
                     </p>
                   </div>
                 </div>
@@ -1089,11 +1085,9 @@ export function TodayPage({
                 Питание
               </h2>
               <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 metric-inline text-[12px] text-ink-muted">
-                <span className="whitespace-nowrap">{selectedMealPlan.name}</span>
-                <span className="text-ink-subtle">·</span>
                 <span className="whitespace-nowrap">
                   <RollingNumber value={nutritionTotals.kcal} className="font-semibold text-ink" />{' '}
-                  / {profile.kcalMin}–{profile.kcalMax}
+                  / {profile.kcalMin}–{profile.kcalMax} ккал
                 </span>
                 <span className="text-ink-subtle">·</span>
                 <span className="whitespace-nowrap">
@@ -1115,7 +1109,7 @@ export function TodayPage({
               <button
                 type="button"
                 onClick={onOpenFreeFood}
-                className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 text-xs font-semibold text-accent-on"
+                className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                 Еда
@@ -1161,9 +1155,9 @@ export function TodayPage({
                   type="button"
                   onClick={() => setMealPlan(id)}
                   aria-label={p.name}
-                  className={`flex min-h-9 items-center justify-center rounded-2xl text-xs font-semibold transition-transform duration-100 active:scale-[0.94] ${
+                  className={`pressable flex min-h-9 items-center justify-center rounded-2xl text-xs font-semibold ${
                     active
-                      ? 'btn-primary bg-accent text-accent-on'
+                      ? 'btn-primary border-transparent bg-accent text-accent-on'
                       : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                   }`}
                 >

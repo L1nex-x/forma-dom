@@ -27,15 +27,13 @@ export function SickModeSheet({
       open={open}
       onClose={onClose}
       title={isActive ? 'Выйти из паузы' : 'Заморозить серию'}
-      subtitle={isActive ? 'Возврат к тренировкам' : 'Режим восстановления'}
     >
       {isActive ? (
         <div className="space-y-3">
-          <div className="flex items-start gap-3 rounded-2xl bg-sage-soft p-3.5">
-            <Leaf className="mt-0.5 h-5 w-5 shrink-0 text-sage" />
-            <p className="text-xs leading-relaxed text-ink">
-              Серия сохранена. Рекомендуется начать с 2 тренировок плавного возврата (50–60%
-              объёма).
+          <div className="flex items-center gap-3 rounded-2xl bg-sage-soft p-3.5">
+            <Leaf className="h-4.5 w-4.5 shrink-0 text-sage" />
+            <p className="text-xs leading-snug text-ink">
+              Серия сохранена · первые 2 тренировки в облегчённом режиме (50–60%).
             </p>
           </div>
           <button
@@ -44,9 +42,9 @@ export function SickModeSheet({
               onResumeWithRampUp();
               onClose();
             }}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
           >
-            Плавный возврат к нагрузкам
+            Плавный возврат
           </button>
           <button
             type="button"
@@ -54,22 +52,18 @@ export function SickModeSheet({
               onResumeNormal();
               onClose();
             }}
-            className="btn-subtle flex min-h-11 w-full items-center justify-center rounded-2xl bg-surface-raised px-4 text-xs font-bold text-ink"
+            className="btn-secondary flex min-h-11 w-full items-center justify-center rounded-2xl px-4 text-xs font-semibold text-ink"
           >
-            В обычный режим сразу
+            Обычный режим
           </button>
         </div>
       ) : (
         <div className="space-y-3.5">
-          <div className="flex items-start gap-3 rounded-2xl bg-pause-soft p-3.5">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-pause-bright" />
-            <div className="space-y-1 text-xs leading-relaxed text-ink">
-              <p className="font-bold">Серия недель не сгорит</p>
-              <p className="text-ink-muted">
-                Тренировки скроются, в календаре отметится пауза, а после возврата включится плавный
-                возврат к нагрузкам.
-              </p>
-            </div>
+          <div className="flex items-center gap-3 rounded-2xl bg-pause-soft p-3.5">
+            <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-pause-bright" />
+            <p className="text-xs leading-snug text-ink">
+              Серия не сгорит · тренировки скроются до возврата.
+            </p>
           </div>
 
           <button
@@ -78,7 +72,7 @@ export function SickModeSheet({
               onConfirmFreeze();
               onClose();
             }}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-on"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
           >
             <HeartPulse className="h-4 w-4" />
             Включить паузу
@@ -86,7 +80,7 @@ export function SickModeSheet({
           <button
             type="button"
             onClick={onClose}
-            className="btn-subtle flex min-h-11 w-full items-center justify-center rounded-2xl bg-surface-raised px-4 text-xs font-bold text-ink-muted hover:text-ink"
+            className="btn-secondary flex min-h-11 w-full items-center justify-center rounded-2xl px-4 text-xs font-semibold text-ink-muted hover:text-ink"
           >
             Отмена
           </button>

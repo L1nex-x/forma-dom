@@ -175,8 +175,13 @@ export function SleepRadialClock({
     }
   };
 
-  // Синхронизация при внешнем изменении (барабан, ±15м, «Сейчас»)
+  // Синхронизация при внешнем изменении (барабан, ±15м, «Сейчас»); первый рендер уже точен в JSX
+  const didInitRef = useRef(false);
   useEffect(() => {
+    if (!didInitRef.current) {
+      didInitRef.current = true;
+      return;
+    }
     if (dragRef.current.mode !== null) return;
     applyVisuals(timeToMinutes(bedTime), timeToMinutes(wakeTime));
     // eslint-disable-next-line react-hooks/exhaustive-deps

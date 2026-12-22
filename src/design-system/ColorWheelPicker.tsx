@@ -180,8 +180,9 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
       headerMetaRef.current.textContent = `${hexUpper} · RGB ${rgb.r}, ${rgb.g}, ${rgb.b}`;
     }
     if (previewBtnRef.current) {
-      previewBtnRef.current.style.backgroundColor = tokens.accent;
-      previewBtnRef.current.style.color = tokens.accentOn;
+      previewBtnRef.current.style.backgroundColor = tokens.btnPrimaryBg;
+      previewBtnRef.current.style.borderColor = tokens.btnPrimaryBorder;
+      previewBtnRef.current.style.color = tokens.btnPrimaryInk;
       previewBtnRef.current.textContent = hexUpper;
     }
     if (previewHsvRef.current) {
@@ -465,8 +466,9 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
               ref={previewBtnRef}
               className="btn-primary inline-flex items-center justify-center rounded-full px-3.5 py-1.5 metric-inline text-[11px] font-semibold"
               style={{
-                backgroundColor: initTokens.accent,
-                color: initTokens.accentOn,
+                backgroundColor: initTokens.btnPrimaryBg,
+                borderColor: initTokens.btnPrimaryBorder,
+                color: initTokens.btnPrimaryInk,
               }}
             >
               {initHex.toUpperCase()}
@@ -549,10 +551,6 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
           </div>
         </div>
       </div>
-
-      <p className="text-center text-[10.5px] text-ink-subtle">
-        Цвет применится ко всему приложению, когда отпустишь палец
-      </p>
     </div>
   );
 });

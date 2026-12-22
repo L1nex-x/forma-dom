@@ -66,7 +66,7 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
         unmountTimerRef.current = null;
         setMounted(false);
       },
-      isCalm ? 140 : 280,
+      isCalm ? 130 : 230,
     );
   }, [clearUnmountTimer]);
 
@@ -212,7 +212,7 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
           type="button"
           onClick={requestClose}
           aria-label="Закрыть"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted transition-transform duration-100 hover:text-ink active:scale-90"
+          className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
         >
           <X className="h-4.5 w-4.5" />
         </button>

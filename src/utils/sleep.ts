@@ -252,7 +252,7 @@ export function getSleepQualityMeta(durationMinutes: number): SleepQualityMeta {
     return {
       quality: 'low',
       label: 'Недосып',
-      hint: 'Меньше 6 ч — сегодня не гонись за рекордами, сделай упор на воду и ранний отбой.',
+      hint: 'Меньше 6 ч · береги силы',
       badgeClass: 'bg-terracotta-soft text-terracotta',
       textClass: 'text-terracotta',
     };
@@ -261,7 +261,7 @@ export function getSleepQualityMeta(durationMinutes: number): SleepQualityMeta {
     return {
       quality: 'fair',
       label: 'Маловато',
-      hint: '6–7 ч — рабочий минимум, но для лучшего роста мышц старайся добрать 7,5–8 ч.',
+      hint: '6–7 ч · цель 7,5–8 ч',
       badgeClass: 'bg-accent-soft text-accent-bright',
       textClass: 'text-accent-bright',
     };
@@ -270,7 +270,7 @@ export function getSleepQualityMeta(durationMinutes: number): SleepQualityMeta {
     return {
       quality: 'optimal',
       label: 'Отлично',
-      hint: '7–9 ч — идеальное окно для восстановления нервной системы и силового прогресса.',
+      hint: 'Норма 7–9 ч',
       badgeClass: 'bg-sage-soft text-sage',
       textClass: 'text-sage',
     };
@@ -278,7 +278,7 @@ export function getSleepQualityMeta(durationMinutes: number): SleepQualityMeta {
   return {
     quality: 'long',
     label: 'Много',
-    hint: 'Больше 9 ч — организм хорошо доспал, старайся держать стабильное время подъёма.',
+    hint: 'Больше 9 ч · стабильный подъём',
     badgeClass: 'bg-sleep-soft text-sleep-bright',
     textClass: 'text-sleep-bright',
   };

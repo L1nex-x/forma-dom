@@ -98,12 +98,12 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
   const [belowFoldStage, setBelowFoldStage] = useState(0);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setBelowFoldStage(1), 45);
-    const t2 = window.setTimeout(() => setBelowFoldStage(2), 130);
-    const t3 = window.setTimeout(() => setBelowFoldStage(3), 220);
-    const t4 = window.setTimeout(() => setBelowFoldStage(4), 310);
-    const t5 = window.setTimeout(() => setBelowFoldStage(5), 400);
-    const t6 = window.setTimeout(() => setBelowFoldStage(6), 490);
+    const t1 = window.setTimeout(() => setBelowFoldStage(1), 75);
+    const t2 = window.setTimeout(() => setBelowFoldStage(2), 165);
+    const t3 = window.setTimeout(() => setBelowFoldStage(3), 260);
+    const t4 = window.setTimeout(() => setBelowFoldStage(4), 355);
+    const t5 = window.setTimeout(() => setBelowFoldStage(5), 450);
+    const t6 = window.setTimeout(() => setBelowFoldStage(6), 545);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -307,17 +307,15 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
               setWeeklyReviewMounted(true);
               setWeeklyReviewOpen(true);
             }}
-            className="surface-card flex w-full items-center justify-between gap-3 rounded-[20px] px-4 py-3.5 text-left transition-transform duration-100 active:scale-[0.985]"
+            className="surface-card pressable flex w-full items-center justify-between gap-3 rounded-[20px] px-4 py-3 text-left"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
-                <BarChart3 className="h-4.5 w-4.5" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
+                <BarChart3 className="h-4 w-4" />
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-ink">Итог недели</p>
-                <p className="text-[11.5px] leading-snug text-ink-muted">
-                  Плюсы, динамика и фокус следующей недели
-                </p>
+                <p className="text-[11px] leading-snug text-ink-muted">Разбор и архив</p>
               </div>
             </div>
             <ArrowUpRight className="h-4 w-4 shrink-0 text-accent-bright" />
@@ -377,12 +375,12 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                   inputMode="decimal"
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
-                  placeholder="Вес, кг (напр. 59.2)"
+                  placeholder="Вес, кг"
                   className="min-h-12 min-w-0 flex-1 rounded-2xl bg-surface px-4 metric-inline text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
                 />
                 <button
                   type="submit"
-                  className="btn-primary flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
+                  className="btn-primary flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl px-4 text-xs font-semibold"
                 >
                   <Plus className="h-4 w-4" />
                   Записать
@@ -392,7 +390,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                 type="text"
                 value={weightNote}
                 onChange={(e) => setWeightNote(e.target.value)}
-                placeholder="Короткая заметка (необязательно)"
+                placeholder="Заметка…"
                 className="min-h-10 w-full rounded-2xl bg-surface px-4 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </form>
@@ -440,14 +438,12 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <Camera className="h-4 w-4 shrink-0 text-accent-bright" />
-                  <h2 className="text-sm font-semibold text-ink">Приватное «До / После»</h2>
+                  <h2 className="text-sm font-semibold text-ink">Фото «До / После»</h2>
                 </div>
                 <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-muted">
                   <Lock className="h-3 w-3 shrink-0 text-sage" />
                   <span>
-                    {photoCount > 0
-                      ? `Сохранено снимков: ${photoCount} · только на телефоне`
-                      : 'Силуэт, автоспуск и слайдер · только на телефоне'}
+                    {photoCount > 0 ? `${photoCount} фото · локально` : 'Только на телефоне'}
                   </span>
                 </p>
               </div>
@@ -457,7 +453,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
                   setPhotosMounted(true);
                   setPhotosOpen(true);
                 }}
-                className="btn-primary inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
+                className="btn-secondary inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold"
               >
                 Открыть
               </button>
@@ -567,7 +563,7 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
           </section>
 
           <section className="card-contain border-t border-line pt-5">
-            <h2 className="font-display text-lg font-bold text-ink">Недавние тренировки</h2>
+            <h2 className="font-display text-lg font-bold text-ink">История</h2>
             {state.workoutHistory.length === 0 ? (
               <p className="mt-2 text-xs text-ink-muted">Пока пусто</p>
             ) : (

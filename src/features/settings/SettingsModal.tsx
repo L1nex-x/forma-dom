@@ -195,7 +195,7 @@ export const SettingsModal = memo(function SettingsModal({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Palette className="h-4 w-4 text-accent-bright" />
-                    <h3 className="text-xs font-semibold text-ink">Тема ({THEMES.length})</h3>
+                    <h3 className="text-xs font-semibold text-ink">Тема</h3>
                   </div>
                   <span className="text-[10.5px] font-semibold text-ink-subtle">
                     {getThemeMeta(state.appearance.theme).name}
@@ -210,7 +210,7 @@ export const SettingsModal = memo(function SettingsModal({
                         key={theme.id}
                         type="button"
                         onClick={() => setTheme(theme.id)}
-                        className={`flex items-center gap-2.5 rounded-2xl p-2.5 text-left transition-transform duration-100 active:scale-[0.97] ${
+                        className={`pressable flex items-center gap-2.5 rounded-2xl p-2.5 text-left ${
                           active ? 'bg-accent-soft ring-1 ring-accent' : 'bg-surface'
                         }`}
                       >
@@ -227,13 +227,8 @@ export const SettingsModal = memo(function SettingsModal({
                             style={{ backgroundColor: theme.swatchDot }}
                           />
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-bold text-ink">
-                            {theme.name}
-                          </span>
-                          <span className="block truncate text-[10px] text-ink-muted">
-                            {theme.shortDesc}
-                          </span>
+                        <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">
+                          {theme.name}
                         </span>
                       </button>
                     );
@@ -242,9 +237,7 @@ export const SettingsModal = memo(function SettingsModal({
 
                 {/* 12 готовых акцентов */}
                 <div className="pt-1">
-                  <p className="text-[11px] font-bold text-ink-muted">
-                    Готовые акценты ({ACCENTS.length})
-                  </p>
+                  <p className="text-[11px] font-bold text-ink-muted">Акценты</p>
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
                     {ACCENTS.map((accent) => {
                       const active =
@@ -367,15 +360,8 @@ export const SettingsModal = memo(function SettingsModal({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <Wind className="h-4 w-4 shrink-0 text-ink-muted" />
-                      <p className="text-xs font-bold text-ink">Анимации и частицы</p>
+                      <p className="text-xs font-bold text-ink">Анимации</p>
                     </div>
-                    <span className="text-[11px] text-ink-subtle">
-                      {state.appearance.motionIntensity === 'max'
-                        ? 'Частицы + физика'
-                        : state.appearance.motionIntensity === 'moderate'
-                          ? 'Пружины без частиц'
-                          : 'Минимум движения'}
-                    </span>
                   </div>
                   <SegmentedControl
                     options={MOTION_MODE_OPTIONS}
@@ -399,12 +385,7 @@ export const SettingsModal = memo(function SettingsModal({
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-ink">Автостарт после подхода</p>
-                    <p className="text-[11px] text-ink-subtle">
-                      Сразу запускать отсчёт при закрытии сета
-                    </p>
-                  </div>
+                  <p className="min-w-0 text-xs font-bold text-ink">Автостарт после подхода</p>
                   <ToggleSwitch
                     checked={restCfg.autoStart}
                     onChange={() => updateRestTimerSettings({ autoStart: !restCfg.autoStart })}
@@ -414,10 +395,8 @@ export const SettingsModal = memo(function SettingsModal({
 
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-ink">Фиксированная длительность</p>
-                    <p className="text-[11px] text-ink-subtle">
-                      Использовать пресет ниже вместо времени упражнения
-                    </p>
+                    <p className="text-xs font-bold text-ink">Свой пресет отдыха</p>
+                    <p className="text-[11px] text-ink-subtle">Вместо времени упражнения</p>
                   </div>
                   <ToggleSwitch
                     checked={restCfg.overrideExerciseRest}
@@ -464,10 +443,7 @@ export const SettingsModal = memo(function SettingsModal({
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
                     <HeartPulse className="h-4 w-4 shrink-0 text-pause-bright" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-ink">Режим «Болею / Пауза»</p>
-                      <p className="text-[11px] text-ink-subtle">Заморозить серию без потерь</p>
-                    </div>
+                    <span className="text-xs font-bold text-ink">Пауза / болезнь</span>
                   </div>
                   <ToggleSwitch
                     checked={state.sickMode.active}
@@ -481,7 +457,7 @@ export const SettingsModal = memo(function SettingsModal({
                     <Smartphone className="h-4 w-4 shrink-0 text-sage" />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-ink">Не выключать экран</p>
-                      <p className="text-[11px] text-ink-subtle">Во время тренировки и таймера</p>
+                      <p className="text-[11px] text-ink-subtle">Во время тренировки</p>
                     </div>
                   </div>
                   <ToggleSwitch
@@ -525,12 +501,7 @@ export const SettingsModal = memo(function SettingsModal({
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-ink">Напоминание про сон</p>
-                      <p className="text-[11px] text-ink-subtle">
-                        Плитка сна 22:45–6:40 на «Сегодня»
-                      </p>
-                    </div>
+                    <p className="min-w-0 text-xs font-bold text-ink">Блок сна на «Сегодня»</p>
                     <ToggleSwitch
                       checked={state.tips.showSleepHint}
                       onChange={() => toggleTip('showSleepHint')}
@@ -539,12 +510,7 @@ export const SettingsModal = memo(function SettingsModal({
                   </div>
 
                   <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-ink">Подсказки прогрессии</p>
-                      <p className="text-[11px] text-ink-subtle">
-                        Совет усложнять после 2 успешных тренировок
-                      </p>
-                    </div>
+                    <p className="min-w-0 text-xs font-bold text-ink">Подсказки прогрессии</p>
                     <ToggleSwitch
                       checked={state.tips.showProgressionHints}
                       onChange={() => toggleTip('showProgressionHints')}
@@ -553,12 +519,7 @@ export const SettingsModal = memo(function SettingsModal({
                   </div>
 
                   <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-ink">Памятка про глаза и линзы</p>
-                      <p className="text-[11px] text-ink-subtle">
-                        Напоминание не трогать глаза после грифа
-                      </p>
-                    </div>
+                    <p className="min-w-0 text-xs font-bold text-ink">Памятка про глаза</p>
                     <ToggleSwitch
                       checked={state.tips.showEyeSafetyHint}
                       onChange={() => toggleTip('showEyeSafetyHint')}
@@ -568,7 +529,7 @@ export const SettingsModal = memo(function SettingsModal({
                 </div>
               </section>
 
-              {/* Быстрая 1-тап ссылка в вынесенный «Профиль тела и спортивный опыт» */}
+              {/* Быстрая 1-тап ссылка в вынесенный «Профиль тела» */}
               <button
                 type="button"
                 onClick={() => {
@@ -582,9 +543,7 @@ export const SettingsModal = memo(function SettingsModal({
                     <User className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-ink">
-                      Профиль тела и спортивный опыт
-                    </p>
+                    <p className="truncate text-xs font-semibold text-ink">Профиль тела</p>
                     <p className="truncate metric-inline text-[11px] text-ink-muted">
                       {FITNESS_GOAL_META[profile.goal ?? 'tone'].shortLabel} ·{' '}
                       {currentWeightKg.toFixed(1).replace('.', ',')} кг
@@ -617,9 +576,7 @@ export const SettingsModal = memo(function SettingsModal({
                           : `Версия v${runningVersion}`}
                       </p>
                       <p className="text-[11px] text-ink-muted">
-                        {isNativeApp()
-                          ? 'Прямые OTA-обновления с проверкой SHA-256'
-                          : 'Проверка новых релизов'}
+                        {isNativeApp() ? 'OTA-обновления' : 'Проверка релизов'}
                       </p>
                     </div>
                   </div>
@@ -686,10 +643,10 @@ export const SettingsModal = memo(function SettingsModal({
                   <button
                     type="button"
                     onClick={onInstallPwa}
-                    className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-semibold text-accent-on"
+                    className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold"
                   >
                     <Smartphone className="h-3.5 w-3.5" />
-                    Установить PWA на экран телефона
+                    Установить приложение
                   </button>
                 )}
               </section>
@@ -706,9 +663,7 @@ export const SettingsModal = memo(function SettingsModal({
                   </button>
                 ) : (
                   <div className="animate-reveal space-y-2 rounded-[22px] bg-terracotta-soft p-3.5">
-                    <p className="text-xs font-bold text-ink">
-                      Удалить историю тренировок, замеров и настроек?
-                    </p>
+                    <p className="text-xs font-bold text-ink">Удалить все записи и настройки?</p>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
@@ -724,7 +679,7 @@ export const SettingsModal = memo(function SettingsModal({
                           setConfirmReset(false);
                           setStatusMsg({ kind: 'ok', text: 'Данные сброшены.' });
                         }}
-                        className="btn-primary min-h-9 rounded-xl bg-terracotta text-xs font-semibold text-white"
+                        className="btn-primary min-h-9 rounded-xl border-transparent bg-terracotta text-xs font-semibold text-white"
                       >
                         Сбросить
                       </button>

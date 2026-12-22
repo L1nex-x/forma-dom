@@ -122,10 +122,10 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                 type="button"
                 disabled={installing}
                 onClick={() => void handleInstallOta()}
-                className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-sm font-semibold text-accent-on disabled:opacity-60"
+                className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold disabled:opacity-60"
               >
                 <RefreshCw className="h-4 w-4" />
-                {installing ? 'Обновляю...' : 'Обновить мгновенно (без APK)'}
+                {installing ? 'Обновляю…' : 'Установить обновление'}
               </button>
             )}
 
@@ -135,9 +135,7 @@ export function UpdateSheet({ update, currentVersion, onClose }: UpdateSheetProp
                 target="_blank"
                 rel="noreferrer"
                 className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold ${
-                  canOta
-                    ? 'btn-subtle bg-surface-raised text-ink'
-                    : 'btn-primary bg-accent text-accent-on'
+                  canOta ? 'btn-secondary' : 'btn-primary'
                 }`}
               >
                 <Download className="h-4 w-4" />

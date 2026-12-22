@@ -786,9 +786,7 @@ export function FreeFoodSection({
               disabled={onlineLoading}
               onClick={() => void handleOnlineSearch()}
               className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-60 ${
-                isLikelyBrandedQuery
-                  ? 'btn-primary bg-accent text-accent-on'
-                  : 'btn-secondary text-ink'
+                isLikelyBrandedQuery ? 'btn-primary' : 'btn-secondary text-ink'
               }`}
             >
               {onlineLoading ? (
@@ -909,8 +907,7 @@ export function FreeFoodSection({
           onlineResults.length === 0 &&
           !selectedProduct && (
             <div className="rounded-2xl bg-surface px-3.5 py-2.5 text-xs text-ink-muted">
-              По запросу «{onlineSearchedQuery}» этикетка не найдена — можно уточнить бренд или
-              записать по фото.
+              Не найдено — уточни название или сними фото.
             </div>
           )}
 
@@ -973,9 +970,9 @@ export function FreeFoodSection({
                     key={`${preset.label}-${preset.amount}`}
                     type="button"
                     onClick={() => setSelectedAmountSafe(preset.amount)}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-transform duration-100 active:scale-[0.95] ${
+                    className={`pressable rounded-full px-3 py-1.5 text-[11px] font-bold ${
                       active
-                        ? 'btn-primary bg-accent text-accent-on'
+                        ? 'btn-primary border-transparent bg-accent text-accent-on'
                         : 'btn-subtle bg-surface-raised text-ink-muted hover:text-ink'
                     }`}
                   >
@@ -1038,7 +1035,7 @@ export function FreeFoodSection({
             <button
               type="button"
               onClick={handleSaveSelectedProduct}
-              className="btn-contrast flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
+              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
             >
               <Check className="h-4 w-4 stroke-[2.6]" />
               Записать · +{selectedProductMacros.kcal} ккал
@@ -1144,9 +1141,7 @@ export function FreeFoodSection({
                   {!draft.item && (
                     <div className="space-y-2 rounded-2xl bg-surface-raised/65 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[11px] font-semibold text-ink-muted">
-                          Нет в офлайн-базе
-                        </p>
+                        <p className="text-[11px] font-semibold text-ink-muted">Нет в базе</p>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -1221,10 +1216,10 @@ export function FreeFoodSection({
             <button
               type="button"
               onClick={handleSaveDrafts}
-              className="btn-contrast flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
+              className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
             >
               <Check className="h-4 w-4 stroke-[2.6]" />
-              Записать · +{draftTotals.kcal} ккал · Б {draftTotals.protein} г
+              Записать · +{draftTotals.kcal} ккал
             </button>
           </div>
         )}
@@ -1251,8 +1246,7 @@ export function FreeFoodSection({
                 onClick={() => onSaveTodayAsCombo(todayEntries)}
                 className="btn-subtle inline-flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold text-accent-bright"
               >
-                <Layers className="h-3 w-3" />
-                Сохранить как комбо
+                <Layers className="h-3 w-3" />В комбо
               </button>
             )}
             {onOpenRepeat && (
@@ -1308,9 +1302,7 @@ export function FreeFoodSection({
             <div className="h-24 rounded-2xl bg-surface/50" aria-hidden="true" />
           )
         ) : (
-          <p className="text-xs text-ink-muted">
-            Впиши продукт или бренд, нажми «Повтор» или сними блюдо камерой.
-          </p>
+          <p className="text-xs text-ink-subtle">Пока ничего не записано</p>
         )}
       </section>
 
@@ -1321,14 +1313,14 @@ export function FreeFoodSection({
           setClarifyOpen(false);
           setClarifyError(null);
         }}
-        title="Уточнение и состав блюда"
+        title="Состав блюда"
         subtitle={rawInput.trim() || undefined}
       >
         {clarifyLoading ? (
           <div className="space-y-3 py-2" aria-busy="true">
             <div className="surface-card flex items-center gap-2.5 rounded-[20px] p-4 text-sm font-medium text-ink">
               <RefreshCw className="h-4 w-4 animate-spin text-accent-bright" />
-              Анализирую блюдо и подбираю уточнения…
+              Разбираю блюдо…
             </div>
             <div className="skeleton-pulse h-14 rounded-2xl" />
             <div className="skeleton-pulse h-10 rounded-xl" />
@@ -1347,7 +1339,7 @@ export function FreeFoodSection({
               }}
               className="btn-secondary min-h-11 w-full rounded-2xl text-xs font-semibold"
             >
-              Вернуться к вводу
+              Назад
             </button>
           </div>
         ) : clarifyInitial ? (

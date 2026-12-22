@@ -231,7 +231,7 @@ export function WeeklyReviewSheet({
                 <section className="rounded-[20px] bg-surface-raised/65 p-3.5">
                   <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-bright">
                     <TrendingUp className="h-3.5 w-3.5" />
-                    Прогресс за неделю
+                    Прогресс
                   </p>
                   <ul className="mt-2 space-y-1.5 text-xs leading-snug text-ink">
                     {review.growth.map((item) => (
@@ -264,7 +264,7 @@ export function WeeklyReviewSheet({
               <section className="rounded-[20px] bg-accent-soft/65 p-3.5">
                 <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-bright">
                   <Compass className="h-3.5 w-3.5" />
-                  Фокус на следующую неделю
+                  Фокус следующей недели
                 </p>
                 <ul className="mt-2 space-y-1.5 text-xs leading-snug text-ink">
                   {review.nextWeekFocus.map((item) => (
@@ -280,7 +280,7 @@ export function WeeklyReviewSheet({
               <section className="space-y-2.5 rounded-[22px] bg-surface-raised/75 p-3.5">
                 <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
                   <Lightbulb className="h-3.5 w-3.5 text-accent-bright" />
-                  Что стоит предпринять
+                  Рекомендации
                 </p>
 
                 {review.actionSteps.length > 0 ? (
@@ -338,15 +338,13 @@ export function WeeklyReviewSheet({
                                 className="btn-subtle inline-flex min-h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 text-[11px] font-bold text-ink"
                               >
                                 <Info className="h-3 w-3 text-accent-bright" />
-                                Открыть протокол
+                                Протокол
                               </button>
                               <button
                                 type="button"
                                 onClick={() => toggleSupplementEnabled(suppObj.id)}
                                 className={`inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold ${
-                                  suppEnabled
-                                    ? 'bg-sage-soft text-sage'
-                                    : 'btn-primary bg-accent text-accent-on'
+                                  suppEnabled ? 'bg-sage-soft text-sage' : 'btn-primary'
                                 }`}
                               >
                                 {suppEnabled ? (
@@ -355,8 +353,7 @@ export function WeeklyReviewSheet({
                                   </>
                                 ) : (
                                   <>
-                                    <Plus className="h-3 w-3 stroke-[2.75]" />
-                                    Добавить в стек
+                                    <Plus className="h-3 w-3 stroke-[2.75]" />В стек
                                   </>
                                 )}
                               </button>
@@ -374,7 +371,7 @@ export function WeeklyReviewSheet({
                                 className="btn-subtle inline-flex min-h-8 items-center gap-1 rounded-xl bg-surface-raised px-2.5 text-[11px] font-bold text-ink"
                               >
                                 <Dumbbell className="h-3 w-3 text-accent-bright" />
-                                Открыть «Мой инвентарь»
+                                Инвентарь
                               </button>
                             </div>
                           )}
@@ -405,7 +402,7 @@ export function WeeklyReviewSheet({
                 <div className="animate-reveal rounded-[20px] bg-surface-raised p-3.5">
                   <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-accent-bright">
                     <MessageSquareText className="h-3.5 w-3.5" />
-                    Личный разбор от ИИ-тренера
+                    Разбор от ИИ
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-ink">{aiComment}</p>
                 </div>
@@ -414,14 +411,14 @@ export function WeeklyReviewSheet({
                   type="button"
                   disabled={aiLoading}
                   onClick={() => void handleRequestAiReview()}
-                  className="btn-subtle flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-surface-raised px-4 text-xs font-semibold text-ink disabled:opacity-55"
+                  className="btn-secondary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-xs font-semibold disabled:opacity-55"
                 >
                   {aiLoading ? (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
                   ) : (
                     <MessageSquareText className="h-3.5 w-3.5 text-accent-bright" />
                   )}
-                  {aiLoading ? 'Анализирую неделю…' : 'Личный разбор от ИИ-тренера'}
+                  {aiLoading ? 'Анализирую…' : 'Разбор от ИИ'}
                 </button>
               )}
 

@@ -249,10 +249,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
               <section className="space-y-2.5 rounded-[22px] bg-surface-raised/65 p-3.5">
                 {/* Вес */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-ink">Текущий вес</p>
-                    <p className="text-[10.5px] text-ink-subtle">Шаг ±0,5 кг · пишется в график</p>
-                  </div>
+                  <p className="min-w-0 text-xs font-semibold text-ink">Вес (кг)</p>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -480,7 +477,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}
               >
                 <summary className="flex items-center justify-between gap-2 text-xs font-bold text-ink-muted">
-                  <span>Целевой коридор веса и сброс</span>
+                  <span>Целевой вес и сброс</span>
                   <ChevronDown className="disclosure-chevron h-4 w-4 text-ink-subtle" />
                 </summary>
                 {advancedOpen && (
@@ -582,8 +579,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 ) : (
                   !addingSport && (
                     <p className="rounded-2xl bg-surface px-3 py-2.5 text-[11.5px] text-ink-muted">
-                      Укажи, каким спортом занимался раньше или сейчас — план, разминка и нормы
-                      подстроятся под твою базу.
+                      Добавь прошлый или текущий спорт для учёта в плане.
                     </p>
                   )
                 )}
@@ -678,10 +674,10 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                       type="button"
                       onClick={handleAddSport}
                       disabled={sportKind === 'custom' && !customSportName.trim()}
-                      className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-semibold text-accent-on disabled:opacity-50"
+                      className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      Сохранить в опыт
+                      Добавить
                     </button>
                   </div>
                 )}
@@ -719,7 +715,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                     rows={2}
                     value={bg.experienceNote}
                     onChange={(e) => patchBackground({ experienceNote: e.target.value })}
-                    placeholder="Например: 5 лет занимался футболом, затем был перерыв — хочу вернуть форму и укрепить верх тела"
+                    placeholder="Напр.: 5 лет футбола, хочу укрепить верх"
                     className="mt-1.5 w-full resize-none rounded-2xl bg-surface px-3 py-2.5 text-xs leading-relaxed text-ink placeholder:text-ink-subtle"
                   />
                 </label>
@@ -791,7 +787,7 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                   </div>
                 ) : (
                   <p className="rounded-2xl bg-surface px-3 py-2.5 text-xs text-ink-muted">
-                    Снаряды не добавлены — программа строится со своим весом.
+                    Сейчас только свой вес.
                   </p>
                 )}
 
@@ -801,10 +797,10 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                     onClose();
                     onOpenInventory();
                   }}
-                  className="btn-subtle flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-surface px-3 text-xs font-semibold text-ink"
+                  className="btn-secondary flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-3 text-xs font-semibold"
                 >
                   <Camera className="h-4 w-4 text-accent-bright" />
-                  Управлять снарядами / Камера ИИ
+                  Снаряды и камера
                 </button>
               </section>
             </div>
@@ -819,15 +815,11 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 onOpenProgramGenerator();
               }}
               className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-xs font-semibold ${
-                changedHint
-                  ? 'btn-primary bg-accent text-accent-on'
-                  : 'btn-subtle bg-surface-raised text-ink'
+                changedHint ? 'btn-primary' : 'btn-secondary'
               }`}
             >
               <Target className="h-4 w-4" />
-              {changedHint
-                ? 'Пересобрать программу под профиль'
-                : 'План тренировок под мой профиль'}
+              {changedHint ? 'Пересобрать программу' : 'План под профиль'}
             </button>
           </div>
         </div>

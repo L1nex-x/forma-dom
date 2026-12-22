@@ -9,7 +9,6 @@ import {
   DEFAULT_SLEEP_TARGET_MINUTES,
   formatSleepDuration,
   getCurrentTimeHHMM,
-  getSleepQualityMeta,
   getSleepStepLimits,
   minutesToTimeHHMM,
   setSleepBoundaryTime,
@@ -76,7 +75,6 @@ export function SleepTrackerModal({
 
   const limits = getSleepStepLimits(bedTime, wakeTime);
   const durationMinutes = limits.durationMinutes;
-  const quality = getSleepQualityMeta(durationMinutes);
 
   const handleSave = () => {
     onSave(bedTime, wakeTime, { targetMinutes, inputMethod });
@@ -99,16 +97,11 @@ export function SleepTrackerModal({
   };
 
   return (
-    <ModalDialog
-      open={open}
-      onClose={onClose}
-      title="Сон за сегодня"
-      subtitle="Потяни Луну, Солнце или всю дугу"
-    >
+    <ModalDialog open={open} onClose={onClose} title="Сон">
       {() => (
         <div className="space-y-4 pb-1">
           {/* Радиальные 120 Гц часы */}
-          <div className="surface-card rounded-[24px] px-3 pt-3 pb-3.5">
+          <div className="surface-card rounded-[24px] px-3 py-3">
             <SleepRadialClock
               bedTime={bedTime}
               wakeTime={wakeTime}
@@ -120,15 +113,12 @@ export function SleepTrackerModal({
                 setInputMethod('arc');
               }}
             />
-            <p className="mt-1.5 text-center text-[11.5px] leading-snug text-ink-muted">
-              {quality.hint}
-            </p>
           </div>
 
           {/* Собственный барабан выбора времени (открывается по нажатию на время) */}
           {editingWheel === 'bed' ? (
             <SleepTimeWheelPicker
-              label="Во сколько лёг спать"
+              label="Лёг"
               value={bedTime}
               edge="bed"
               otherTime={wakeTime}
@@ -141,7 +131,7 @@ export function SleepTrackerModal({
             />
           ) : editingWheel === 'wake' ? (
             <SleepTimeWheelPicker
-              label="Во сколько проснулся"
+              label="Встал"
               value={wakeTime}
               edge="wake"
               otherTime={bedTime}
@@ -278,7 +268,7 @@ export function SleepTrackerModal({
             <button
               type="button"
               onClick={handleSave}
-              className="btn-contrast flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
+              className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
             >
               <Check className="h-4 w-4 stroke-[2.75]" />
               Сохранить · {formatSleepDuration(durationMinutes, true)}

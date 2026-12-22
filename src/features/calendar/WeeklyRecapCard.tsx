@@ -31,7 +31,7 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
   return (
     <section className="card-contain space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-bold text-ink">Итоги за 7 дней</h2>
+        <h2 className="font-display text-lg font-bold text-ink">За 7 дней</h2>
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 metric-inline text-[11px] font-semibold ${
             sickActive ? 'bg-pause-soft text-pause-bright' : 'bg-accent-soft text-accent-bright'
@@ -59,7 +59,7 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
 
         <div className="surface-card rounded-[20px] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-muted">Питание / день</span>
+            <span className="text-[11px] font-semibold text-ink-muted">Питание</span>
             <Utensils className="h-3.5 w-3.5 text-accent-bright" />
           </div>
           <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
@@ -86,13 +86,13 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
 
         <div className="surface-card rounded-[20px] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-muted">Вес за неделю</span>
+            <span className="text-[11px] font-semibold text-ink-muted">Вес</span>
             <TrendingUp className="h-3.5 w-3.5 text-accent-bright" />
           </div>
           <p className="mt-1.5 metric-display text-xl leading-none font-bold text-ink">
             {deltaText}
           </p>
-          <p className="mt-1.5 text-[11px] text-ink-subtle">ориентир +0,3–0,4</p>
+          <p className="mt-1.5 text-[11px] text-ink-subtle">цель +0,3–0,4</p>
         </div>
       </div>
 
@@ -103,11 +103,9 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
             <BedDouble className="h-4 w-4" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-ink">Средний сон за неделю</p>
+            <p className="text-xs font-semibold text-ink">Средний сон</p>
             <p className="metric-inline text-[10.5px] whitespace-nowrap text-ink-subtle">
-              {stats.trackedSleepDays > 0
-                ? `${stats.trackedSleepDays} дн. · норма 7–9 ч`
-                : 'запиши сон на «Сегодня»'}
+              {stats.trackedSleepDays > 0 ? `${stats.trackedSleepDays} дн.` : 'нет записей'}
             </p>
           </div>
         </div>

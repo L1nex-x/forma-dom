@@ -350,9 +350,9 @@ export function WorkoutPage({
     if (effectiveUseBaseline) {
       return {
         tone: 'neutral' as const,
-        title: 'Включён базовый план программы',
-        detail: 'Авто-адаптация временно отключена на эту тренировку',
-        actionLabel: 'Включить адаптацию',
+        title: 'Базовый план',
+        detail: null,
+        actionLabel: 'Адаптация',
       };
     }
     if (isDeloadView) return null;
@@ -360,8 +360,8 @@ export function WorkoutPage({
       return {
         tone: naturalDirective.mode === 'push-up' ? ('up' as const) : ('down' as const),
         title: naturalDirective.bannerTitle,
-        detail: naturalDirective.bannerDetail,
-        actionLabel: 'Вернуть базовый план',
+        detail: null,
+        actionLabel: 'Базовый',
       };
     }
     let downCount = 0;
@@ -387,24 +387,24 @@ export function WorkoutPage({
     if (downCount > 0 && upCount === 0) {
       return {
         tone: 'down' as const,
-        title: `Облегчили ${downCount} упр. по прошлой тренировке`,
-        detail: 'Снизили нагрузку там, где в прошлый раз было тяжело',
-        actionLabel: 'Вернуть базовый план',
+        title: `Облегчили ${downCount} упр.`,
+        detail: null,
+        actionLabel: 'Базовый',
       };
     }
     if (upCount > 0 && downCount === 0) {
       return {
         tone: 'up' as const,
-        title: `Подняли нагрузку в ${upCount} упр.`,
-        detail: 'В прошлый раз был запас — сегодня шаг вперёд',
-        actionLabel: 'Вернуть базовый план',
+        title: `Выше в ${upCount} упр.`,
+        detail: null,
+        actionLabel: 'Базовый',
       };
     }
     return {
       tone: 'neutral' as const,
-      title: 'План адаптирован под прошлую сессию',
-      detail: `${upCount} упр. выше · ${downCount} упр. мягче`,
-      actionLabel: 'Вернуть базовый план',
+      title: `Адаптация: ↑${upCount} · ↓${downCount}`,
+      detail: null,
+      actionLabel: 'Базовый',
     };
   }, [
     isCustomView,
@@ -605,9 +605,9 @@ export function WorkoutPage({
                     }
                   });
                 }}
-                className={`flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 transition-transform duration-100 active:scale-[0.94] ${
+                className={`pressable flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 ${
                   selected
-                    ? 'btn-primary bg-accent text-accent-on'
+                    ? 'btn-primary border-transparent bg-accent text-accent-on'
                     : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                 }`}
               >
@@ -651,7 +651,7 @@ export function WorkoutPage({
                 }}
                 className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3 text-[11.5px] font-bold ${
                   selected
-                    ? 'btn-primary bg-accent text-accent-on'
+                    ? 'btn-primary border-transparent bg-accent text-accent-on'
                     : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                 }`}
               >
@@ -679,7 +679,7 @@ export function WorkoutPage({
                 }}
                 className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3 text-[11.5px] font-bold ${
                   selected
-                    ? 'btn-primary bg-accent text-accent-on'
+                    ? 'btn-primary border-transparent bg-accent text-accent-on'
                     : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                 }`}
               >
@@ -715,7 +715,7 @@ export function WorkoutPage({
             className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full bg-surface px-3 text-[11.5px] font-bold text-ink-muted hover:text-ink"
           >
             <Dumbbell className="h-3 w-3 text-accent-bright" />
-            <span>Инвентарь ({state.equipmentInventory.length})</span>
+            <span>Снаряды · {state.equipmentInventory.length}</span>
           </button>
 
           <button
@@ -727,7 +727,7 @@ export function WorkoutPage({
             className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full bg-surface px-3 text-[11.5px] font-bold text-ink-muted hover:text-ink"
           >
             <SlidersHorizontal className="h-3 w-3 text-accent-bright" />
-            <span>Подобрать план</span>
+            <span>План</span>
           </button>
         </div>
 
@@ -737,14 +737,11 @@ export function WorkoutPage({
               <div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sage">
                   <BedDouble className="h-3.5 w-3.5" />
-                  День восстановления
+                  Отдых
                 </span>
                 <h1 className="font-display mt-1 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   {restDayItem.fullDay}
                 </h1>
-                <p className="mt-1 text-[13px] leading-snug text-ink-muted">
-                  {restDayItem.sublabel}
-                </p>
               </div>
             </div>
 
@@ -756,7 +753,7 @@ export function WorkoutPage({
                   onSelectWorkoutId('planB');
                   startWorkout('planB');
                 }}
-                className="btn-primary flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-xs font-semibold text-accent-on"
+                className="btn-primary flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold"
               >
                 <Zap className="h-3.5 w-3.5" />
                 План Б · 15 мин
@@ -768,10 +765,10 @@ export function WorkoutPage({
                   setBuilderMounted(true);
                   setBuilderOpen(true);
                 }}
-                className="btn-subtle flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-xs font-semibold text-ink"
+                className="btn-secondary flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold text-ink"
               >
                 <Plus className="h-3.5 w-3.5 text-accent-bright" />
-                Собрать свою
+                Своя
               </button>
             </div>
           </div>
@@ -899,7 +896,7 @@ export function WorkoutPage({
                     type="button"
                     onClick={handleFinish}
                     disabled={totalSetsCompleted === 0}
-                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-sage px-4 text-sm font-semibold text-sage-on disabled:opacity-45"
+                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl border-transparent bg-sage px-4 text-sm font-semibold text-sage-on disabled:opacity-45"
                   >
                     <CheckCircle2 className="h-4.5 w-4.5" />
                     Завершить ({totalSetsCompleted})
@@ -921,7 +918,7 @@ export function WorkoutPage({
                   <button
                     type="button"
                     onClick={handleStartCurrent}
-                    className="btn-contrast flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
+                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     {isDeloadView
@@ -997,11 +994,7 @@ export function WorkoutPage({
                         state.deloadActive ? 'text-water-bright' : 'text-accent-bright'
                       }`}
                     />
-                    <span className="truncate font-bold text-ink">
-                      {state.deloadActive
-                        ? 'Разгрузочная сессия (−30%)'
-                        : 'Пора разгрузиться (−30%)'}
-                    </span>
+                    <span className="truncate font-bold text-ink">Разгрузка −30%</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
@@ -1110,11 +1103,11 @@ export function WorkoutPage({
                     key={`nav-${ex.id}-${idx}`}
                     type="button"
                     onClick={() => handleJumpToExercise(ex.id)}
-                    className={`inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-transform duration-100 active:scale-[0.95] ${
+                    className={`pressable inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold ${
                       isFinished
                         ? 'bg-sage-soft text-sage'
                         : isCurrent
-                          ? 'btn-primary bg-accent text-accent-on'
+                          ? 'btn-primary border-transparent bg-accent text-accent-on'
                           : 'bg-surface text-ink-muted hover:text-ink'
                     }`}
                   >
@@ -1144,7 +1137,7 @@ export function WorkoutPage({
                   <div className="flex min-w-0 items-center gap-2">
                     <Flame className="h-4 w-4 shrink-0 text-accent-bright" />
                     <span className="truncate text-[13px] font-semibold text-ink">
-                      Умная разминка · {smartWarmup.totalMinutes} мин
+                      Разминка · {smartWarmup.totalMinutes} мин
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -1308,7 +1301,6 @@ export function WorkoutPage({
                   showEyeSafetyHint={state.tips.showEyeSafetyHint}
                   soundEnabled={state.soundEnabled}
                   vibrationEnabled={state.vibrationEnabled}
-                  onStartWorkout={handleStartCurrent}
                   onOpenSwap={() => {
                     setSwapMounted(true);
                     setSwapSlotIndex(idx);

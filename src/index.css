@@ -2,7 +2,7 @@
 @import "@fontsource-variable/wix-madefor-display";
 @import "@fontsource-variable/golos-text";
 
-/* ==================== «Форма» v6.0 — Студийная дизайн-система (8 тем × 12 пресетов + RGB-круг) ==================== */
+/* ==================== «Форма» v6.1 — Студийная дизайн-система (8 тем × 12 пресетов + RGB-круг) ==================== */
 :root {
   color-scheme: dark;
 
@@ -20,9 +20,15 @@
   --edge-highlight: rgba(255, 255, 255, 0.08);
   --fill-ghost: rgba(255, 255, 255, 0.05);
 
-  --btn-contrast-bg: #f2f3f5;
-  --btn-contrast-ink: #101216;
   --toggle-thumb: #f2f3f5;
+
+  /* Спокойная матовая главная кнопка (Primary CTA) — органично вписана в тёмную тему, контраст WCAG AA+ */
+  --btn-primary-bg: color-mix(in srgb, var(--accent) 42%, var(--bg-surface) 58%);
+  --btn-primary-bg-hover: color-mix(in srgb, var(--accent) 49%, var(--bg-surface) 51%);
+  --btn-primary-bg-active: color-mix(in srgb, var(--accent) 35%, var(--bg-surface) 65%);
+  --btn-primary-border: color-mix(in srgb, var(--accent) 54%, var(--border-strong) 46%);
+  --btn-primary-ink: #f2f3f5;
+  --btn-primary-highlight: rgba(255, 255, 255, 0.14);
 
   /* Главный акцент по умолчанию — спокойная матовая охра */
   --accent: #d69b47;
@@ -73,7 +79,10 @@
   --scrollbar-track: #101318;
   --scrollbar-thumb: #2c313e;
 
-  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out-quart: var(--ease-out);
   --spring-snappy: linear(
     0,
     0.012 1%,
@@ -99,7 +108,7 @@
 
 /* ==================== 8 ТЕМ ОФОРМЛЕНИЯ ==================== */
 
-/* 2. Глубокая ночь (бархатный угольно-синий, без резкого #000000) */
+/* 2. Глубокая ночь (бархатный угольно-синий, без чисто чёрного) */
 html[data-theme="amoled"] {
   color-scheme: dark;
   --bg-canvas: #0b0d11;
@@ -113,8 +122,6 @@ html[data-theme="amoled"] {
   --border-strong: rgba(255, 255, 255, 0.12);
   --edge-highlight: rgba(255, 255, 255, 0.08);
   --fill-ghost: rgba(255, 255, 255, 0.05);
-  --btn-contrast-bg: #f2f3f5;
-  --btn-contrast-ink: #0f1116;
   --scrollbar-track: #0d1015;
   --scrollbar-thumb: #272c38;
 }
@@ -133,8 +140,12 @@ html[data-theme="light"] {
   --border-strong: rgba(20, 24, 33, 0.13);
   --edge-highlight: rgba(255, 255, 255, 0.85);
   --fill-ghost: rgba(20, 24, 33, 0.05);
-  --btn-contrast-bg: #141821;
-  --btn-contrast-ink: #f6f7fa;
+  --btn-primary-bg: color-mix(in srgb, var(--accent) 84%, #141821 16%);
+  --btn-primary-bg-hover: color-mix(in srgb, var(--accent) 92%, #141821 8%);
+  --btn-primary-bg-active: color-mix(in srgb, var(--accent) 74%, #141821 26%);
+  --btn-primary-border: color-mix(in srgb, var(--accent-bright) 40%, transparent);
+  --btn-primary-ink: #ffffff;
+  --btn-primary-highlight: rgba(255, 255, 255, 0.22);
   --toggle-thumb: #f9fafc;
 
   --sage: #1e8753;
@@ -180,8 +191,12 @@ html[data-theme="paper"] {
   --border-strong: rgba(30, 27, 22, 0.13);
   --edge-highlight: rgba(255, 255, 255, 0.72);
   --fill-ghost: rgba(30, 27, 22, 0.05);
-  --btn-contrast-bg: #1e1b16;
-  --btn-contrast-ink: #fbf8f2;
+  --btn-primary-bg: color-mix(in srgb, var(--accent) 82%, #1e1b16 18%);
+  --btn-primary-bg-hover: color-mix(in srgb, var(--accent) 90%, #1e1b16 10%);
+  --btn-primary-bg-active: color-mix(in srgb, var(--accent) 72%, #1e1b16 28%);
+  --btn-primary-border: color-mix(in srgb, var(--accent-bright) 40%, transparent);
+  --btn-primary-ink: #fbf8f2;
+  --btn-primary-highlight: rgba(255, 255, 255, 0.2);
   --toggle-thumb: #fbf8f2;
 
   --sage: #2b7b4f;
@@ -676,18 +691,18 @@ label {
 }
 
 .segment-thumb {
-  transition: transform 0.28s var(--ease-out-quart);
+  transition: transform 0.24s var(--ease-out);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="calm"]) .segment-thumb {
     transition-timing-function: var(--spring-snappy);
-    transition-duration: 0.42s;
+    transition-duration: 0.36s;
   }
 }
 
-/* Матовые тактильные кнопки и поверхности v6.0 (Linear / Strava / Things 3 — без глянца и градиентов) */
-/* В @layer components, чтобы Tailwind-утилиты вроде bg-water, bg-sage, bg-creatine могли переопределять цвет */
+/* Матовые тактильные кнопки и поверхности v6.1 (без белых плашек, глянца и градиентов) */
+/* В @layer components, чтобы семантические утилиты bg-water, bg-sage, bg-creatine чисто переопределяли цвет */
 @layer components {
   .surface-card {
     background-color: var(--bg-surface);
@@ -695,34 +710,34 @@ label {
     box-shadow: inset 0 1px 0 var(--edge-highlight);
   }
 
-  .btn-contrast {
-    background-color: var(--btn-contrast-bg);
-    color: var(--btn-contrast-ink);
-    border: 1px solid transparent;
+  .pressable {
     transform: scale(1);
     transition:
-      transform 0.12s var(--ease-out-quart),
-      opacity 0.12s ease-out;
+      transform 0.14s var(--ease-out),
+      background-color 0.14s ease-out,
+      opacity 0.14s ease-out;
   }
 
-  .btn-contrast:active:not(:disabled) {
-    transform: scale(0.975);
-    opacity: 0.92;
+  .pressable:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
   .btn-primary {
-    background-color: var(--accent);
-    color: var(--accent-on);
-    border: 1px solid transparent;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-ink);
+    border: 1px solid var(--btn-primary-border);
+    box-shadow: inset 0 1px 0 var(--btn-primary-highlight);
     transform: scale(1);
     transition:
-      transform 0.12s var(--ease-out-quart),
-      opacity 0.12s ease-out;
+      transform 0.14s var(--ease-out),
+      background-color 0.15s ease-out,
+      border-color 0.15s ease-out,
+      opacity 0.14s ease-out;
   }
 
   .btn-primary:active:not(:disabled) {
-    transform: scale(0.975);
-    opacity: 0.9;
+    transform: scale(0.97);
+    background-color: var(--btn-primary-bg-active);
   }
 
   .btn-subtle,
@@ -733,14 +748,16 @@ label {
     box-shadow: inset 0 1px 0 var(--edge-highlight);
     transform: scale(1);
     transition:
-      transform 0.12s var(--ease-out-quart),
-      background-color 0.12s ease-out,
-      opacity 0.12s ease-out;
+      transform 0.14s var(--ease-out),
+      background-color 0.15s ease-out,
+      border-color 0.15s ease-out,
+      color 0.15s ease-out,
+      opacity 0.14s ease-out;
   }
 
   .btn-subtle:active:not(:disabled),
   .btn-secondary:active:not(:disabled) {
-    transform: scale(0.975);
+    transform: scale(0.97);
     background-color: var(--bg-surface-pressed);
   }
 
@@ -750,9 +767,9 @@ label {
     border: 1px solid transparent;
     transform: scale(1);
     transition:
-      transform 0.12s var(--ease-out-quart),
-      color 0.12s ease-out,
-      background-color 0.12s ease-out;
+      transform 0.14s var(--ease-out),
+      color 0.14s ease-out,
+      background-color 0.14s ease-out;
   }
 
   .btn-ghost:active:not(:disabled) {
@@ -766,13 +783,32 @@ label {
     border: 1px solid color-mix(in srgb, var(--terracotta) 28%, transparent);
     transform: scale(1);
     transition:
-      transform 0.12s var(--ease-out-quart),
-      opacity 0.12s ease-out;
+      transform 0.14s var(--ease-out),
+      background-color 0.14s ease-out,
+      opacity 0.14s ease-out;
   }
 
   .btn-destructive:active:not(:disabled) {
-    transform: scale(0.975);
+    transform: scale(0.97);
     opacity: 0.88;
+  }
+
+  /* Hover-реакции строго для устройств с курсором (ноль «залипающего» hover на Android/iOS) */
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--btn-primary-bg-hover);
+    }
+
+    .btn-subtle:hover:not(:disabled),
+    .btn-secondary:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background-color: var(--bg-surface-pressed);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      color: var(--text-ink);
+      background-color: var(--fill-ghost);
+    }
   }
 }
 
@@ -825,11 +861,11 @@ label {
   }
 }
 
-/* Плавное появление экранов, раскрываемых блоков и прорисовка сплайн-графика */
+/* Плавное появление экранов, раскрываемых блоков и прорисовка сплайн-графика (строго transform + opacity) */
 @keyframes view-enter {
   0% {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   100% {
     opacity: 1;
@@ -840,11 +876,11 @@ label {
 @keyframes reveal-in {
   0% {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-3px) scale(0.985);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -864,13 +900,13 @@ label {
 
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="calm"]) .animate-view-enter {
-    animation: view-enter 0.22s var(--ease-out-quart) both;
+    animation: view-enter 0.18s var(--ease-out) both;
   }
   html:not([data-motion="calm"]) .animate-reveal {
-    animation: reveal-in 0.2s var(--ease-out-quart) both;
+    animation: reveal-in 0.18s var(--ease-out) both;
   }
   html:not([data-motion="calm"]) .spline-draw-path {
-    animation: spline-draw 0.65s var(--ease-out-quart) both;
+    animation: spline-draw 0.62s var(--ease-out) both;
   }
 }
 
@@ -1043,7 +1079,7 @@ details.disclosure[open] > summary .disclosure-chevron {
   }
 }
 
-/* Нативный Bottom Sheet (<dialog>) — асимметричный iOS WWDC23 вход (340ms) и чистый выход (220ms) */
+/* Нативный Bottom Sheet (<dialog>) — асимметричный вход (300ms) и быстрый чистый выход (190ms) */
 dialog.app-sheet {
   padding: 0;
   margin: auto auto 0 auto;
@@ -1058,7 +1094,7 @@ dialog.app-sheet {
   box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.28);
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.22s;
+  transition-duration: 0.19s;
   transition-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
   transition-behavior: allow-discrete;
 }
@@ -1076,8 +1112,8 @@ dialog.app-sheet[open] {
 
 dialog.app-sheet[open]:where(:not([data-closing])) {
   opacity: 1;
-  transition-duration: 0.34s;
-  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  transition-duration: 0.3s;
+  transition-timing-function: var(--ease-drawer);
 }
 
 @starting-style {
@@ -1114,14 +1150,14 @@ dialog.app-sheet::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
   transition-property: background-color, display, overlay;
-  transition-duration: 0.22s;
+  transition-duration: 0.19s;
   transition-timing-function: ease-in;
   transition-behavior: allow-discrete;
 }
 
 dialog.app-sheet[open]:where(:not([data-closing]))::backdrop {
   background-color: var(--backdrop-scrim);
-  transition-duration: 0.3s;
+  transition-duration: 0.26s;
   transition-timing-function: ease-out;
 }
 

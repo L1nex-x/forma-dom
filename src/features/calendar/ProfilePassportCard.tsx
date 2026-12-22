@@ -3,7 +3,6 @@ import { memo, useMemo } from 'react';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import type { UserProfile } from '../../types/app';
 import { analyzeAthleticBackground } from '../../utils/athleticBackgroundEngine';
-import { formatShortDate } from '../../utils/dates';
 
 interface ProfilePassportCardProps {
   profile: UserProfile;
@@ -48,16 +47,13 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
         <button
           type="button"
           onClick={onEditProfile}
-          className="min-w-0 flex-1 text-left transition-transform duration-100 active:scale-[0.99]"
+          className="pressable min-w-0 flex-1 text-left"
         >
           <p className="text-[13px] font-bold text-accent-bright">{profile.goalTitle}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 metric-inline text-[11.5px] text-ink-muted">
             <span className="whitespace-nowrap">
-              {profile.age} лет · {profile.heightCm.toFixed(1).replace('.', ',')} см
-            </span>
-            <span className="text-ink-subtle">·</span>
-            <span className="whitespace-nowrap">
-              {profile.workoutsPerWeek ?? 4} тр./нед · старт {formatShortDate(profile.startDateKey)}
+              {profile.age} лет · {profile.heightCm.toFixed(1).replace('.', ',')} см ·{' '}
+              {profile.workoutsPerWeek ?? 4} тр./нед
             </span>
           </p>
           {bg.summaryBadge && (
@@ -154,13 +150,13 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
           <span className="block text-xs font-semibold text-ink">
             {profile.kcalMin}–{profile.kcalMax}
           </span>
-          <span className="mt-0.5 block text-[10.5px] text-ink-subtle">ккал / день</span>
+          <span className="mt-0.5 block text-[10.5px] text-ink-subtle">ккал</span>
         </div>
         <div className="min-w-0 px-1">
           <span className="block text-xs font-semibold text-accent-bright">
             {profile.proteinMin}–{profile.proteinMax} г
           </span>
-          <span className="mt-0.5 block text-[10.5px] text-ink-subtle">
+          <span className="mt-0.5 block text-[10.5px] whitespace-nowrap text-ink-subtle">
             Б · Ж {profile.fatMin}–{profile.fatMax}
           </span>
         </div>
@@ -169,7 +165,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
             {profile.waterLiters.toFixed(1).replace('.', ',')} л · {profile.creatineGrams} г
           </span>
           <span className="mt-0.5 block text-[10.5px] whitespace-nowrap text-ink-subtle">
-            вода · креатин
+            вода · креат.
           </span>
         </div>
       </div>

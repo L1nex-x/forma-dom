@@ -255,7 +255,7 @@ function AppShell() {
             <button
               type="button"
               onClick={() => handleSelectTab('today')}
-              className="flex min-w-0 items-center gap-2.5 text-left transition-transform duration-100 active:scale-[0.97]"
+              className="pressable flex min-w-0 items-center gap-2.5 text-left"
             >
               <BrandMark className="h-8 w-8 shrink-0 rounded-[10px]" />
               <span className="font-display truncate text-[18px] leading-none font-bold tracking-[-0.025em] text-ink">

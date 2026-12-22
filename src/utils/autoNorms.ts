@@ -145,12 +145,12 @@ export function computeAutoWaterNorm(
   const fmt = (n: number) => n.toFixed(1).replace('.', ',');
   const reasonShort =
     isWorkoutDay && sportBonus > 0
-      ? `Авто · ${fmt(effectiveLiters)} л (тренировка + спорт)`
+      ? `35 мл/кг (${fmt(safeWeight)} кг) + тренировка + спорт`
       : isWorkoutDay
-        ? `Авто · ${fmt(effectiveLiters)} л (день тренировки)`
+        ? `35 мл/кг (${fmt(safeWeight)} кг) + ${workoutBonus} мл за тренировку`
         : sportBonus > 0
-          ? `Авто · ${fmt(effectiveLiters)} л (по весу + спорт)`
-          : `Авто · ${fmt(effectiveLiters)} л (по весу ${fmt(safeWeight)} кг)`;
+          ? `35 мл/кг (${fmt(safeWeight)} кг) + спорт`
+          : `35 мл/кг по весу ${fmt(safeWeight)} кг`;
 
   return {
     baseLiters,

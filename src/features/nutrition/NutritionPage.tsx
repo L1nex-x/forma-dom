@@ -182,7 +182,6 @@ export function NutritionPage({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <p className="text-[13px] font-medium text-ink-muted">Баланс дня</p>
               <span
                 className={`metric-inline rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                   kcalRemaining === 0
@@ -190,7 +189,7 @@ export function NutritionPage({
                     : 'bg-accent-soft text-accent-bright'
                 }`}
               >
-                {kcalRemaining === 0 ? 'В цели ✓' : `ост. ${kcalRemaining}`}
+                {kcalRemaining === 0 ? 'В цели' : `ост. ${kcalRemaining}`}
               </span>
             </div>
 
@@ -240,6 +239,7 @@ export function NutritionPage({
               <span className="text-[10.5px] font-bold text-ink-muted">Белок</span>
               <span className="metric-inline text-[11px] font-semibold text-accent-bright">
                 {totals.protein}
+                <span className="font-normal text-ink-subtle">/{profile.proteinMax}</span>
               </span>
             </div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
@@ -250,15 +250,15 @@ export function NutritionPage({
                 style={{ transform: `scaleX(${proteinRatio})` }}
               />
             </div>
-            <p className="mt-1 metric-inline text-[9.5px] text-ink-subtle">
-              цель {profile.proteinMax} г
-            </p>
           </div>
 
           <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
             <div className="flex items-baseline justify-between gap-1">
               <span className="text-[10.5px] font-bold text-ink-muted">Жиры</span>
-              <span className="metric-inline text-[11px] font-semibold text-ink">{totals.fat}</span>
+              <span className="metric-inline text-[11px] font-semibold text-ink">
+                {totals.fat}
+                <span className="font-normal text-ink-subtle">/{profile.fatMax}</span>
+              </span>
             </div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
               <div
@@ -266,16 +266,14 @@ export function NutritionPage({
                 style={{ transform: `scaleX(${fatRatio})` }}
               />
             </div>
-            <p className="mt-1 metric-inline text-[9.5px] text-ink-subtle">
-              цель {profile.fatMax} г
-            </p>
           </div>
 
           <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
             <div className="flex items-baseline justify-between gap-1">
-              <span className="text-[10.5px] font-bold text-ink-muted">Углеводы</span>
+              <span className="text-[10.5px] font-bold text-ink-muted">Углев.</span>
               <span className="metric-inline text-[11px] font-semibold text-ink">
                 {totals.carbs}
+                <span className="font-normal text-ink-subtle">/{profile.carbsMax}</span>
               </span>
             </div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
@@ -284,18 +282,15 @@ export function NutritionPage({
                 style={{ transform: `scaleX(${carbsRatio})` }}
               />
             </div>
-            <p className="mt-1 metric-inline text-[9.5px] text-ink-subtle">
-              цель {profile.carbsMax} г
-            </p>
           </div>
         </div>
 
-        {/* Полоса из 4 быстрых действий (Камера · По составу · Повтор · Текст) */}
+        {/* Полоса из 4 быстрых действий (Камера · Состав · Повтор · Текст) */}
         <div className="mt-3.5 grid grid-cols-4 gap-1.5">
           <button
             type="button"
             onClick={() => onOpenPhotoScanner()}
-            className="btn-primary flex flex-col items-center justify-center gap-1 rounded-2xl bg-accent py-2.5 text-accent-on"
+            className="btn-primary flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5"
           >
             <Camera className="h-4 w-4" />
             <span className="text-[10.5px] font-semibold">Камера</span>
@@ -485,9 +480,9 @@ export function NutritionPage({
                     aria-selected={active}
                     aria-label={plan.name}
                     onClick={() => setMealPlan(id)}
-                    className={`flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 transition-transform duration-100 active:scale-[0.94] ${
+                    className={`pressable flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 ${
                       active
-                        ? 'btn-primary bg-accent text-accent-on'
+                        ? 'btn-primary border-transparent bg-accent text-accent-on'
                         : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
                     }`}
                   >
@@ -525,7 +520,7 @@ export function NutritionPage({
                       : 'bg-sage-soft text-sage'
                   }`}
                 >
-                  {activePlanIsWorkoutDay ? 'День тренировки' : 'День отдыха'}
+                  {activePlanIsWorkoutDay ? 'Тренировка' : 'Отдых'}
                 </span>
               </div>
 
@@ -596,7 +591,7 @@ export function NutritionPage({
                             )}
                             {dislikedHits.length > 0 && (
                               <span className="rounded-full bg-terracotta-soft px-2.5 py-0.5 text-[11px] font-bold text-terracotta">
-                                Заменить ({dislikedHits.join(', ')}) — см. замены ниже
+                                Исключить: {dislikedHits.join(', ')}
                               </span>
                             )}
                           </div>
@@ -653,7 +648,7 @@ export function NutritionPage({
                   onClick={() => setRecipesMode('all')}
                   className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${
                     recipesMode === 'all'
-                      ? 'btn-primary bg-accent text-accent-on'
+                      ? 'btn-primary border-transparent bg-accent text-accent-on'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -664,12 +659,12 @@ export function NutritionPage({
                   onClick={() => setRecipesMode('matcher')}
                   className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${
                     recipesMode === 'matcher'
-                      ? 'btn-primary bg-accent text-accent-on'
+                      ? 'btn-primary border-transparent bg-accent text-accent-on'
                       : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   <SlidersHorizontal className="h-3 w-3" />
-                  Из того, что есть
+                  По продуктам
                 </button>
               </div>
 
@@ -703,7 +698,6 @@ export function NutritionPage({
           open={dislikesOpen}
           onClose={() => setDislikesOpen(false)}
           title="Нелюбимые продукты"
-          subtitle="Подсвечиваются и скрываются в подборе рецептов"
         >
           <DislikesEditor compact />
         </ModalDialog>
@@ -715,7 +709,6 @@ export function NutritionPage({
           open={goalEditorOpen}
           onClose={() => setGoalEditorOpen(false)}
           title="Цель питания"
-          subtitle="Суточный коридор калорий и белка"
         >
           <form onSubmit={handleSaveGoal} className="space-y-4">
             <div className="grid grid-cols-2 gap-2.5">
@@ -762,9 +755,9 @@ export function NutritionPage({
             </div>
             <button
               type="submit"
-              className="btn-primary flex min-h-12 w-full items-center justify-center rounded-2xl bg-accent text-sm font-semibold text-accent-on"
+              className="btn-primary flex min-h-12 w-full items-center justify-center rounded-2xl text-sm font-semibold"
             >
-              Сохранить цель
+              Сохранить
             </button>
           </form>
         </ModalDialog>

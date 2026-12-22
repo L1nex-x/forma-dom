@@ -60,7 +60,7 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.id)}
-            className={`relative z-10 flex min-w-0 items-center justify-center rounded-[13px] transition-transform duration-100 active:scale-[0.97] ${
+            className={`pressable relative z-10 flex min-w-0 items-center justify-center rounded-[13px] ${
               stacked ? 'min-h-12 flex-col gap-0.5 px-1 py-1.5' : 'min-h-10 gap-1.5 px-2 py-2'
             } ${active ? 'text-ink' : 'text-ink-muted hover:text-ink'}`}
           >

@@ -56,7 +56,7 @@ export const BottomNav = memo(function BottomNav({
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`relative z-10 flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 transition-transform duration-100 active:scale-[0.94] ${
+              className={`pressable relative z-10 flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 ${
                 isActive ? 'text-ink' : 'text-ink-subtle hover:text-ink-muted'
               }`}
               aria-current={isActive ? 'page' : undefined}

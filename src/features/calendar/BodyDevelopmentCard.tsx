@@ -1,5 +1,5 @@
-import { Activity, ArrowUpRight, BatteryCharging, TrendingUp, X } from 'lucide-react';
-import { memo } from 'react';
+import { Activity, ArrowUpRight, BatteryCharging, ChevronDown, TrendingUp, X } from 'lucide-react';
+import { memo, useState } from 'react';
 import type { BodyDevelopmentReport } from '../../utils/progressionEngine';
 
 interface BodyDevelopmentCardProps {
@@ -27,24 +27,37 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
   onDismissDeload,
 }: BodyDevelopmentCardProps) {
   const { adaptation, muscles, breakthroughs } = report;
+  const [statusOpen, setStatusOpen] = useState(false);
 
   return (
     <section className="card-contain space-y-4 border-t border-line pt-5">
-      {/* Шапка + статус адаптации */}
+      {/* Шапка + статус адаптации (подробное пояснение — по тапу на бейдж) */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-lg font-bold text-ink">Развитие тела</h2>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+            <button
+              type="button"
+              onClick={() => setStatusOpen((v) => !v)}
+              aria-expanded={statusOpen}
+              className={`pressable inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                 TONE_BADGE_CLASSES[adaptation.tone]
               }`}
             >
               <Activity className="h-3 w-3" />
               {adaptation.shortBadge}
-            </span>
+              <ChevronDown
+                className={`h-3 w-3 transition-transform duration-150 ${
+                  statusOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
           </div>
-          <p className="mt-1 text-xs leading-snug text-ink-muted">{adaptation.headline}</p>
+          {statusOpen && adaptation.headline && (
+            <p className="animate-reveal mt-1.5 text-xs leading-snug text-ink-muted">
+              {adaptation.headline}
+            </p>
+          )}
         </div>
 
         <div className="shrink-0 text-right metric-inline">
@@ -100,14 +113,10 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
             type="button"
             onClick={() => onToggleDeload(!adaptation.deloadActive)}
             className={`mt-2.5 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
-              adaptation.deloadActive
-                ? 'btn-subtle bg-surface text-ink'
-                : 'btn-primary bg-accent text-accent-on'
+              adaptation.deloadActive ? 'btn-secondary' : 'btn-primary'
             }`}
           >
-            {adaptation.deloadActive
-              ? 'Отключить разгрузку'
-              : 'Включить разгрузку на следующую тренировку'}
+            {adaptation.deloadActive ? 'Отключить разгрузку' : 'Включить разгрузку'}
           </button>
         </div>
       )}

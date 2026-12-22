@@ -642,24 +642,18 @@ export function FoodPhotoScannerModal({
       title={
         status === 'camera'
           ? scanMode === 'label'
-            ? 'Сканер этикетки'
+            ? 'Этикетка'
             : 'Камера и чеки'
           : scanMode === 'label'
-            ? 'Состав и КБЖУ с упаковки'
+            ? 'С упаковки'
             : isOrderScreenshotResult
-              ? 'Распознан заказ'
+              ? 'Заказ'
               : 'Разбор блюда'
       }
       subtitle={
-        status === 'camera'
-          ? scanMode === 'label'
-            ? 'Сними состав и таблицу КБЖУ на упаковке'
-            : 'Сними блюдо или выбери скриншот заказа из галереи'
-          : isOrderScreenshotResult && result?.merchantName
-            ? `${result.merchantName} · ${orderDrafts.length} поз.`
-            : photo
-              ? `Снимок ${photo.sizeKb} КБ · ${photo.width}×${photo.height}`
-              : 'Оценка КБЖУ'
+        isOrderScreenshotResult && result?.merchantName
+          ? `${result.merchantName} · ${orderDrafts.length} поз.`
+          : undefined
       }
     >
       {() => (
@@ -814,7 +808,7 @@ export function FoodPhotoScannerModal({
                       <button
                         type="button"
                         onClick={() => fallbackCameraInputRef.current?.click()}
-                        className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-on"
+                        className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
                       >
                         <Camera className="h-3.5 w-3.5" />
                         Системная камера
@@ -911,10 +905,10 @@ export function FoodPhotoScannerModal({
                     <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-semibold text-ink">
                       <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
                       {status === 'compressing'
-                        ? 'Подготавливаю изображение…'
+                        ? 'Сжимаю фото…'
                         : scanMode === 'label'
-                          ? 'Читаю состав и КБЖУ с этикетки…'
-                          : 'Разбираю блюдо или позиции заказа…'}
+                          ? 'Читаю этикетку…'
+                          : 'Разбираю…'}
                     </div>
                   </div>
                 )}
@@ -941,7 +935,7 @@ export function FoodPhotoScannerModal({
                   <button
                     type="button"
                     onClick={handleRecalculateWithComposition}
-                    className="btn-primary flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-accent text-xs font-semibold text-accent-on"
+                    className="btn-primary flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     Повторить
@@ -991,7 +985,7 @@ export function FoodPhotoScannerModal({
                 <button
                   type="button"
                   onClick={handleRetake}
-                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
+                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-xs font-semibold"
                 >
                   <Camera className="h-4 w-4" />
                   Переснять
@@ -1232,10 +1226,10 @@ export function FoodPhotoScannerModal({
                 type="button"
                 disabled={orderTotals.selectedCount === 0}
                 onClick={handleConfirmAddOrder}
-                className="btn-contrast flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold disabled:opacity-45"
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold disabled:opacity-45"
               >
                 <Check className="h-4 w-4 stroke-[2.6]" />
-                Добавить выбранное ({orderTotals.selectedCount}) · +{orderTotals.kcal} ккал
+                Записать ({orderTotals.selectedCount}) · +{orderTotals.kcal} ккал
               </button>
             </div>
           )}
@@ -1274,7 +1268,7 @@ export function FoodPhotoScannerModal({
                 <button
                   type="button"
                   onClick={handleRetake}
-                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-xs font-semibold text-accent-on"
+                  className="btn-primary flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-xs font-semibold"
                 >
                   <Camera className="h-4 w-4" />
                   Переснять
@@ -1328,16 +1322,11 @@ export function FoodPhotoScannerModal({
 
               {/* Автопроверка состава через морфологический матчер нелюбимых продуктов */}
               {labelDislikedHits.length > 0 && (
-                <div className="flex items-start gap-2.5 rounded-2xl bg-terracotta-soft p-3 text-xs">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
-                  <div className="min-w-0">
-                    <p className="font-semibold text-terracotta">
-                      В составе есть нелюбимые продукты: {labelDislikedHits.join(', ')}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">
-                      Проверено автоматически по твоему списку исключений.
-                    </p>
-                  </div>
+                <div className="flex items-center gap-2.5 rounded-2xl bg-terracotta-soft p-3 text-xs">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-terracotta" />
+                  <p className="min-w-0 font-semibold text-terracotta">
+                    Исключения в составе: {labelDislikedHits.join(', ')}
+                  </p>
                 </div>
               )}
 
@@ -1349,7 +1338,7 @@ export function FoodPhotoScannerModal({
                 {labelResult.ingredientsText && (
                   <details className="disclosure mt-2 border-t border-line pt-2">
                     <summary className="text-[11px] font-bold text-ink-muted hover:text-ink">
-                      Полный состав с упаковки
+                      Состав с упаковки
                     </summary>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-ink-subtle">
                       {labelResult.ingredientsText}
@@ -1388,7 +1377,7 @@ export function FoodPhotoScannerModal({
               <div className="space-y-2.5 rounded-2xl bg-surface-raised/55 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-ink">
-                    Сколько съел ({labelResult.unit === 'ml' ? 'мл' : 'г'})
+                    Порция, {labelResult.unit === 'ml' ? 'мл' : 'г'}
                   </span>
                   <input
                     type="text"
@@ -1431,10 +1420,10 @@ export function FoodPhotoScannerModal({
               <button
                 type="button"
                 onClick={handleConfirmAddLabel}
-                className="btn-contrast flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
               >
                 <Check className="h-4 w-4 stroke-[2.6]" />
-                Добавить в день · +{labelScaled.kcal} ккал
+                Записать · +{labelScaled.kcal} ккал
               </button>
             </div>
           )}

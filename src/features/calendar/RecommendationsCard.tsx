@@ -27,6 +27,7 @@ export const RecommendationsCard = memo(function RecommendationsCard({
   const { state, todayKey, toggleSupplementEnabled } = useApp();
   const [tab, setTab] = useState<'gear' | 'supplements'>('gear');
   const [openProtocolId, setOpenProtocolId] = useState<string | null>(null);
+  const [openGearId, setOpenGearId] = useState<string | null>(null);
 
   const gearRecs = useMemo(() => computeGearRecommendations(state), [state]);
   const suppReport = useMemo(() => computeSupplementAdvice(state, todayKey), [state, todayKey]);
@@ -64,51 +65,71 @@ export const RecommendationsCard = memo(function RecommendationsCard({
       </div>
 
       {tab === 'gear' ? (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {gearRecs.length === 0 ? (
             <p className="rounded-2xl bg-surface-raised/65 px-3.5 py-3 text-xs text-ink-muted">
-              Твой инвентарь уже отлично закрывает все базовые движения под текущую цель.
+              База закрыта под текущую цель.
             </p>
           ) : (
-            gearRecs.map((rec) => (
-              <div key={rec.id} className="rounded-2xl bg-surface-raised/65 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        rec.priority === 'top'
-                          ? 'bg-accent-soft text-accent-bright'
-                          : 'bg-surface text-ink-muted'
+            gearRecs.map((rec) => {
+              const expanded = openGearId === rec.id;
+              return (
+                <div key={rec.id} className="rounded-2xl bg-surface-raised/65 p-3">
+                  <button
+                    type="button"
+                    onClick={() => setOpenGearId((prev) => (prev === rec.id ? null : rec.id))}
+                    aria-expanded={expanded}
+                    className="flex w-full items-center justify-between gap-2 text-left"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            rec.priority === 'top'
+                              ? 'bg-accent-soft text-accent-bright'
+                              : 'bg-surface text-ink-muted'
+                          }`}
+                        >
+                          <ShoppingBag className="h-2.5 w-2.5" />
+                          {rec.priorityLabel}
+                        </span>
+                        <span className="metric-inline text-[11px] font-bold text-accent-bright">
+                          {rec.recommendedSpec}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-ink">{rec.title}</p>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150 ${
+                        expanded ? 'rotate-180' : ''
                       }`}
-                    >
-                      <ShoppingBag className="h-2.5 w-2.5" />
-                      {rec.priorityLabel}
-                    </span>
-                    <p className="mt-1 text-xs font-semibold text-ink">{rec.title}</p>
-                    <p className="metric-inline text-[11px] font-bold text-accent-bright">
-                      {rec.recommendedSpec}
-                    </p>
-                  </div>
+                    />
+                  </button>
+
+                  {expanded && (
+                    <div className="animate-reveal mt-2 border-t border-line pt-2">
+                      <p className="text-[11.5px] leading-snug text-ink-muted">{rec.why}</p>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {rec.unlocks.map((exName) => (
+                          <span
+                            key={exName}
+                            className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink-muted"
+                          >
+                            + {exName}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <p className="mt-1.5 text-[11.5px] leading-snug text-ink-muted">{rec.why}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {rec.unlocks.map((exName) => (
-                    <span
-                      key={exName}
-                      className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink-muted"
-                    >
-                      + {exName}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {suppReport.ageSafetyNote && (
-            <div className="flex items-start gap-2 rounded-2xl bg-sage-soft/65 px-3 py-2.5 text-[11px] leading-snug text-ink">
+            <div className="flex items-start gap-2 rounded-2xl bg-sage-soft/65 px-3 py-2 text-[11px] leading-snug text-ink">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sage" />
               <span>{suppReport.ageSafetyNote}</span>
             </div>
@@ -123,38 +144,38 @@ export const RecommendationsCard = memo(function RecommendationsCard({
               <div key={rec.supplementId} className="rounded-2xl bg-surface-raised/65 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span
-                      className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        rec.priority === 'core'
-                          ? 'bg-accent-soft text-accent-bright'
-                          : 'bg-surface text-ink-muted'
-                      }`}
-                    >
-                      {rec.priorityLabel}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          rec.priority === 'core'
+                            ? 'bg-accent-soft text-accent-bright'
+                            : 'bg-surface text-ink-muted'
+                        }`}
+                      >
+                        {rec.priorityLabel}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-accent-bright">
+                        <Clock className="h-3 w-3 shrink-0" />
+                        {rec.protocol.timingBadge}
+                      </span>
+                    </div>
                     <p className="mt-1 text-xs font-semibold text-ink">{rec.title}</p>
-                    <p className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] font-semibold text-accent-bright">
-                      <Clock className="h-3 w-3 shrink-0" />
-                      {rec.protocol.timingBadge}
-                    </p>
                   </div>
 
                   {existing && (
                     <button
                       type="button"
                       onClick={() => toggleSupplementEnabled(existing.id)}
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
+                      className={`pressable shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
                         isEnabled
                           ? 'bg-sage-soft text-sage'
                           : 'bg-surface text-ink-muted hover:text-ink'
                       }`}
                     >
-                      {isEnabled ? 'В списке ✓' : '+ В список'}
+                      {isEnabled ? 'В списке' : '+ В список'}
                     </button>
                   )}
                 </div>
-
-                <p className="mt-1 text-[11.5px] leading-snug text-ink-muted">{rec.reason}</p>
 
                 <button
                   type="button"
@@ -163,9 +184,9 @@ export const RecommendationsCard = memo(function RecommendationsCard({
                       prev === rec.supplementId ? null : rec.supplementId,
                     )
                   }
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-accent-bright"
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-ink-muted hover:text-ink"
                 >
-                  <span>Как правильно пить</span>
+                  <span>Протокол приёма</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 transition-transform duration-150 ${
                       expanded ? 'rotate-180' : ''
@@ -175,6 +196,7 @@ export const RecommendationsCard = memo(function RecommendationsCard({
 
                 {expanded && (
                   <div className="animate-reveal mt-2 space-y-1.5 rounded-xl bg-surface p-2.5 text-[11px] leading-snug">
+                    <p className="text-ink-muted">{rec.reason}</p>
                     <p className="text-ink">
                       <strong className="text-accent-bright">Доза: </strong>
                       {rec.protocol.exactDose}
@@ -201,9 +223,9 @@ export const RecommendationsCard = memo(function RecommendationsCard({
             <button
               type="button"
               onClick={onOpenSupplements}
-              className="btn-subtle flex min-h-9 w-full items-center justify-center rounded-xl bg-surface-raised text-xs font-bold text-ink"
+              className="btn-secondary flex min-h-9 w-full items-center justify-center rounded-xl text-xs font-semibold"
             >
-              Открыть весь каталог добавок
+              Все добавки
             </button>
           )}
         </div>

@@ -31,7 +31,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           <button
             type="button"
             onClick={dismissTimerFinished}
-            className="btn-primary shrink-0 rounded-full bg-sage px-4 py-2 text-xs font-semibold text-sage-on"
+            className="btn-primary shrink-0 rounded-full border-transparent bg-sage px-4 py-2 text-xs font-semibold text-sage-on"
           >
             Готово
           </button>

@@ -68,7 +68,7 @@ export function DislikesEditor({ compact = false }: DislikesEditorProps) {
         />
         <button
           type="submit"
-          className="btn-primary flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on"
+          className="btn-primary flex min-h-10 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-semibold"
         >
           <Plus className="h-3.5 w-3.5" />
           Добавить

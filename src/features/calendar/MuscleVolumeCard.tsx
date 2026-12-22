@@ -109,10 +109,7 @@ export const MuscleVolumeCard = memo(function MuscleVolumeCard({
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-ink-muted">
-            Заверши первую тренировку — здесь автоматически появятся лучшие результаты по
-            упражнениям.
-          </p>
+          <p className="text-xs text-ink-muted">Появятся после первой тренировки.</p>
         )}
       </section>
     </div>

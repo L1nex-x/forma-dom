@@ -193,7 +193,7 @@ export function SleepTimeWheelPicker({
         </div>
         {wasClamped && (
           <p className="text-[11px] leading-snug text-ink-muted">
-            Лимит сна 30 мин – 16 ч · скорректируется до {effectiveTime}
+            Лимит 30м – 16ч · до {effectiveTime}
           </p>
         )}
       </div>
@@ -235,7 +235,7 @@ export function SleepTimeWheelPicker({
         <button
           type="button"
           onClick={() => onConfirm(effectiveTime)}
-          className="btn-contrast flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold"
+          className="btn-primary flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold"
         >
           <Check className="h-3.5 w-3.5 stroke-[2.6]" />
           Готово · {effectiveTime}

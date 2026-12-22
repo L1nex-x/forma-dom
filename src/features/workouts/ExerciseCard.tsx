@@ -43,7 +43,6 @@ interface ExerciseCardProps {
   showEyeSafetyHint: boolean;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
-  onStartWorkout: () => void;
   onOpenSwap: () => void;
   getQuickSwapAlternatives?: () => Exercise[];
   onQuickSwapToday?: (newExId: string) => void;
@@ -70,14 +69,14 @@ interface ExerciseCardProps {
 
 const EFFORT_OPTIONS: { id: EffortRating; label: string; activeCls: string }[] = [
   { id: 'easy', label: 'Легко', activeCls: 'bg-sage-soft text-sage' },
-  { id: 'normal', label: 'Оптимально', activeCls: 'bg-accent-soft text-accent-bright' },
+  { id: 'normal', label: 'Норм', activeCls: 'bg-accent-soft text-accent-bright' },
   { id: 'hard', label: 'Тяжело', activeCls: 'bg-terracotta-soft text-terracotta' },
   { id: 'limit', label: 'Предел', activeCls: 'bg-terracotta text-white' },
 ];
 
 const EFFORT_SHORT_LABEL: Record<EffortRating, string> = {
   easy: 'Легко',
-  normal: 'Оптимально',
+  normal: 'Норм',
   hard: 'Тяжело',
   limit: 'Предел',
 };
@@ -141,7 +140,6 @@ export const ExerciseCard = memo(function ExerciseCard({
   showEyeSafetyHint,
   soundEnabled,
   vibrationEnabled,
-  onStartWorkout,
   onOpenSwap,
   getQuickSwapAlternatives,
   onQuickSwapToday,
@@ -386,9 +384,7 @@ export const ExerciseCard = memo(function ExerciseCard({
       {quickSwapOpen && quickSwapList.length > 0 && onQuickSwapToday && (
         <div className="animate-reveal mt-2.5 rounded-2xl bg-surface-raised/85 p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-ink">
-              Заменить на сегодня (из инвентаря)
-            </span>
+            <span className="text-[11px] font-semibold text-ink">Заменить сегодня</span>
             <button
               type="button"
               onClick={() => {
@@ -397,7 +393,7 @@ export const ExerciseCard = memo(function ExerciseCard({
               }}
               className="text-[11px] font-bold text-accent-bright hover:underline"
             >
-              Весь каталог
+              Каталог
             </button>
           </div>
           <div className="mt-2 space-y-1.5">
@@ -433,8 +429,6 @@ export const ExerciseCard = memo(function ExerciseCard({
         </p>
       )}
 
-      <p className="mt-2 text-xs leading-relaxed text-ink-muted">{exercise.shortCue}</p>
-
       {/* 1-тап переход на следующий уровень упражнения (Ступень 4) */}
       {showProgressionHints &&
         progression.action === 'level-up' &&
@@ -450,16 +444,16 @@ export const ExerciseCard = memo(function ExerciseCard({
                   {progression.nextExerciseName}
                 </p>
                 <p className="text-[10.5px] text-ink-muted">
-                  Старт с {progression.nextExerciseStartReps ?? 8} повт. · история сохранится
+                  Старт с {progression.nextExerciseStartReps ?? 8} повт.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => onAcceptLevelUp(progression.nextExerciseId as string)}
-              className="btn-primary shrink-0 rounded-xl bg-accent px-3 py-1.5 text-[11px] font-semibold text-accent-on"
+              className="btn-primary shrink-0 rounded-xl px-3 py-1.5 text-[11px] font-semibold"
             >
-              Новый уровень
+              Уровень выше
             </button>
           </div>
         )}
@@ -479,7 +473,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                   {progression.prevExerciseName}
                 </p>
                 <p className="text-[10.5px] text-ink-muted">
-                  Временно проще · старт с {progression.prevExerciseStartReps ?? 8} повт.
+                  Проще · с {progression.prevExerciseStartReps ?? 8} повт.
                 </p>
               </div>
             </div>
@@ -488,7 +482,7 @@ export const ExerciseCard = memo(function ExerciseCard({
               onClick={() => onAcceptStepDown(progression.prevExerciseId as string)}
               className="btn-subtle shrink-0 rounded-xl bg-surface px-3 py-1.5 text-[11px] font-semibold text-water-bright"
             >
-              Упростить сегодня
+              Упростить
             </button>
           </div>
         )}
@@ -565,7 +559,7 @@ export const ExerciseCard = memo(function ExerciseCard({
           {/* Заголовок таблицы подходов */}
           <div className="grid grid-cols-[2rem_1fr_3.4rem] items-center gap-2 border-b border-line pb-1.5 text-[11px] font-semibold text-ink-subtle">
             <span className="text-center">Сет</span>
-            <span>{exercise.isTimed ? 'Секунды' : 'Повторения и нагрузка'}</span>
+            <span>{exercise.isTimed ? 'Секунды' : 'Повторы'}</span>
             <span className="text-center">Готово</span>
           </div>
 
@@ -590,10 +584,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                     warmupSetDone ? 'text-ink-subtle line-through' : 'text-ink'
                   }`}
                 >
-                  Разминочный · 1×10
-                </p>
-                <p className="truncate text-[10.5px] text-ink-muted">
-                  Лёгкий темп / половина веса · не в статистике
+                  Разминка · 1×10
                 </p>
               </div>
               <button
@@ -798,22 +789,15 @@ export const ExerciseCard = memo(function ExerciseCard({
             <button
               type="button"
               onClick={onJumpNext}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-sage-soft px-3 py-2 text-xs font-semibold text-sage active:scale-[0.97]"
+              className="pressable mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-sage-soft px-3 py-2 text-xs font-semibold text-sage"
             >
-              <ArrowRight className="h-3.5 w-3.5" />К следующему упражнению
+              <ArrowRight className="h-3.5 w-3.5" />
+              Дальше
               <ArrowDown className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onStartWorkout}
-          className="btn-secondary mt-3 flex min-h-10 w-full items-center justify-center rounded-xl px-3 py-2 text-xs font-medium text-ink-muted hover:text-ink"
-        >
-          Открыть и записать подходы
-        </button>
-      )}
+      ) : null}
 
       {/* Раскрывающиеся техника и история — тихо и чисто */}
       <div className="mt-3 space-y-1 border-t border-line pt-2">
@@ -822,12 +806,13 @@ export const ExerciseCard = memo(function ExerciseCard({
           onToggle={(e) => setTechOpen((e.currentTarget as HTMLDetailsElement).open)}
         >
           <summary className="flex min-h-9 items-center justify-between gap-2 text-xs font-semibold text-ink-muted hover:text-ink">
-            <span>Техника и схема движения</span>
+            <span>Техника</span>
             <ChevronDown className="disclosure-chevron h-4 w-4 shrink-0 text-ink-subtle" />
           </summary>
 
           {techOpen && (
             <div className="mt-2.5 space-y-3 pb-1">
+              <p className="text-xs leading-relaxed text-ink-muted">{exercise.shortCue}</p>
               <ExerciseTechniqueSchematic exercise={exercise} />
 
               <div>

@@ -29,10 +29,10 @@ export const ToggleSwitch = memo(function ToggleSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-transform duration-100 active:scale-[0.95] ${trackColor}`}
+      className={`pressable relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 ${trackColor}`}
     >
       <span
-        className={`block h-6 w-6 rounded-full transition-transform duration-150 ${
+        className={`block h-6 w-6 rounded-full transition-transform duration-200 ease-[var(--ease-out)] ${
           checked ? 'translate-x-5' : 'translate-x-0'
         }`}
         style={{ backgroundColor: 'var(--toggle-thumb)' }}

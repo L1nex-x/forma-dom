@@ -27,9 +27,9 @@ const SESSION_EFFORT_OPTIONS: {
   activeCls: string;
 }[] = [
   { id: 'easy', label: 'Легко', activeCls: 'bg-sage text-sage-on' },
-  { id: 'normal', label: 'Оптимально', activeCls: 'bg-accent text-accent-on' },
+  { id: 'normal', label: 'Норм', activeCls: 'bg-accent text-accent-on' },
   { id: 'hard', label: 'Тяжело', activeCls: 'bg-water text-water-on' },
-  { id: 'too-hard', label: 'Слишком тяжело', activeCls: 'bg-terracotta text-white' },
+  { id: 'too-hard', label: 'Предел', activeCls: 'bg-terracotta text-white' },
 ];
 
 /**
@@ -81,22 +81,19 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
     >
       {shown && (
         <div className="space-y-4">
-          <div className="flex items-center gap-3.5 rounded-3xl bg-sage-soft p-4">
-            <span className="animate-check-pop flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sage text-sage-on">
-              <CheckCircle2 className="h-6 w-6" />
+          <div className="flex items-center gap-3 rounded-2xl bg-sage-soft px-3.5 py-2.5">
+            <span className="animate-check-pop flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sage text-sage-on">
+              <CheckCircle2 className="h-4.5 w-4.5" />
             </span>
-            <div className="min-w-0">
-              <p className="font-display text-base font-bold text-ink">
-                {shown.isDeload
-                  ? 'Разгрузка выполнена'
-                  : shown.isRampUp
-                    ? 'Плавный возврат выполнен'
-                    : shown.isPlanB
-                      ? 'План Б выполнен'
-                      : 'Тренировка выполнена'}
-              </p>
-              <p className="mt-0.5 text-xs text-ink-muted">Добавлено в календарь</p>
-            </div>
+            <p className="font-display text-sm font-bold text-ink">
+              {shown.isDeload
+                ? 'Разгрузка выполнена'
+                : shown.isRampUp
+                  ? 'Возврат выполнен'
+                  : shown.isPlanB
+                    ? 'План Б выполнен'
+                    : 'В календаре'}
+            </p>
           </div>
 
           {/* 3 ключевые метрики с одометром через вертикальные hairlines */}
@@ -135,7 +132,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
           {/* 1-тап общая оценка тяжести всей тренировки для автоматической адаптации следующей */}
           {savedLog && !shown.isPlanB && (
             <div className="rounded-3xl bg-surface-raised/70 p-3.5">
-              <p className="text-xs font-semibold text-ink">Как далась тренировка?</p>
+              <p className="text-xs font-semibold text-ink">Ощущение</p>
               <fieldset
                 className="mt-2.5 grid grid-cols-2 gap-1.5 border-0 p-0"
                 aria-label="Общее ощущение от тренировки"
@@ -148,7 +145,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                       type="button"
                       aria-pressed={active}
                       onClick={() => setCompletedWorkoutEffort(shown.logId, opt.id)}
-                      className={`min-h-10 rounded-2xl px-3 py-2 text-xs font-semibold transition-transform duration-100 active:scale-[0.96] ${
+                      className={`pressable min-h-10 rounded-2xl px-3 py-2 text-xs font-semibold ${
                         active ? opt.activeCls : 'bg-surface text-ink-muted hover:text-ink'
                       }`}
                     >
@@ -180,9 +177,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
                   <SlidersHorizontal className="h-4 w-4 shrink-0 text-ink-muted" />
                 )}
                 <div className="min-w-0">
-                  <p className="text-[10.5px] font-bold text-ink-muted">
-                    Что изменится в следующий раз
-                  </p>
+                  <p className="text-[10.5px] font-bold text-ink-muted">В следующий раз</p>
                   <p className="text-xs font-semibold text-ink">{nextPreview.headline}</p>
                 </div>
               </div>
@@ -261,7 +256,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={2}
-              placeholder="Ощущения, запас в подходах..."
+              placeholder="Заметка…"
               className="mt-2 w-full rounded-2xl bg-surface-raised px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
@@ -269,9 +264,9 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
           <button
             type="button"
             onClick={handleDone}
-            className="btn-primary flex min-h-13 w-full items-center justify-center rounded-2xl bg-accent px-5 text-sm font-semibold text-accent-on"
+            className="btn-primary flex min-h-13 w-full items-center justify-center rounded-2xl px-5 text-sm font-semibold"
           >
-            Отлично
+            Готово
           </button>
         </div>
       )}

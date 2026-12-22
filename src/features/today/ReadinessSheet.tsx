@@ -36,12 +36,7 @@ const TIER_BADGE_CLS: Record<DailyReadinessReport['tier'], string> = {
  */
 export function ReadinessSheet({ open, report, onClose }: ReadinessSheetProps) {
   return (
-    <ModalDialog
-      open={open}
-      onClose={onClose}
-      title="Готовность дня"
-      subtitle="На основе сна, тяжести тренировок и восстановления"
-    >
+    <ModalDialog open={open} onClose={onClose} title="Готовность дня">
       <div className="space-y-4">
         <div className="flex items-center gap-4 rounded-3xl bg-surface-raised/70 p-4">
           <ActivityRings

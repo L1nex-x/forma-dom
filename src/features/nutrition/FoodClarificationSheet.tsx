@@ -284,8 +284,7 @@ export function FoodClarificationSheet({
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-[16px] font-bold text-ink">{dishName}</p>
             <p className="mt-0.5 metric-inline text-xs text-ink-muted">
-              Предварительно ~{totals.kcal} ккал · Б {totals.protein} · Ж {totals.fat} · У{' '}
-              {totals.carbs}
+              ~{totals.kcal} ккал · Б {totals.protein} · Ж {totals.fat} · У {totals.carbs}
             </p>
           </div>
           {(onRetake || onGallery) && (
@@ -312,7 +311,7 @@ export function FoodClarificationSheet({
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-[13px] font-semibold text-ink">{q.question}</p>
                   {q.allowMultiple && (
-                    <span className="shrink-0 text-[10.5px] text-ink-subtle">можно несколько</span>
+                    <span className="shrink-0 text-[10.5px] text-ink-subtle">несколько</span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -324,7 +323,7 @@ export function FoodClarificationSheet({
                         type="button"
                         aria-pressed={active}
                         onClick={() => handleToggleOption(q.id, opt.id, q.allowMultiple)}
-                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-transform duration-100 active:scale-[0.96] ${
+                        className={`pressable inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium ${
                           active
                             ? 'border-accent bg-accent-soft text-accent-bright'
                             : 'border-line bg-surface-raised text-ink-muted hover:text-ink'
@@ -341,27 +340,23 @@ export function FoodClarificationSheet({
           })}
         </div>
 
-        <div className="space-y-1.5">
-          <label className="block text-xs font-medium text-ink-muted">
-            Другое уточнение (необязательно)
-            <input
-              type="text"
-              value={freeNote}
-              onChange={(e) => setFreeNote(e.target.value)}
-              placeholder="Без сахара, ложка мёда, 30 г сыра…"
-              className="mt-1.5 min-h-11 w-full rounded-xl border border-line bg-surface-raised px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
-            />
-          </label>
-        </div>
+        <input
+          type="text"
+          value={freeNote}
+          onChange={(e) => setFreeNote(e.target.value)}
+          aria-label="Своё уточнение"
+          placeholder="Своё уточнение: соус, без сахара, вес…"
+          className="min-h-11 w-full rounded-xl border border-line bg-surface-raised px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+        />
 
         <div className="space-y-2 pt-1">
           <button
             type="button"
             onClick={() => void runRefinement()}
-            className="btn-contrast flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
           >
             <Check className="h-4 w-4 stroke-[2.5]" />
-            Рассчитать точный состав
+            Рассчитать
           </button>
           <button
             type="button"
@@ -372,7 +367,7 @@ export function FoodClarificationSheet({
             }}
             className="btn-secondary flex min-h-10 w-full items-center justify-center rounded-2xl px-4 text-xs font-semibold text-ink-muted hover:text-ink"
           >
-            Сразу к разбору ингредиентов
+            Пропустить
           </button>
         </div>
       </div>
@@ -383,14 +378,9 @@ export function FoodClarificationSheet({
   if (step === 'refining') {
     return (
       <div className="space-y-3.5 py-2" aria-busy="true">
-        <div className="surface-card rounded-[20px] p-4">
-          <div className="flex items-center gap-2.5 text-sm font-semibold text-ink">
-            <RefreshCw className="h-4 w-4 animate-spin text-accent-bright" />
-            Пересчитываю состав по ответам…
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Учитываю способ готовки, соусы, добавки и размер порции.
-          </p>
+        <div className="surface-card flex items-center gap-2.5 rounded-[20px] p-4 text-sm font-semibold text-ink">
+          <RefreshCw className="h-4 w-4 animate-spin text-accent-bright" />
+          Пересчитываю состав…
         </div>
         <div className="skeleton-pulse h-16 rounded-[20px]" />
         <div className="skeleton-pulse h-12 rounded-2xl" />
@@ -409,8 +399,7 @@ export function FoodClarificationSheet({
           onClick={() => setStep('questions')}
           className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Изменить ответы
+          <ArrowLeft className="h-3.5 w-3.5" />К вопросам
         </button>
         {(onRetake || onGallery) && (
           <div className="flex items-center gap-2.5 text-[11px] font-medium text-ink-muted">
@@ -441,10 +430,8 @@ export function FoodClarificationSheet({
           <div className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" />
             <div>
-              <p className="font-medium text-ink">Применён базовый расчёт</p>
-              <p className="mt-0.5 text-[11px] text-ink-muted">
-                {refineError ? `${refineError}. ` : ''}Можно поправить граммы вручную.
-              </p>
+              <p className="font-medium text-ink">Локальный расчёт</p>
+              {refineError && <p className="mt-0.5 text-[11px] text-ink-muted">{refineError}</p>}
             </div>
           </div>
           <button
@@ -582,7 +569,7 @@ export function FoodClarificationSheet({
           className="btn-secondary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink"
         >
           <Plus className="h-3.5 w-3.5" />
-          Добавить ингредиент
+          Ингредиент
         </button>
       ) : (
         <div className="surface-card space-y-2 rounded-[20px] p-3">
@@ -652,7 +639,7 @@ export function FoodClarificationSheet({
               onClick={handleAddCustomRow}
               className="btn-primary min-h-9 rounded-xl text-xs font-semibold disabled:opacity-45"
             >
-              Добавить строку
+              Добавить
             </button>
           </div>
         </div>
@@ -663,10 +650,10 @@ export function FoodClarificationSheet({
       <button
         type="button"
         onClick={handleSaveEntry}
-        className="btn-contrast flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
+        className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
       >
         <Check className="h-4 w-4 stroke-[2.6]" />
-        Добавить в дневник · +{totals.kcal} ккал
+        Записать · +{totals.kcal} ккал
       </button>
     </div>
   );

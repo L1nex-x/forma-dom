@@ -115,11 +115,17 @@ export interface ComputedAccentPalette {
   accentBright: string;
   accentSoft: string;
   accentOn: string;
+  btnPrimaryBg: string;
+  btnPrimaryBgHover: string;
+  btnPrimaryBgActive: string;
+  btnPrimaryBorder: string;
+  btnPrimaryInk: string;
 }
 
 /**
  * Автоматически рассчитывает контрастный текст (--accent-on по WCAG),
- * читаемый оттенок (--accent-bright) и мягкую подложку (--accent-soft) для любого RGB-цвета.
+ * читаемый оттенок (--accent-bright), мягкую подложку (--accent-soft)
+ * и спокойную матовую главную кнопку (--btn-primary-*) для любого RGB-цвета.
  */
 export function computeCustomAccentTokens(
   hex: string,
@@ -134,30 +140,62 @@ export function computeCustomAccentTokens(
 
   const white: RgbColor = { r: 242, g: 243, b: 245 };
   const darkBase: RgbColor = { r: 14, g: 16, b: 20 };
+  const darkSurface: RgbColor = { r: 21, g: 24, b: 32 };
   const lightBase: RgbColor = { r: 246, g: 247, b: 250 };
+  const lightInkDark: RgbColor = { r: 20, g: 24, b: 33 };
 
   if (isLightTheme) {
-    // На светлом фоне текст --accent-bright должен быть достаточно тёмным и контрастным
+    // На светлом фоне текст --accent-bright и Primary CTA должны быть достаточно глубокими (WCAG AA)
     const darkMix = lum > 0.52 ? 0.54 : lum > 0.26 ? 0.38 : 0.16;
     const brightRgb = mixRgb(baseRgb, darkBase, darkMix);
     const softRgb = mixRgb(lightBase, baseRgb, 0.16);
+
+    const ctaDarkMix = lum > 0.5 ? 0.54 : lum > 0.28 ? 0.36 : 0.18;
+    const btnBg = mixRgb(baseRgb, lightInkDark, ctaDarkMix);
+    const btnHover = mixRgb(baseRgb, lightInkDark, Math.max(0.08, ctaDarkMix - 0.08));
+    const btnActive = mixRgb(baseRgb, lightInkDark, Math.min(0.68, ctaDarkMix + 0.1));
+    const btnBorder = mixRgb(btnBg, lightInkDark, 0.16);
+
     return {
       accent: baseHex,
       accentBright: rgbToHex(brightRgb),
       accentSoft: rgbToHex(softRgb),
       accentOn,
+      btnPrimaryBg: rgbToHex(btnBg),
+      btnPrimaryBgHover: rgbToHex(btnHover),
+      btnPrimaryBgActive: rgbToHex(btnActive),
+      btnPrimaryBorder: rgbToHex(btnBorder),
+      btnPrimaryInk: '#ffffff',
     };
   }
 
-  // На тёмном фоне: гарантируем высокий контраст --accent-bright даже для глубоких синих/фиолетовых оттенков
+  // На тёмном фоне: гарантируем высокий контраст --accent-bright и матовой кнопки (≥ 5.5:1 с #F2F3F5)
   const whiteMix = lum < 0.14 ? 0.44 : lum < 0.28 ? 0.3 : lum < 0.45 ? 0.18 : 0;
   const brightRgb = whiteMix > 0 ? mixRgb(baseRgb, white, whiteMix) : baseRgb;
   const softRgb = mixRgb(darkBase, baseRgb, 0.15);
+
+  // Доля акцента в матовой кнопке подстраивается под яркость выбранного RGB (никогда не выцветает в белую плашку)
+  const accentRatio = lum > 0.52 ? 0.28 : lum > 0.32 ? 0.36 : lum < 0.05 ? 0.26 : 0.42;
+  const anchorSurface: RgbColor = lum < 0.05 ? { r: 34, g: 39, b: 51 } : darkSurface;
+  const btnBg = mixRgb(anchorSurface, baseRgb, accentRatio);
+  const btnHover = mixRgb(anchorSurface, baseRgb, Math.min(0.52, accentRatio + 0.07));
+  const btnActive = mixRgb(anchorSurface, baseRgb, Math.max(0.18, accentRatio - 0.07));
+  const btnBorder = mixRgb(
+    anchorSurface,
+    lum < 0.05 ? white : baseRgb,
+    lum < 0.05 ? 0.18 : Math.min(0.58, accentRatio + 0.14),
+  );
+
   return {
     accent: baseHex,
     accentBright: rgbToHex(brightRgb),
     accentSoft: rgbToHex(softRgb),
     accentOn,
+    btnPrimaryBg: rgbToHex(btnBg),
+    btnPrimaryBgHover: rgbToHex(btnHover),
+    btnPrimaryBgActive: rgbToHex(btnActive),
+    btnPrimaryBorder: rgbToHex(btnBorder),
+    btnPrimaryInk: '#f2f3f5',
   };
 }
 
@@ -171,6 +209,11 @@ export function applyCustomAccentCss(hex: string | null | undefined, isLightThem
     root.style.removeProperty('--accent-bright');
     root.style.removeProperty('--accent-soft');
     root.style.removeProperty('--accent-on');
+    root.style.removeProperty('--btn-primary-bg');
+    root.style.removeProperty('--btn-primary-bg-hover');
+    root.style.removeProperty('--btn-primary-bg-active');
+    root.style.removeProperty('--btn-primary-border');
+    root.style.removeProperty('--btn-primary-ink');
     root.removeAttribute('data-custom-accent');
     invalidateParticlePalette();
     return;
@@ -181,6 +224,11 @@ export function applyCustomAccentCss(hex: string | null | undefined, isLightThem
   root.style.setProperty('--accent-bright', tokens.accentBright);
   root.style.setProperty('--accent-soft', tokens.accentSoft);
   root.style.setProperty('--accent-on', tokens.accentOn);
+  root.style.setProperty('--btn-primary-bg', tokens.btnPrimaryBg);
+  root.style.setProperty('--btn-primary-bg-hover', tokens.btnPrimaryBgHover);
+  root.style.setProperty('--btn-primary-bg-active', tokens.btnPrimaryBgActive);
+  root.style.setProperty('--btn-primary-border', tokens.btnPrimaryBorder);
+  root.style.setProperty('--btn-primary-ink', tokens.btnPrimaryInk);
   root.setAttribute('data-custom-accent', 'true');
   invalidateParticlePalette();
 }

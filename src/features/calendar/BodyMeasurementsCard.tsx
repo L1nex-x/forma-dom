@@ -226,11 +226,7 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
           })}
         </div>
       ) : (
-        !formOpen && (
-          <p className="text-xs text-ink-muted">
-            Пока пусто — фиксируй грудь, плечи, бицепс, талию, бедро или икру раз в 2–4 недели.
-          </p>
-        )
+        !formOpen && <p className="text-xs text-ink-muted">Пока нет замеров.</p>
       )}
 
       {/* Мини-график динамики выбранной зоны (появляется при ≥ 2 замерах этой зоны) */}
@@ -306,7 +302,7 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
           </div>
           <button
             type="submit"
-            className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-xs font-semibold text-accent-on"
+            className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl px-3 text-xs font-semibold"
           >
             Сохранить
           </button>

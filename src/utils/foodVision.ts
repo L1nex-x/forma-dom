@@ -958,16 +958,16 @@ const TWO_STEP_PHOTO_PROMPT = `${PHOTO_SYSTEM_PROMPT}
 
 ДОПОЛНИТЕЛЬНО ДЛЯ "dish_photo" (если "isEdible": true):
 - Верни предварительный поэлементный разбор в "ingredients" (2–8 строк: name, grams, isLiquid, kcal, protein, fat, carbs — строго целые/десятые числа именно для этой порции).
-- Верни "questions": 2–4 КОНКРЕТНЫХ коротких вопроса именно про это блюдо (не общих фраз!), которые реально влияют на калораж: скрытое масло/способ готовки, соусы/сыр/сахар, начинка/мясо, точный размер порции.
-  * У каждого вопроса: id (латиницей), question (короткий русский вопрос до 72 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 коротких варианта ответа: id, label до 36 символов, isDefault: boolean).
+- Верни "questions": 2–4 КОНКРЕТНЫХ сжатых вопроса именно про это блюдо (без вводных слов!), которые реально влияют на калораж: масло/готовка, соус/сыр/сахар, начинка/мясо, размер порции.
+  * У каждого вопроса: id (латиницей), question (сверхкороткий русский вопрос 2–5 слов, до 38 символов, напр. «Как готовили?»), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 коротких чипа по 1–2 слова, до 22 символов, напр. «Чуть масла», isDefault: boolean).
   * Для "order_screenshot" верни "questions": [] и "ingredients": [].`;
 
 const TWO_STEP_TEXT_PROMPT = `Ты — точный нутрициолог. Пользователь вписал название блюда или короткое описание приёма пищи.
-1. Проверь съедобность: если это не еда, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 90 символов).
-2. Если это еда — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (короткий комментарий до 100 символов).
+1. Проверь съедобность: если это не еда, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 70 символов).
+2. Если это еда — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (пустая строка или сверхкороткая пометка до 60 символов).
 3. Разбери блюдо на 2–8 базовых ингредиентов в "ingredients" (name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной стандартной порции).
-4. Сформулируй 2–4 конкретных уточняющих вопроса именно про это блюдо в "questions" (состав/мясо, масло/способ готовки, соус/заправка/сахар, размер порции).
-   У каждого вопроса: id, question (до 72 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 варианта: id, label до 36 символов, isDefault: boolean).
+4. Сформулируй 2–4 сжатых вопроса именно про это блюдо в "questions" (мясо/начинка, масло/готовка, соус/сахар, порция).
+   У каждого вопроса: id, question (2–5 слов, до 38 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 чипа по 1–2 слова, до 22 символов, isDefault: boolean).
 Верни СТРОГО валидный JSON без markdown-обёрток.`;
 
 function withPer100(item: DishIngredientBreakdownItem): DishIngredientBreakdownItem {
@@ -1068,36 +1068,36 @@ function buildDefaultQuestions(): FoodClarificationQuestion[] {
   return [
     {
       id: 'cooking_oil',
-      question: 'Как готовилось блюдо?',
+      question: 'Как готовили?',
       category: 'cooking',
       allowMultiple: false,
       options: [
-        { id: 'boiled_baked', label: 'Варилось / запекалось', isDefault: true },
-        { id: 'pan_little', label: 'Жарилось (чуть масла)' },
-        { id: 'pan_rich', label: 'Жарилось щедро / во фритюре' },
+        { id: 'boiled_baked', label: 'Варка / духовка', isDefault: true },
+        { id: 'pan_little', label: 'Чуть масла' },
+        { id: 'pan_rich', label: 'Много масла' },
       ],
     },
     {
       id: 'sauces_extras',
-      question: 'Есть ли соус, сыр или добавки?',
+      question: 'Добавки?',
       category: 'sauce',
       allowMultiple: true,
       options: [
         { id: 'none', label: 'Без добавок', isDefault: true },
-        { id: 'sauce', label: 'Майонез / соус' },
-        { id: 'sour_cream', label: 'Сметана / сливки' },
+        { id: 'sauce', label: 'Соус' },
+        { id: 'sour_cream', label: 'Сметана' },
         { id: 'cheese', label: 'Сыр' },
       ],
     },
     {
       id: 'portion_size',
-      question: 'Оцени размер порции',
+      question: 'Порция?',
       category: 'portion',
       allowMultiple: false,
       options: [
-        { id: 'small', label: 'Небольшая (≈0,75×)' },
-        { id: 'medium', label: 'Обычная (×1)', isDefault: true },
-        { id: 'large', label: 'Большая (≈1,3×)' },
+        { id: 'small', label: 'Малая ×0,75' },
+        { id: 'medium', label: 'Обычная', isDefault: true },
+        { id: 'large', label: 'Большая ×1,3' },
       ],
     },
   ];
@@ -1543,7 +1543,7 @@ export function buildLocalFallbackBreakdown(params: {
   const sums = sumIngredientsBreakdown(safeItems);
   return {
     dishName: params.dishName,
-    note: 'Расчёт применён локально — при необходимости поправь граммы ниже.',
+    note: undefined,
     confidence: 'medium',
     ingredientsBreakdown: safeItems,
     ...sums,
