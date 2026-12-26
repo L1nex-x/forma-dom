@@ -12,7 +12,8 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "check": "biome check .",
     "test:weekday": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/weekday-selection.test.ts'); } finally { await s.close(); }\"",
-    "test:migration": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/migration-v17.test.ts'); } finally { await s.close(); }\""
+    "test:migration": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/migration-v17.test.ts'); } finally { await s.close(); }\"",
+    "test:schematics": "node --input-type=module -e \"import { createServer } from 'vite'; const s = await createServer({ logLevel: 'silent', server: { middlewareMode: true } }); try { await s.ssrLoadModule('/tests/schematics-validator.test.ts'); } finally { await s.close(); }\""
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^8.0.1",

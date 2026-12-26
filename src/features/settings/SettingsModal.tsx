@@ -174,11 +174,12 @@ export const SettingsModal = memo(function SettingsModal({
       }}
       title="Настройки"
       subtitle={`Форма v${runningVersion}`}
+      flushTop
     >
       {() => (
         <div className="space-y-4">
-          {/* Липкий переключатель 3 разделов настроек (всегда под пальцем при прокрутке) */}
-          <div className="sticky top-0 z-20 -mx-5 border-b border-line/70 bg-surface px-5 pt-0.5 pb-2.5">
+          {/* Липкий переключатель 3 разделов настроек — прижат вплотную (0px) к верху скролла */}
+          <div data-sticky-tabs="settings" className="sticky top-0 z-20 -mx-5 bg-surface px-5 pt-1">
             <SegmentedControl
               options={SETTINGS_TABS}
               value={section}
