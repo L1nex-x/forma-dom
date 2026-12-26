@@ -34,7 +34,6 @@ function AppShell() {
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [workoutVisitNonce, setWorkoutVisitNonce] = useState(0);
   const [nutritionTab, setNutritionTab] = useState<NutritionTab>('log');
-  const [nutritionFocusSignal, setNutritionFocusSignal] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [profileSheetMounted, setProfileSheetMounted] = useState(false);
@@ -200,15 +199,6 @@ function AppShell() {
     [state.activeSession, syncTodayKey],
   );
 
-  const handleOpenFreeFood = useCallback(() => {
-    startTransition(() => {
-      setNutritionTab('log');
-      setNutritionFocusSignal((n) => n + 1);
-      setActiveTab('nutrition');
-    });
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  }, []);
-
   const handleOpenPhotoScanner = useCallback((file?: File) => {
     setPhotoScannerFile(file ?? null);
     setPhotoScannerOpen(true);
@@ -311,7 +301,6 @@ function AppShell() {
                 onGoToWorkout={handleGoToWorkout}
                 onGoToRestDay={handleGoToRestDay}
                 onGoToTab={handleSelectTab}
-                onOpenFreeFood={handleOpenFreeFood}
                 onOpenPhotoScanner={handleOpenPhotoScanner}
               />
             )}
@@ -328,7 +317,7 @@ function AppShell() {
               <NutritionPage
                 subTab={nutritionTab}
                 onSelectSubTab={setNutritionTab}
-                focusSignal={nutritionFocusSignal}
+                focusSignal={0}
                 onOpenPhotoScanner={handleOpenPhotoScanner}
               />
             )}

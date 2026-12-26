@@ -1,10 +1,11 @@
-import { Camera, Dumbbell, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Camera, Plus, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import type { EquipmentCategory } from '../../types/app';
 import { EQUIPMENT_CATEGORY_LABELS, EQUIPMENT_CATEGORY_ORDER } from '../../utils/programBuilder';
 import { EquipmentCameraModal } from './EquipmentCameraModal';
+import { EquipmentItemRow } from './EquipmentItemRow';
 
 interface EquipmentInventorySheetProps {
   open: boolean;
@@ -23,7 +24,7 @@ export function EquipmentInventorySheet({
   onClose,
   onOpenProgramGenerator,
 }: EquipmentInventorySheetProps) {
-  const { state, addEquipmentItem, removeEquipmentItem } = useApp();
+  const { state, addEquipmentItem, updateEquipmentItem, removeEquipmentItem } = useApp();
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraMounted, setCameraMounted] = useState(false);
 
@@ -37,7 +38,7 @@ export function EquipmentInventorySheet({
 
   const parseKg = (raw: string): number | undefined => {
     const v = Number.parseFloat(raw.replace(',', '.'));
-    return Number.isFinite(v) && v >= 0.5 && v <= 300 ? Math.round(v * 2) / 2 : undefined;
+    return Number.isFinite(v) && v >= 0.5 && v <= 300 ? Math.round(v * 10) / 10 : undefined;
   };
 
   const handleAddManual = (e: React.FormEvent) => {
@@ -177,46 +178,17 @@ export function EquipmentInventorySheet({
             </form>
           )}
 
-          {/* Список реального инвентаря */}
+          {/* Список реального инвентаря с прямым редактированием веса и параметров */}
           <ul className="divide-y divide-line border-y border-line">
-            {state.equipmentInventory.map((item) => {
-              const weightBadge =
-                item.isAdjustable && item.maxWeightKg
-                  ? `${item.minWeightKg ?? Math.max(1, Math.round(item.maxWeightKg * 0.4))}–${item.maxWeightKg} кг`
-                  : item.weightKg
-                    ? `${item.weightKg} кг`
-                    : null;
-              return (
-                <li key={item.id} className="flex items-center justify-between gap-2.5 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-raised text-accent-bright">
-                      <Dumbbell className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-ink">{item.name}</p>
-                      <p className="mt-0.5 truncate text-[11px] text-ink-muted">
-                        {EQUIPMENT_CATEGORY_LABELS[item.category]}
-                        {weightBadge && (
-                          <span className="metric-inline font-bold text-ink"> · {weightBadge}</span>
-                        )}
-                        {item.quantity === 2 && ' · пара'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {item.category !== 'bodyweight' && (
-                    <button
-                      type="button"
-                      onClick={() => removeEquipmentItem(item.id)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:text-terracotta"
-                      aria-label={`Удалить ${item.name}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
+            {state.equipmentInventory.map((item) => (
+              <li key={item.id}>
+                <EquipmentItemRow
+                  item={item}
+                  onUpdate={updateEquipmentItem}
+                  onRemove={removeEquipmentItem}
+                />
+              </li>
+            ))}
           </ul>
 
           {onOpenProgramGenerator && (

@@ -26,6 +26,7 @@ import {
   getSleepQualityMeta,
   getSleepStepLimits,
   hasMainSleepInterval,
+  MAX_NAP_HOURS,
   MAX_NAP_MINUTES,
   MIN_NAP_MINUTES,
   minutesToTimeHHMM,
@@ -208,8 +209,8 @@ export function SleepTrackerModal({
   const napMins = napMinutes % 60;
 
   const setNapHours = (nextH: number) => {
-    const clampedH = Math.max(0, Math.min(6, nextH));
-    const candidate = clampedH * 60 + (clampedH === 6 ? 0 : napMins);
+    const clampedH = Math.max(0, Math.min(MAX_NAP_HOURS, nextH));
+    const candidate = clampedH * 60 + (clampedH === MAX_NAP_HOURS ? 0 : napMins);
     setNapMinutes(clampNapMinutes(candidate < MIN_NAP_MINUTES ? 5 : candidate));
   };
 
@@ -217,7 +218,7 @@ export function SleepTrackerModal({
     let h = napHours;
     let m = nextM;
     if (m >= 60) {
-      h = Math.min(6, h + 1);
+      h = Math.min(MAX_NAP_HOURS, h + 1);
       m = 0;
     } else if (m < 0) {
       if (h > 0) {
@@ -227,7 +228,7 @@ export function SleepTrackerModal({
         m = MIN_NAP_MINUTES;
       }
     }
-    const candidate = h * 60 + (h === 6 ? 0 : m);
+    const candidate = h * 60 + (h === MAX_NAP_HOURS ? 0 : m);
     setNapMinutes(clampNapMinutes(candidate));
   };
 
@@ -552,7 +553,7 @@ export function SleepTrackerModal({
                     </span>
                     <button
                       type="button"
-                      disabled={napHours >= 6}
+                      disabled={napHours >= MAX_NAP_HOURS}
                       onClick={() => setNapHours(napHours + 1)}
                       aria-label="Увеличить часы досыпа"
                       className="btn-outline flex h-10 w-10 items-center justify-center rounded-full text-ink disabled:opacity-35"

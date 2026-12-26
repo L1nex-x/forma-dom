@@ -6,6 +6,8 @@ interface ModalDialogProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
+  /** Убирает верхний padding скролл-тела, чтобы sticky-вкладки прилипали вплотную (0px) без зазора */
+  flushTop?: boolean;
   children: ReactNode | (() => ReactNode);
 }
 
@@ -43,7 +45,14 @@ function supportsTopLayerExit(): boolean {
  * — сохраняет children в DOM до окончания exit-анимации (0 резких исчезновений!);
  * — при закрытом состоянии не держит тяжёлое дерево в DOM.
  */
-export function ModalDialog({ open, onClose, title, subtitle, children }: ModalDialogProps) {
+export function ModalDialog({
+  open,
+  onClose,
+  title,
+  subtitle,
+  flushTop = false,
+  children,
+}: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const unmountTimerRef = useRef<number | null>(null);
@@ -191,12 +200,12 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       {/* Ручка Bottom Sheet */}
-      <div className="flex justify-center pt-2.5 pb-1" aria-hidden="true">
+      <div className="flex shrink-0 justify-center pt-2.5 pb-1" aria-hidden="true">
         <span className="h-1 w-10 rounded-full bg-line-strong" />
       </div>
 
       {/* Шапка шторки */}
-      <div className="flex items-start justify-between gap-3 border-b border-line px-5 pt-1.5 pb-3.5">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 pt-1.5 pb-3.5">
         <div className="min-w-0 flex-1">
           <h1
             id={titleId}
@@ -219,7 +228,10 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
       </div>
 
       {/* Скроллируемое тело — остаётся в DOM до конца exit-анимации */}
-      <div ref={bodyRef} className="safe-bottom-sheet overflow-y-auto px-5 pt-4">
+      <div
+        ref={bodyRef}
+        className={`safe-bottom-sheet overflow-y-auto px-5 ${flushTop ? 'pt-0' : 'pt-4'}`}
+      >
         {mounted ? (typeof children === 'function' ? children() : children) : null}
       </div>
     </dialog>

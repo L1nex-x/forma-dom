@@ -5,6 +5,7 @@ import {
   migrateState,
   parseBackupJson,
 } from '../src/storage/storage';
+import { computeGearRecommendations } from '../src/utils/gearAdvisor';
 import {
   classifyDrinkCategory,
   computeDrinkHydrationMl,
@@ -313,6 +314,16 @@ assert.ok(afterDelete1);
 assert.equal(afterDelete1.naps?.length, 1);
 assert.equal(afterDelete1.durationMinutes, 465);
 
+// Досып длиннее 6 часов (снят лимит 360 мин — до 24ч, суммарный сон не обрезается)
+const longNapWithNight = addNapToSleepLog(baseNight, 510, '15:30'); // 7ч 15м + 8ч 30м = 945 мин
+assert.equal(getNapsMinutes(longNapWithNight), 510);
+assert.equal(longNapWithNight.durationMinutes, 945);
+assert.equal(formatSleepFormula(longNapWithNight), '7ч 15м + 8ч 30м');
+
+const longNapOnly = addNapToSleepLog(null, 510, '15:30');
+assert.equal(longNapOnly.durationMinutes, 510);
+assert.equal(formatSleepFormula(longNapOnly), 'Досып 8ч 30м');
+
 // Досып без записанного ночного сна
 const napOnly = addNapToSleepLog(null, 40, '15:00');
 assert.equal(napOnly.bedTime, '');
@@ -345,6 +356,10 @@ const v18Raw = {
       ...v17Raw.dailyLogs['2026-12-20']!,
       sleep: napOnly,
     },
+    '2026-12-25': {
+      ...v17Raw.dailyLogs['2026-12-20']!,
+      sleep: longNapWithNight,
+    },
   },
 };
 const parsedV18 = parseBackupJson(JSON.stringify(v18Raw));
@@ -353,6 +368,8 @@ assert.equal(parsedV18.state?.schemaVersion, 18);
 assert.equal(parsedV18.state?.dailyLogs['2026-12-22']?.sleep?.durationMinutes, 510);
 assert.equal(parsedV18.state?.dailyLogs['2026-12-22']?.sleep?.naps?.length, 2);
 assert.equal(parsedV18.state?.dailyLogs['2026-12-23']?.sleep?.durationMinutes, 40);
+assert.equal(parsedV18.state?.dailyLogs['2026-12-25']?.sleep?.durationMinutes, 945);
+assert.equal(parsedV18.state?.dailyLogs['2026-12-25']?.sleep?.naps?.[0]?.durationMinutes, 510);
 assert.equal(
   parsedV18.state?.supplements.find((s) => s.id === 'supp-custom-collagen')?.color,
   'plum',
@@ -510,5 +527,52 @@ assert.equal(day24.freeFoodEntries[0]?.hydrationMl, undefined);
 assert.equal(day24.freeFoodEntries[1]?.hydrationMl, 240);
 assert.equal(day24.freeFoodEntries[2]?.hydrationMl, undefined);
 assert.equal(rollbackWaterMl(day24.waterMl, day24.freeFoodEntries[1]?.hydrationMl), 1000);
+
+// 10. Редактирование веса существующего инвентаря (3 кг -> 4.5 кг / 14 кг) и обновление рекомендаций
+const gearBackup = {
+  ...v18Raw,
+  equipmentInventory: [
+    {
+      id: 'eq-db-custom',
+      name: 'Гантели',
+      category: 'dumbbell' as const,
+      weightKg: 4.5,
+      isAdjustable: false,
+      quantity: 2 as const,
+    },
+    {
+      id: 'eq-bw',
+      name: 'Свой вес',
+      category: 'bodyweight' as const,
+      isAdjustable: false,
+      quantity: 1 as const,
+    },
+  ],
+};
+const parsedGear = parseBackupJson(JSON.stringify(gearBackup));
+assert.equal(parsedGear.error, undefined);
+assert.ok(parsedGear.state);
+const editedDb = parsedGear.state.equipmentInventory.find((i) => i.id === 'eq-db-custom');
+assert.equal(editedDb?.weightKg, 4.5);
+assert.equal(editedDb?.quantity, 2);
+
+// Проверяем, что изменение веса в equipmentInventory сразу влияет на рекомендации gearAdvisor
+const lightGearRecs = computeGearRecommendations(parsedGear.state);
+assert.ok(
+  lightGearRecs.some((r) => r.id === 'adjustable-dumbbells'),
+  'Light 4.5 kg dumbbells should trigger heavier plates recommendation',
+);
+const heavyGearState = {
+  ...parsedGear.state,
+  equipmentInventory: parsedGear.state.equipmentInventory.map((i) =>
+    i.id === 'eq-db-custom' ? { ...i, weightKg: 14, maxWeightKg: undefined } : i,
+  ),
+};
+const heavyGearRecs = computeGearRecommendations(heavyGearState);
+assert.equal(
+  heavyGearRecs.some((r) => r.id === 'adjustable-dumbbells'),
+  false,
+  'Upgraded 14 kg pair should immediately satisfy dumbbell weight target',
+);
 
 console.log('ALL_MIGRATION_V18_AND_SLEEP_MATH_TESTS_PASSED');

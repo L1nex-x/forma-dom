@@ -44,7 +44,7 @@ import {
   FITNESS_GOAL_ORDER,
   getLatestWeightKg,
 } from '../../utils/autoNorms';
-import { EQUIPMENT_CATEGORY_LABELS } from '../../utils/programBuilder';
+import { EquipmentItemRow } from '../workouts/EquipmentItemRow';
 
 export type BodyProfileTab = 'body' | 'experience' | 'gear';
 
@@ -87,7 +87,8 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
   onOpenInventory,
   onOpenProgramGenerator,
 }: BodyProfileSheetProps) {
-  const { state, todayKey, addWeightEntry, updateProfile, resetProfile } = useApp();
+  const { state, todayKey, addWeightEntry, updateProfile, resetProfile, updateEquipmentItem } =
+    useApp();
   const profile = state.profile;
   const bg = profile.athleticBackground ?? createEmptyAthleticBackground();
 
@@ -188,11 +189,20 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
   const subtitleText = `${FITNESS_GOAL_META[profile.goal ?? 'tone'].shortLabel} · ${currentWeightKg.toFixed(1).replace('.', ',')} кг · ${profile.heightCm} см`;
 
   return (
-    <ModalDialog open={open} onClose={onClose} title="Профиль тела" subtitle={subtitleText}>
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      title="Профиль тела"
+      subtitle={subtitleText}
+      flushTop
+    >
       {() => (
         <div className="space-y-4">
-          {/* Липкий сегментный переключатель 3 разделов */}
-          <div className="sticky top-0 z-20 -mx-5 border-b border-line/70 bg-surface px-5 pt-0.5 pb-2.5">
+          {/* Липкий сегментный переключатель 3 разделов — прижат вплотную (0px) к верху скролла */}
+          <div
+            data-sticky-tabs="body-profile"
+            className="sticky top-0 z-20 -mx-5 bg-surface px-5 pt-1"
+          >
             <SegmentedControl
               options={PROFILE_TABS}
               value={tab}
@@ -762,27 +772,15 @@ export const BodyProfileSheet = memo(function BodyProfileSheet({
                 {state.equipmentInventory.length > 0 ? (
                   <div className="space-y-1.5">
                     {state.equipmentInventory.map((item) => (
-                      <div
+                      <EquipmentItemRow
                         key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-ink">{item.name}</p>
-                          <p className="text-[10.5px] text-ink-muted">
-                            {EQUIPMENT_CATEGORY_LABELS[item.category]} ·{' '}
-                            {item.quantity === 2 ? 'пара' : '1 шт'}
-                          </p>
-                        </div>
-                        {item.isAdjustable && item.minWeightKg && item.maxWeightKg ? (
-                          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 metric-inline text-[11px] font-semibold text-accent-bright">
-                            {item.minWeightKg}–{item.maxWeightKg} кг
-                          </span>
-                        ) : item.weightKg ? (
-                          <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 metric-inline text-[11px] font-semibold text-accent-bright">
-                            {item.weightKg} кг
-                          </span>
-                        ) : null}
-                      </div>
+                        item={item}
+                        variant="card"
+                        onUpdate={(id, patch) => {
+                          updateEquipmentItem(id, patch);
+                          setChangedHint(true);
+                        }}
+                      />
                     ))}
                   </div>
                 ) : (

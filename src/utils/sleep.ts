@@ -4,7 +4,8 @@ export const DEFAULT_SLEEP_TARGET_MINUTES = 480;
 export const MIN_SLEEP_MINUTES = 30;
 export const MAX_SLEEP_MINUTES = 960;
 export const MIN_NAP_MINUTES = 5;
-export const MAX_NAP_MINUTES = 360;
+export const MAX_NAP_MINUTES = 1440;
+export const MAX_NAP_HOURS = Math.floor(MAX_NAP_MINUTES / 60);
 export const MAX_NAPS_PER_DAY = 8;
 
 export const NAP_QUICK_PRESETS: readonly number[] = [20, 30, 45, 60, 90];

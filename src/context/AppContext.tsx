@@ -2120,11 +2120,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateEquipmentItem = useCallback(
     (id: string, patch: Partial<Omit<EquipmentItem, 'id'>>) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      const normKg = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 300
+          ? Math.round(v * 10) / 10
+          : undefined;
+
       setState((prev) => ({
         ...prev,
-        equipmentInventory: prev.equipmentInventory.map((item) =>
-          item.id === id ? { ...item, ...patch } : item,
-        ),
+        equipmentInventory: prev.equipmentInventory.map((item) => {
+          if (item.id !== id) return item;
+          const nextName =
+            typeof patch.name === 'string' && patch.name.trim()
+              ? patch.name.trim().slice(0, 64)
+              : item.name;
+          const nextAdjustable =
+            patch.isAdjustable !== undefined ? Boolean(patch.isAdjustable) : item.isAdjustable;
+          const nextQuantity: 1 | 2 =
+            patch.quantity !== undefined ? (patch.quantity === 2 ? 2 : 1) : item.quantity;
+          const nextWeightKg = 'weightKg' in patch ? normKg(patch.weightKg) : item.weightKg;
+          const nextMinWeightKg = nextAdjustable
+            ? 'minWeightKg' in patch
+              ? normKg(patch.minWeightKg)
+              : item.minWeightKg
+            : undefined;
+          const nextMaxWeightKg = nextAdjustable
+            ? 'maxWeightKg' in patch
+              ? normKg(patch.maxWeightKg)
+              : item.maxWeightKg
+            : undefined;
+          return {
+            ...item,
+            ...patch,
+            name: nextName,
+            quantity: nextQuantity,
+            isAdjustable: nextAdjustable,
+            weightKg: nextAdjustable ? (nextMaxWeightKg ?? nextWeightKg) : nextWeightKg,
+            minWeightKg: nextMinWeightKg,
+            maxWeightKg: nextMaxWeightKg,
+          };
+        }),
       }));
     },
     [],

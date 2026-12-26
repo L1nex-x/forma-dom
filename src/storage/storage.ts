@@ -812,7 +812,7 @@ function normalizeEquipmentInventory(raw: unknown): EquipmentItem[] {
       obj.category && VALID_EQUIPMENT_CATEGORIES.includes(obj.category) ? obj.category : 'other';
     const optKg = (v: unknown) =>
       typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 300
-        ? Math.round(v * 2) / 2
+        ? Math.round(v * 10) / 10
         : undefined;
     out.push({
       id:

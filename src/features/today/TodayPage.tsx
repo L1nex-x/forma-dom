@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { calculateDailyNutritionTotals, MEAL_PLAN_ORDER, MEAL_PLANS } from '../../data/nutrition';
+import { calculateDailyNutritionTotals, MEAL_PLANS } from '../../data/nutrition';
 import {
   getSupplementColorMeta,
   getSupplementTimingDetail,
@@ -34,7 +34,7 @@ import { ActivityRings } from '../../design-system/ActivityRings';
 import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
-import { WaterDropIcon } from '../../design-system/WaterDropIcon';
+import { WaterFillVessel } from '../../design-system/WaterDropIcon';
 import type { SupplementItem, TabId, WorkoutId } from '../../types/app';
 import { getLatestWeightKg, getTodayAutoWaterNorm } from '../../utils/autoNorms';
 import {
@@ -67,7 +67,6 @@ interface TodayPageProps {
   onGoToWorkout: (workoutId: WorkoutId) => void;
   onGoToRestDay: (weekdayIndex: number) => void;
   onGoToTab: (tab: TabId) => void;
-  onOpenFreeFood: () => void;
   onOpenPhotoScanner: (file?: File) => void;
 }
 
@@ -77,7 +76,6 @@ export function TodayPage({
   onGoToWorkout,
   onGoToRestDay,
   onGoToTab,
-  onOpenFreeFood,
   onOpenPhotoScanner,
 }: TodayPageProps) {
   const {
@@ -96,7 +94,6 @@ export function TodayPage({
     togglePlanB,
     toggleSickMode,
     setRampUpRemaining,
-    setMealPlan,
     startWorkout,
     markWeeklyReviewViewed,
   } = useApp();
@@ -753,59 +750,69 @@ export function TodayPage({
         </section>
       )}
 
-      {/* ==================== 4. ОТКРЫТАЯ СЕКЦИЯ ВОДЫ (КОНЦЕПТ B) ==================== */}
+      {/* ==================== 4. ОТКРЫТАЯ СЕКЦИЯ ВОДЫ (КОНЦЕПТ B + НАПОЛНЯЮЩАЯСЯ КАПЛЯ) ==================== */}
       <section className="card-contain border-b border-line py-5">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink-muted">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setWaterModalOpen(true)}
+              aria-label={`Уровень воды: ${Math.round(waterProgress * 100)}%. Нажми для точного ввода`}
+              className="pressable shrink-0"
+            >
               <span
                 key={`drop-${waterBounceKey}`}
                 className={`inline-flex ${waterBounceKey > 0 ? 'animate-droplet-bounce' : ''}`}
               >
-                <WaterDropIcon className="h-[18px] w-[18px] text-water" />
+                <WaterFillVessel progress={waterProgress} className="h-12 w-12" />
               </span>
-              <span>Вода за день</span>
-              <span className="text-ink-subtle">·</span>
-              <span
-                className={`metric-inline text-xs font-semibold ${
-                  waterRemainingMl === 0 ? 'text-sage' : 'text-ink-muted'
-                }`}
-              >
-                {waterRemainingMl === 0
-                  ? 'цель закрыта'
-                  : `ост. ${(waterRemainingMl / 1000).toFixed(2).replace('.', ',')} л`}
-              </span>
-            </div>
+            </button>
 
-            <div className="mt-1.5 flex items-baseline gap-1.5">
-              <button
-                type="button"
-                onClick={() => setWaterModalOpen(true)}
-                aria-label="Ввести точный объём воды в миллилитрах"
-                className="pressable inline-flex items-baseline"
-              >
-                <RollingNumber
-                  value={todayLog.waterMl / 1000}
-                  decimals={2}
-                  className="metric-display text-[38px] leading-none font-bold text-ink"
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => setWaterInfoOpen((v) => !v)}
-                aria-expanded={waterInfoOpen}
-                title="Как рассчитана норма воды"
-                className="metric-inline inline-flex items-center gap-1 py-0.5 text-[14px] font-medium text-ink-muted hover:text-ink"
-              >
-                <span>/ {autoWater.effectiveLiters.toFixed(1).replace('.', ',')} л</span>
-                <Info className="h-3.5 w-3.5 text-ink-subtle" />
-              </button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-1.5 text-[13px] font-medium text-ink-muted">
+                <span>Вода за день</span>
+                <span className="text-ink-subtle">·</span>
+                <span
+                  className={`metric-inline text-xs font-semibold ${
+                    waterRemainingMl === 0 ? 'text-sage' : 'text-ink-muted'
+                  }`}
+                >
+                  {waterRemainingMl === 0
+                    ? 'цель закрыта'
+                    : `ост. ${(waterRemainingMl / 1000).toFixed(2).replace('.', ',')} л`}
+                </span>
+              </div>
+
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setWaterModalOpen(true)}
+                  aria-label="Ввести точный объём воды в миллилитрах"
+                  className="pressable inline-flex items-baseline"
+                >
+                  <RollingNumber
+                    value={todayLog.waterMl / 1000}
+                    decimals={2}
+                    className="metric-display text-[38px] leading-none font-bold text-ink"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWaterInfoOpen((v) => !v)}
+                  aria-expanded={waterInfoOpen}
+                  title="Как рассчитана норма воды"
+                  className="metric-inline inline-flex shrink-0 items-center gap-1 py-0.5 text-[13.5px] font-medium whitespace-nowrap text-ink-muted hover:text-ink"
+                >
+                  <span>/ {autoWater.effectiveLiters.toFixed(1).replace('.', ',')} л</span>
+                  <Info className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
+                </button>
+              </div>
+              {waterInfoOpen && (
+                <p className="animate-reveal mt-1 text-[11.5px] text-ink-subtle">
+                  {autoWater.reasonShort}
+                </p>
+              )}
             </div>
-            {waterInfoOpen && (
-              <p className="animate-reveal mt-1 text-[11.5px] text-ink-subtle">
-                {autoWater.reasonShort}
-              </p>
-            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
@@ -865,7 +872,7 @@ export function TodayPage({
       </section>
 
       {/* ==================== 5. ДОБАВКИ ДНЯ (16 OKLCH-ЦВЕТОВ БЕЗ ВНЕШНЕЙ КОРОБКИ) ==================== */}
-      <section className="card-contain border-b border-line py-5">
+      <section className="card-contain pt-5">
         <div className="flex items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-2.5">
             <h2 className="font-display text-[22px] leading-none font-bold text-ink uppercase">
@@ -987,130 +994,6 @@ export function TodayPage({
           </p>
         )}
       </section>
-
-      {/* ==================== 6. ОТКРЫТАЯ ПОЛОСА ПИТАНИЯ ==================== */}
-      {belowFoldReady && (
-        <section className="pt-5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[13px] font-medium text-ink-muted">Питание сегодня</p>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                <RollingNumber
-                  value={nutritionTotals.kcal}
-                  className="metric-display text-[32px] leading-none font-bold text-ink"
-                />
-                <span className="metric-inline text-[13px] font-medium text-ink-muted">
-                  / {profile.kcalMin}–{profile.kcalMax} ккал
-                </span>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onOpenPhotoScanner()}
-                className="btn-outline flex h-9 w-9 items-center justify-center rounded-full text-accent-bright"
-                aria-label="Сфоткать еду"
-              >
-                <Camera className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onOpenFreeFood}
-                className="btn-primary inline-flex min-h-9 items-center gap-1 rounded-full px-3.5 font-display text-[13.5px] font-bold tracking-[0.02em] uppercase"
-              >
-                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                Еда
-              </button>
-              <button
-                type="button"
-                onClick={() => onGoToTab('nutrition')}
-                className="btn-outline flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:text-ink"
-                aria-label="Открыть Питание"
-              >
-                <ArrowUpRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* 3 открытых макро-индикатора Б / Ж / У из Концепта B */}
-          <div className="mt-3.5 grid grid-cols-3 gap-4 text-[12px]">
-            {[
-              {
-                short: 'Б',
-                val: nutritionTotals.protein,
-                target: profile.proteinMax,
-                bar: 'bg-sage',
-              },
-              {
-                short: 'Ж',
-                val: nutritionTotals.fat,
-                target: profile.fatMax,
-                bar: 'bg-sleep',
-              },
-              {
-                short: 'У',
-                val: nutritionTotals.carbs,
-                target: profile.carbsMax,
-                bar: 'bg-water',
-              },
-            ].map((m) => (
-              <div key={m.short}>
-                <div className="metric-inline flex justify-between text-ink-muted">
-                  <span>{m.short}</span>
-                  <span className="font-semibold text-ink">{m.val} г</span>
-                </div>
-                <div className="mt-1.5 h-[2.5px] w-full overflow-hidden rounded-full bg-line">
-                  <div
-                    className={`bar-scale-smooth h-full w-full rounded-full ${m.bar}`}
-                    style={{ transform: `scaleX(${Math.min(1, m.val / Math.max(1, m.target))})` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div
-            className="mt-4 grid grid-cols-5 gap-1.5"
-            role="img"
-            aria-label={`Приёмы пищи: ${mealsDoneCount} из ${selectedMealPlan.meals.length}`}
-          >
-            {selectedMealPlan.meals.map((meal) => {
-              const isDone = Boolean(todayLog.mealsDone[meal.id]);
-              return (
-                <div key={meal.id} className="space-y-1">
-                  <div
-                    className={`h-[3px] rounded-full transition-colors duration-150 ${
-                      isDone ? 'bg-accent' : 'bg-line'
-                    }`}
-                  />
-                  <p className="truncate metric-inline text-[10px] text-ink-subtle">{meal.time}</p>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-3.5 grid grid-cols-7 gap-1">
-            {MEAL_PLAN_ORDER.map((id) => {
-              const p = MEAL_PLANS[id];
-              const active = todayLog.selectedMealPlanId === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setMealPlan(id)}
-                  aria-label={p.name}
-                  className={`pressable flex min-h-9 items-center justify-center rounded-full font-display text-[12.5px] font-semibold tracking-[0.02em] uppercase ${
-                    active ? 'btn-primary bg-accent text-accent-on' : 'btn-outline text-ink-muted'
-                  }`}
-                >
-                  {p.shortName}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* Плавная шторка паузы / заморозки серии */}
       {belowFoldReady && (

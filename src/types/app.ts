@@ -542,7 +542,7 @@ export type SleepInputMethod = 'arc' | 'wheel' | 'quick';
 
 export interface SleepNapEntry {
   id: string;
-  /** Длительность досыпа / дневного сна в минутах (5..360) */
+  /** Длительность досыпа / дневного сна в минутах (5..1440) */
   durationMinutes: number;
   /** Локальное время добавления (HH:MM) */
   addedAt?: string;
