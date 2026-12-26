@@ -16,6 +16,17 @@ import { dist2, type Vec2 } from '../src/data/kinematicRig';
 const BONE_TOLERANCE_PCT = 0.02; // строго <= 2%
 const MARGIN_MIN = 3; // чистые отступы внутри viewBox 320×220
 const CONTACT_TOLERANCE_PX = 4.5; // допустимый допуск контакта опоры (радиус кисти/стопы)
+const JOINT_HYPEREXT_TOL = 0.08; // допустимая микропогрешность (~4.5°) на прямых руках/ногах
+
+function unitCross(a: Vec2, b: Vec2, c: Vec2): number {
+  const ux = b.x - a.x;
+  const uy = b.y - a.y;
+  const lu = Math.hypot(ux, uy) || 1;
+  const vx = c.x - b.x;
+  const vy = c.y - b.y;
+  const lv = Math.hypot(vx, vy) || 1;
+  return (ux / lu) * (vy / lv) - (uy / lu) * (vx / lv);
+}
 
 interface ValidationIssue {
   exerciseId: string;
@@ -101,6 +112,95 @@ function validatePose(
   checkBone(issues, exId, exName, phase, 'farShin', pose.farKnee, pose.farAnkle, RIG_BONES.shin);
   checkBone(issues, exId, exName, phase, 'nearFoot', pose.ankle, pose.toe, RIG_BONES.foot);
   checkBone(issues, exId, exName, phase, 'farFoot', pose.farAnkle, pose.farToe, RIG_BONES.foot);
+
+  // 1B. Проверка анатомического направления сгиба локтей и колен (запрещает вывернутые суставы)
+  const eNear = unitCross(pose.shoulder, pose.elbow, pose.hand);
+  const eFar = unitCross(pose.farShoulder, pose.farElbow, pose.farHand);
+  const kNear = unitCross(pose.hip, pose.knee, pose.ankle);
+  const kFar = unitCross(pose.farHip, pose.farKnee, pose.farAnkle);
+
+  if (pose.viewMode === 'side') {
+    const sign = pose.facing * pose.chestSign;
+    // Локоть в профиле сгибается только вперёд (sign * cross <= 0), никогда не выворачивается назад
+    if (sign * eNear > JOINT_HYPEREXT_TOL) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `inverted near elbow bend (sign*cross=${(sign * eNear).toFixed(3)} > ${JOINT_HYPEREXT_TOL})`,
+      });
+    }
+    if (sign * eFar > JOINT_HYPEREXT_TOL) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `inverted far elbow bend (sign*cross=${(sign * eFar).toFixed(3)} > ${JOINT_HYPEREXT_TOL})`,
+      });
+    }
+    // Колено в профиле сгибается только назад (sign * cross >= 0), никогда не выгибается вперёд
+    if (sign * kNear < -JOINT_HYPEREXT_TOL) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `inverted near knee bend (sign*cross=${(sign * kNear).toFixed(3)} < -${JOINT_HYPEREXT_TOL})`,
+      });
+    }
+    if (sign * kFar < -JOINT_HYPEREXT_TOL) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `inverted far knee bend (sign*cross=${(sign * kFar).toFixed(3)} < -${JOINT_HYPEREXT_TOL})`,
+      });
+    }
+  } else {
+    // В двустороннем анфасе руки и ноги обязаны быть зеркально симметричны по знаку сгиба
+    if (!pose.activeArm && Math.abs(eNear + eFar) > 0.15) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `asymmetric front elbow bends (near=${eNear.toFixed(2)}, far=${eFar.toFixed(2)})`,
+      });
+    }
+    if (!pose.activeLeg && !pose.activeArm && Math.abs(kNear + kFar) > 0.15) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `asymmetric front knee bends (near=${kNear.toFixed(2)}, far=${kFar.toFixed(2)})`,
+      });
+    }
+    // В анфасе согнутый локоть при опоре/тяге не должен проваливаться внутрь грудной клетки
+    if (
+      Math.abs(eNear) > 0.25 &&
+      pose.hand.y > pose.shoulder.y - 6 &&
+      pose.elbow.x > pose.shoulder.x + 4 &&
+      pose.elbow.x > pose.hand.x + 4
+    ) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `front near elbow collapses inward (elbow.x=${pose.elbow.x.toFixed(1)}, shoulder.x=${pose.shoulder.x.toFixed(1)})`,
+      });
+    }
+    if (
+      Math.abs(eFar) > 0.25 &&
+      pose.farHand.y > pose.farShoulder.y - 6 &&
+      pose.farElbow.x < pose.farShoulder.x - 4 &&
+      pose.farElbow.x < pose.farHand.x - 4
+    ) {
+      issues.push({
+        exerciseId: exId,
+        exerciseName: exName,
+        phase,
+        reason: `front far elbow collapses inward (elbow.x=${pose.farElbow.x.toFixed(1)}, shoulder.x=${pose.farShoulder.x.toFixed(1)})`,
+      });
+    }
+  }
 
   // 2. Проверка границ viewBox для всех суставов, головы и снарядов
   checkInBounds(issues, exId, exName, phase, 'head', pose.head, RIG_BONES.headRx, RIG_BONES.headRy);
