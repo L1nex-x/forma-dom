@@ -53,16 +53,16 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
   return (
     <div className="pointer-events-none fixed right-0 bottom-[5.85rem] left-0 z-30 mx-auto max-w-md px-3.5">
       <div
-        className="pointer-events-auto flex items-center justify-between gap-2 rounded-full border border-line-strong bg-surface-raised py-1.5 pr-2 pl-2.5"
+        className="pointer-events-auto flex items-center justify-between gap-2 rounded-full border border-line-strong bg-surface py-1.5 pr-2 pl-2.5"
         style={{ boxShadow: '0 10px 24px rgba(0, 0, 0, 0.28)' }}
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <ProgressRing
             progress={progress}
             size={42}
-            strokeWidth={4}
+            strokeWidth={3.5}
             color={ringColor}
-            trackColor="var(--bg-surface)"
+            trackColor="var(--border-hairline)"
           >
             <span className="metric-inline text-[10px] font-semibold text-ink">
               {Math.ceil(progress * 100)}%
@@ -70,7 +70,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           </ProgressRing>
           <div className="min-w-0">
             <p className="truncate text-[11px] font-medium text-ink-muted">{timer.label}</p>
-            <p className="metric-display mt-0.5 text-[22px] leading-none font-bold text-ink">
+            <p className="metric-display mt-0.5 text-[26px] leading-none font-bold text-ink">
               {formatSeconds(timer.remainingSeconds)}
             </p>
           </div>
@@ -80,7 +80,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           <button
             type="button"
             onClick={() => addTimerSeconds(15)}
-            className="flex h-10 items-center gap-0.5 rounded-full bg-surface px-3 metric-inline text-xs font-semibold text-ink active:scale-[0.93]"
+            className="btn-outline flex h-10 items-center gap-0.5 rounded-full px-3 font-display text-[13.5px] font-semibold text-ink"
             aria-label="Добавить 15 секунд"
           >
             <Plus className="h-3 w-3" />
@@ -89,7 +89,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           <button
             type="button"
             onClick={toggleTimerPause}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-on active:scale-[0.93]"
+            className="btn-primary flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-on"
             aria-label={timer.running ? 'Пауза таймера' : 'Продолжить таймер'}
           >
             {timer.running ? (
@@ -101,7 +101,7 @@ export const ActiveTimerBar = memo(function ActiveTimerBar() {
           <button
             type="button"
             onClick={stopTimer}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink active:scale-[0.93]"
+            className="btn-outline flex h-10 w-10 items-center justify-center rounded-full text-ink-muted hover:text-ink"
             aria-label="Пропустить таймер"
           >
             <X className="h-4 w-4" />

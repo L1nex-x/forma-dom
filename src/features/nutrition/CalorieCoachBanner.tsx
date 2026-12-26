@@ -82,7 +82,7 @@ export const CalorieCoachBanner = memo(function CalorieCoachBanner({
         <button
           type="button"
           onClick={() => onApply(insight.deltaKcal, insight.deltaProtein, insight.detail)}
-          className="btn-primary mt-2.5 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+          className="btn-primary mt-2.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 font-display text-[14px] font-bold tracking-[0.02em] uppercase"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
           {btnLabel}

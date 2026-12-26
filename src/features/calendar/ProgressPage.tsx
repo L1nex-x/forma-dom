@@ -300,25 +300,29 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
       {/* ==================== ВКЛАДКА 1: ОБЗОР (RECAP + РАЗВИТИЕ ТЕЛА + МЫШЦЫ + ВЕХИ) ==================== */}
       {subTab === 'overview' && weeklyRecap && (
         <div key="overview" className="animate-reveal mt-5 space-y-6">
-          {/* Точка входа в подробный «Итог недели» (доступен всегда + архив прошлых недель) */}
+          {/* Точка входа в подробный «Итог недели» — открытая редакционная строка */}
           <button
             type="button"
             onClick={() => {
               setWeeklyReviewMounted(true);
               setWeeklyReviewOpen(true);
             }}
-            className="surface-card pressable flex w-full items-center justify-between gap-3 rounded-[20px] px-4 py-3 text-left"
+            className="pressable flex w-full items-center justify-between gap-3 border-b border-line pb-4 text-left"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-bright">
-                <BarChart3 className="h-4 w-4" />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-accent/45 bg-accent-soft text-accent-bright">
+                <BarChart3 className="h-4.5 w-4.5" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-ink">Итог недели</p>
-                <p className="text-[11px] leading-snug text-ink-muted">Разбор и архив</p>
+                <p className="font-display text-[17px] leading-none font-bold text-ink uppercase">
+                  Итог недели
+                </p>
+                <p className="mt-1 text-[12px] leading-snug text-ink-muted">
+                  Подробный разбор и архив
+                </p>
               </div>
             </div>
-            <ArrowUpRight className="h-4 w-4 shrink-0 text-accent-bright" />
+            <ArrowUpRight className="h-4.5 w-4.5 shrink-0 text-accent-bright" />
           </button>
 
           <WeeklyRecapCard
@@ -345,7 +349,9 @@ export function ProgressPage({ onOpenProfileSettings }: ProgressPageProps) {
         <div key="body" className="animate-reveal mt-5 space-y-6">
           <section className="card-contain space-y-4">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-display text-xl font-bold text-ink">Динамика веса</h2>
+              <h2 className="font-display text-[22px] leading-none font-bold text-ink uppercase">
+                Динамика веса
+              </h2>
               <span className="metric-inline text-[11px] font-semibold text-ink-subtle">
                 {state.profile.weeklyRateLabel}
               </span>

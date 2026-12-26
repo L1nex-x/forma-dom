@@ -80,7 +80,7 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
                       </span>
                     </div>
 
-                    <h3 className="font-display mt-1.5 text-[16px] leading-snug font-bold text-ink">
+                    <h3 className="font-display mt-1.5 text-[18px] leading-snug font-bold text-ink uppercase">
                       {sug.title}
                     </h3>
 
@@ -107,8 +107,8 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
                     <button
                       type="button"
                       onClick={(e) => handleAddSuggestion(sug, e)}
-                      className={`btn-primary mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold ${
-                        isAdded ? 'border-transparent bg-sage text-sage-on' : ''
+                      className={`btn-primary mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 font-display text-[14.5px] font-bold tracking-[0.02em] uppercase ${
+                        isAdded ? 'bg-sage text-sage-on' : ''
                       }`}
                     >
                       {isAdded ? (

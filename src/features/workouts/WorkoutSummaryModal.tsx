@@ -96,25 +96,25 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
             </p>
           </div>
 
-          {/* 3 ключевые метрики с одометром через вертикальные hairlines */}
-          <div className="grid grid-cols-3 divide-x divide-line rounded-3xl bg-surface-raised/70 py-3.5">
+          {/* 3 ключевые метрики с одометром через открытые вертикальные линии */}
+          <div className="grid grid-cols-3 divide-x divide-line border-y border-line py-4">
             <div className="px-2 text-center">
               <Clock className="mx-auto h-4 w-4 text-ink-subtle" />
-              <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
+              <p className="mt-1.5 metric-display text-[32px] leading-none font-bold text-ink">
                 <RollingNumber value={shown.durationMinutes} durationMs={480} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink-muted">мин</p>
             </div>
             <div className="px-2 text-center">
               <Repeat className="mx-auto h-4 w-4 text-accent-bright" />
-              <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
+              <p className="mt-1.5 metric-display text-[32px] leading-none font-bold text-ink">
                 <RollingNumber value={shown.totalSetsDone} durationMs={520} />
               </p>
               <p className="mt-1 text-[11px] font-semibold text-ink-muted">подходов</p>
             </div>
             <div className="px-2 text-center">
               <Flame className="mx-auto h-4 w-4 text-sage" />
-              <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
+              <p className="mt-1.5 metric-display text-[32px] leading-none font-bold text-ink">
                 {shown.totalReps > 0 ? (
                   <RollingNumber value={shown.totalReps} durationMs={620} />
                 ) : (
@@ -264,7 +264,7 @@ export function WorkoutSummaryModal({ summary, onClose }: WorkoutSummaryModalPro
           <button
             type="button"
             onClick={handleDone}
-            className="btn-primary flex min-h-13 w-full items-center justify-center rounded-2xl px-5 text-sm font-semibold"
+            className="btn-primary flex min-h-13 w-full items-center justify-center rounded-full px-5 font-display text-[17px] font-bold tracking-[0.02em] uppercase"
           >
             Готово
           </button>

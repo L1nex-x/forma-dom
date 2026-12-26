@@ -10,8 +10,9 @@ interface WeeklyRecapCardProps {
 }
 
 /**
- * Компактная недельная сводка за последние 7 дней (Weekly Recap в духе WHOOP / Gentler Streak):
- * тренировки, среднее питание, режим воды/добавок, вес и средняя длительность сна.
+ * Открытая недельная сводка за 7 дней (Концепт B «Спортивная типографика»):
+ * — без 4 одинаковых серых коробок: открытая 2×2 матрица с 1px перекрестьем и крупными цифрами Oswald;
+ * — открытая строка среднего сна под горизонтальной линией.
  */
 export const WeeklyRecapCard = memo(function WeeklyRecapCard({
   stats,
@@ -29,96 +30,94 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
     stats.avgSleepMinutes !== null ? getSleepQualityMeta(stats.avgSleepMinutes) : null;
 
   return (
-    <section className="card-contain space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-bold text-ink">За 7 дней</h2>
+    <section className="card-contain">
+      <div className="flex items-baseline justify-between gap-2 pb-3">
+        <h2 className="font-display text-[22px] leading-none font-bold text-ink uppercase">
+          За 7 дней
+        </h2>
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 metric-inline text-[11px] font-semibold ${
-            sickActive ? 'bg-pause-soft text-pause-bright' : 'bg-accent-soft text-accent-bright'
+          className={`inline-flex items-center gap-1 metric-inline text-[12.5px] font-bold ${
+            sickActive ? 'text-pause-bright' : 'text-accent-bright'
           }`}
         >
-          <Flame className="h-3 w-3" />
+          <Flame className="h-3.5 w-3.5" />
           {weekStreak} {sickActive ? 'пауза' : 'нед.'}
         </span>
       </div>
 
-      {/* 2×2 чистая сетка ключевых метрик недели */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="surface-card rounded-[20px] p-3.5">
+      {/* Открытая 2×2 редакционная сетка через 1px перекрестье */}
+      <div className="grid grid-cols-2 border-y border-line">
+        <div className="border-r border-b border-line py-4 pr-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-muted">Тренировки</span>
+            <span className="text-[12px] font-medium text-ink-muted">Тренировки</span>
             <Dumbbell className="h-3.5 w-3.5 text-sage" />
           </div>
-          <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
+          <p className="mt-2 metric-display text-[36px] leading-none font-bold text-ink">
             {stats.workoutsCount}
           </p>
-          <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
+          <p className="mt-1.5 metric-inline text-[11.5px] text-ink-subtle">
             {stats.totalSets} подх. · {stats.totalReps} повт.
           </p>
         </div>
 
-        <div className="surface-card rounded-[20px] p-3.5">
+        <div className="border-b border-line py-4 pl-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-muted">Питание</span>
+            <span className="text-[12px] font-medium text-ink-muted">Питание</span>
             <Utensils className="h-3.5 w-3.5 text-accent-bright" />
           </div>
-          <p className="mt-1.5 metric-display text-2xl leading-none font-bold text-ink">
+          <p className="mt-2 metric-display text-[36px] leading-none font-bold text-ink">
             {stats.avgKcal > 0 ? stats.avgKcal : '—'}
           </p>
-          <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
+          <p className="mt-1.5 metric-inline text-[11.5px] text-ink-subtle">
             {stats.avgProtein > 0 ? `Б ~${stats.avgProtein} г` : 'нет записей'}
           </p>
         </div>
 
-        <div className="surface-card rounded-[20px] p-3.5">
+        <div className="border-r border-line py-4 pr-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-muted">Режим</span>
+            <span className="text-[12px] font-medium text-ink-muted">Режим</span>
             <div className="flex items-center gap-1">
               <Droplets className="h-3.5 w-3.5 text-water" />
               <Pill className="h-3.5 w-3.5 text-creatine-bright" />
             </div>
           </div>
-          <p className="mt-1.5 metric-display text-lg leading-none font-bold text-ink">
+          <p className="mt-2 metric-display text-[28px] leading-none font-bold text-ink">
             {stats.waterGoalDays}/7 · {stats.creatineDays}/7
           </p>
-          <p className="mt-1.5 text-[11px] text-ink-subtle">вода · креатин</p>
+          <p className="mt-1.5 text-[11.5px] text-ink-subtle">вода · креатин</p>
         </div>
 
-        <div className="surface-card rounded-[20px] p-3.5">
+        <div className="py-4 pl-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-muted">Вес</span>
+            <span className="text-[12px] font-medium text-ink-muted">Вес</span>
             <TrendingUp className="h-3.5 w-3.5 text-accent-bright" />
           </div>
-          <p className="mt-1.5 metric-display text-xl leading-none font-bold text-ink">
+          <p className="mt-2 metric-display text-[28px] leading-none font-bold text-ink">
             {deltaText}
           </p>
-          <p className="mt-1.5 text-[11px] text-ink-subtle">цель +0,3–0,4</p>
+          <p className="mt-1.5 text-[11.5px] text-ink-subtle">цель +0,3–0,4</p>
         </div>
       </div>
 
-      {/* Полоса средней длительности сна за неделю */}
-      <div className="surface-card flex items-center justify-between gap-3 rounded-[20px] px-4 py-3">
+      {/* Открытая строка среднего сна за неделю */}
+      <div className="flex items-center justify-between gap-3 border-b border-line py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sleep-soft text-sleep-bright">
-            <BedDouble className="h-4 w-4" />
-          </span>
+          <BedDouble className="h-4.5 w-4.5 shrink-0 text-sleep-bright" />
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-ink">Средний сон</p>
-            <p className="metric-inline text-[10.5px] whitespace-nowrap text-ink-subtle">
+            <p className="text-[13px] font-semibold text-ink">Средний сон</p>
+            <p className="metric-inline text-[11px] whitespace-nowrap text-ink-subtle">
               {stats.trackedSleepDays > 0 ? `${stats.trackedSleepDays} дн.` : 'нет записей'}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="metric-inline text-base font-semibold text-ink">
+        <div className="flex shrink-0 items-baseline gap-2.5">
+          <span className="metric-display text-[24px] leading-none font-bold text-ink">
             {stats.avgSleepMinutes !== null
               ? formatSleepDuration(stats.avgSleepMinutes, true)
               : '—'}
           </span>
           {avgSleepQuality && (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${avgSleepQuality.badgeClass}`}
-            >
+            <span className={`text-[11.5px] font-semibold ${avgSleepQuality.textClass}`}>
               {avgSleepQuality.label}
             </span>
           )}

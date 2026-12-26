@@ -95,21 +95,21 @@ export const MuscleMapCard = memo(function MuscleMapCard({ stats }: MuscleMapCar
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Activity className="h-4 w-4 text-accent-bright" />
-          <h2 className="font-display text-lg font-bold text-ink">Карта мышц</h2>
+          <h2 className="font-display text-[22px] leading-none font-bold text-ink uppercase">
+            Карта мышц
+          </h2>
         </div>
 
-        <div
-          className="inline-flex rounded-full bg-surface p-0.5"
-          role="tablist"
-          aria-label="Режим карты мышц"
-        >
+        <div className="inline-flex gap-1.5" role="tablist" aria-label="Режим карты мышц">
           <button
             type="button"
             role="tab"
             aria-selected={mode === 'volume'}
             onClick={() => setMode('volume')}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.96] ${
-              mode === 'volume' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
+            className={`rounded-full px-3 py-1 text-[11.5px] font-semibold ${
+              mode === 'volume'
+                ? 'btn-primary bg-accent text-accent-on'
+                : 'btn-outline text-ink-muted hover:text-ink'
             }`}
           >
             Объём · 7 дн

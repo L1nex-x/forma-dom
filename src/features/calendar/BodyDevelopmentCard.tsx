@@ -35,7 +35,9 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-lg font-bold text-ink">Развитие тела</h2>
+            <h2 className="font-display text-[22px] leading-none font-bold text-ink uppercase">
+              Развитие тела
+            </h2>
             <button
               type="button"
               onClick={() => setStatusOpen((v) => !v)}
@@ -60,11 +62,11 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
           )}
         </div>
 
-        <div className="shrink-0 text-right metric-inline">
-          <p className="text-lg leading-none font-bold text-accent-bright">
+        <div className="shrink-0 text-right">
+          <p className="metric-display text-[24px] leading-none font-bold text-accent-bright">
             Ур. {report.overallLevel}
           </p>
-          <p className="mt-0.5 text-[10px] font-semibold text-ink-subtle">
+          <p className="mt-1 metric-inline text-[10.5px] font-semibold text-ink-subtle">
             {report.overallProgressPct}% индекса
           </p>
         </div>
@@ -131,7 +133,7 @@ export const BodyDevelopmentCard = memo(function BodyDevelopmentCard({
                 Ур. {m.level}
               </span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
+            <div className="h-[3px] overflow-hidden rounded-full bg-line">
               <div
                 className={`bar-scale-smooth h-full w-full rounded-full ${
                   m.level >= 4 ? 'bg-sage' : m.progressPct > 0 ? 'bg-accent' : 'bg-ink-subtle/30'

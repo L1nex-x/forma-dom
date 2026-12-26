@@ -16,10 +16,10 @@ const NAV_ITEMS: { id: TabId; label: string; icon: ComponentType<{ className?: s
 ];
 
 /**
- * Нативная нижняя панель навигации v6.2:
- * — цельная спокойная поверхность без декоративных рамок;
- * — плавно скользящая тактильная капсула под активной иконкой строго через GPU translateX;
- * — выразительный контраст активного состояния и естественный press-отклик 120 Гц.
+ * Воздушная редакционная нижняя навигация v6.2 (Концепт B × Форма):
+ * — единый чистый фон холста с тонкой верхней 1px границей без тяжёлых капсул вокруг иконок;
+ * — выразительная 2.5px акцентная полоса-индикатор скользит строго через GPU translateX;
+ * — контрастная типографика Oswald на активной вкладке и спокойный Manrope на неактивных.
  */
 export const BottomNav = memo(function BottomNav({
   activeTab,
@@ -32,21 +32,21 @@ export const BottomNav = memo(function BottomNav({
   );
 
   return (
-    <div className="safe-bottom-dock fixed right-0 bottom-0 left-0 z-40 border-t border-line bg-surface">
+    <div className="safe-bottom-dock fixed right-0 bottom-0 left-0 z-40 border-t border-line bg-canvas">
       <nav
         aria-label="Основная навигация"
-        className="relative mx-auto grid max-w-md grid-cols-4 px-2.5 pt-2 pb-1.5"
+        className="relative mx-auto grid max-w-md grid-cols-4 px-2 pt-2 pb-1"
       >
-        {/* Скользящая капсула активной иконки (строго GPU transform) */}
+        {/* Скользящая акцентная линия активной вкладки (строго GPU transform) */}
         <span
           aria-hidden="true"
-          className="segment-thumb pointer-events-none absolute top-2 left-2.5 flex justify-center"
+          className="segment-thumb pointer-events-none absolute -top-px left-2 flex justify-center"
           style={{
-            width: 'calc((100% - 1.25rem) / 4)',
+            width: 'calc((100% - 1rem) / 4)',
             transform: `translateX(${activeIndex * 100}%)`,
           }}
         >
-          <span className="h-[30px] w-14 rounded-full bg-accent-soft" />
+          <span className="h-[2.5px] w-12 rounded-full bg-accent" />
         </span>
 
         {NAV_ITEMS.map((item) => {
@@ -57,30 +57,32 @@ export const BottomNav = memo(function BottomNav({
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`pressable relative z-10 flex min-h-[48px] min-w-0 flex-col items-center justify-start gap-1 rounded-2xl px-1 ${
-                isActive ? 'text-accent-bright' : 'text-ink-subtle hover:text-ink-muted'
+              className={`pressable relative z-10 flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 px-1 ${
+                isActive ? 'text-ink' : 'text-ink-muted hover:text-ink'
               }`}
               aria-current={isActive ? 'page' : undefined}
             >
               <span
                 key={`${item.id}-${isActive ? 'on' : 'off'}`}
-                className={`relative flex h-[30px] w-14 items-center justify-center ${
-                  isActive ? 'animate-nav-spring' : ''
+                className={`relative flex h-6 items-center justify-center ${
+                  isActive ? 'animate-nav-spring text-accent-bright' : 'text-ink-subtle'
                 }`}
               >
                 <Icon
-                  className={`h-[19px] w-[19px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
+                  className={`h-[18px] w-[18px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.7]'}`}
                 />
                 {item.id === 'workout' && hasActiveWorkout && (
                   <span
-                    className="absolute top-1 right-3.5 h-2 w-2 rounded-full bg-sage ring-2 ring-surface"
+                    className="absolute -top-0.5 -right-2 h-2 w-2 rounded-full bg-sage ring-2 ring-canvas"
                     aria-hidden="true"
                   />
                 )}
               </span>
               <span
-                className={`max-w-full truncate text-[11px] leading-none tracking-[-0.005em] ${
-                  isActive ? 'font-semibold text-ink' : 'font-medium text-ink-subtle'
+                className={`max-w-full truncate leading-none ${
+                  isActive
+                    ? 'font-display text-[12.5px] font-semibold tracking-[0.025em] text-ink uppercase'
+                    : 'text-[11px] font-medium text-ink-muted'
                 }`}
               >
                 {item.label}

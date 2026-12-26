@@ -7,20 +7,28 @@ interface ToggleSwitchProps {
   accent?: 'accent' | 'terracotta' | 'sage';
 }
 
-/** Компактный нативный переключатель без лишней вложенной обёртки */
+/** Редакционный контурный переключатель v6.2 (Концепт B × Форма, 120 Гц) */
 export const ToggleSwitch = memo(function ToggleSwitch({
   checked,
   onChange,
   label,
   accent = 'accent',
 }: ToggleSwitchProps) {
-  const trackColor = checked
+  const trackCls = checked
     ? accent === 'terracotta'
-      ? 'bg-terracotta'
+      ? 'border-terracotta bg-terracotta'
       : accent === 'sage'
-        ? 'bg-sage'
-        : 'bg-accent'
-    : 'bg-line-strong';
+        ? 'border-sage bg-sage'
+        : 'border-accent bg-accent'
+    : 'border-line-strong bg-transparent';
+
+  const thumbCls = checked
+    ? accent === 'terracotta'
+      ? 'bg-terracotta-on'
+      : accent === 'sage'
+        ? 'bg-sage-on'
+        : 'bg-accent-on'
+    : 'bg-ink';
 
   return (
     <button
@@ -29,13 +37,12 @@ export const ToggleSwitch = memo(function ToggleSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className={`pressable relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 ${trackColor}`}
+      className={`pressable relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full border-[1.5px] p-[3px] transition-colors duration-150 ${trackCls}`}
     >
       <span
-        className={`block h-6 w-6 rounded-full transition-transform duration-200 ease-[var(--ease-out)] ${
-          checked ? 'translate-x-5' : 'translate-x-0'
+        className={`block h-[17px] w-[17px] rounded-full transition-transform duration-180 ease-[var(--ease-out)] ${thumbCls} ${
+          checked ? 'translate-x-[20px]' : 'translate-x-0'
         }`}
-        style={{ backgroundColor: 'var(--toggle-thumb)' }}
       />
     </button>
   );

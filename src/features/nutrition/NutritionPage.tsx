@@ -177,31 +177,31 @@ export function NutritionPage({
 
   return (
     <div className="pb-6">
-      {/* ==================== 1. КОМПАКТНЫЙ БАЛАНС КБЖУ (MacroFactor / Apple Health) ==================== */}
+      {/* ==================== 1. ОТКРЫТЫЙ МОНУМЕНТАЛЬНЫЙ БАЛАНС КБЖУ (КОНЦЕПТ B × ФОРМА) ==================== */}
       <section className="pb-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 text-[12.5px] font-semibold">
+              <span className="text-ink-muted">Баланс КБЖУ</span>
+              <span className="text-ink-subtle">·</span>
               <span
-                className={`metric-inline rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  kcalRemaining === 0
-                    ? 'bg-sage-soft text-sage'
-                    : 'bg-accent-soft text-accent-bright'
+                className={`metric-inline ${
+                  kcalRemaining === 0 ? 'text-sage' : 'text-accent-bright'
                 }`}
               >
-                {kcalRemaining === 0 ? 'В цели' : `ост. ${kcalRemaining}`}
+                {kcalRemaining === 0 ? 'В цели' : `остаток ${kcalRemaining} ккал`}
               </span>
             </div>
 
-            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5">
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
               <RollingNumber
                 value={totals.kcal}
-                className="metric-display text-[40px] leading-none font-bold text-ink"
+                className="metric-display text-[48px] leading-none font-bold text-ink"
               />
               <button
                 type="button"
                 onClick={openGoalEditor}
-                className="metric-inline inline-flex items-center gap-1 rounded-full py-0.5 text-[12.5px] font-medium text-ink-muted hover:text-ink"
+                className="metric-inline inline-flex items-center gap-1 py-0.5 text-[13px] font-medium text-ink-muted hover:text-ink"
                 title="Изменить цель по ккал и белку"
               >
                 <span>
@@ -213,8 +213,8 @@ export function NutritionPage({
           </div>
 
           <ActivityRings
-            size={68}
-            strokeWidth={7}
+            size={72}
+            strokeWidth={5}
             gap={3}
             ariaLabel={`Калории за день: ${Math.round(kcalRatio * 100)}%`}
             rings={[
@@ -225,24 +225,36 @@ export function NutritionPage({
               },
             ]}
             center={
-              <span className="metric-display text-[13px] font-bold text-ink">
-                {Math.round(kcalRatio * 100)}%
+              <span className="metric-display text-[17px] font-bold text-ink">
+                {Math.round(kcalRatio * 100)}
+                <span className="text-[10.5px] font-medium text-ink-muted">%</span>
               </span>
             }
           />
         </div>
 
-        {/* 3 компактных столбика Б / Ж / У */}
-        <div className="mt-3.5 grid grid-cols-3 gap-2">
-          <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="text-[10.5px] font-bold text-ink-muted">Белок</span>
-              <span className="metric-inline text-[11px] font-semibold text-accent-bright">
-                {totals.protein}
-                <span className="font-normal text-ink-subtle">/{profile.proteinMax}</span>
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
+        {/* Тонкая сплошная шкала калорий */}
+        <div className="mt-3.5 h-[3.5px] w-full overflow-hidden rounded-full bg-line">
+          <div
+            className={`bar-scale-smooth h-full w-full rounded-full ${
+              kcalRemaining === 0 ? 'bg-sage' : 'bg-accent'
+            }`}
+            style={{ transform: `scaleX(${kcalRatio})` }}
+          />
+        </div>
+
+        {/* 3 открытые колонки Б / Ж / У через вертикальные 1px линии (Концепт B) */}
+        <div className="mt-4 grid grid-cols-3 divide-x divide-line border-b border-line pb-4">
+          <div className="min-w-0 pr-3">
+            <span className="block text-[11.5px] font-medium text-ink-muted">Белки</span>
+            <p className="mt-1 metric-display text-[26px] leading-none font-bold text-ink">
+              {totals.protein}
+              <span className="ml-0.5 font-sans text-[12px] font-medium text-ink-muted">г</span>
+            </p>
+            <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
+              цель {profile.proteinMax} г
+            </p>
+            <div className="mt-2 h-[2.5px] overflow-hidden rounded-full bg-line">
               <div
                 className={`bar-scale-smooth h-full w-full rounded-full ${
                   proteinRatio >= 0.9 ? 'bg-sage' : 'bg-accent'
@@ -252,15 +264,16 @@ export function NutritionPage({
             </div>
           </div>
 
-          <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="text-[10.5px] font-bold text-ink-muted">Жиры</span>
-              <span className="metric-inline text-[11px] font-semibold text-ink">
-                {totals.fat}
-                <span className="font-normal text-ink-subtle">/{profile.fatMax}</span>
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
+          <div className="min-w-0 px-3">
+            <span className="block text-[11.5px] font-medium text-ink-muted">Жиры</span>
+            <p className="mt-1 metric-display text-[26px] leading-none font-bold text-ink">
+              {totals.fat}
+              <span className="ml-0.5 font-sans text-[12px] font-medium text-ink-muted">г</span>
+            </p>
+            <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
+              цель {profile.fatMax} г
+            </p>
+            <div className="mt-2 h-[2.5px] overflow-hidden rounded-full bg-line">
               <div
                 className="bar-scale-smooth h-full w-full rounded-full bg-sleep"
                 style={{ transform: `scaleX(${fatRatio})` }}
@@ -268,15 +281,16 @@ export function NutritionPage({
             </div>
           </div>
 
-          <div className="min-w-0 rounded-2xl bg-surface/85 px-2.5 py-2">
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="text-[10.5px] font-bold text-ink-muted">Углев.</span>
-              <span className="metric-inline text-[11px] font-semibold text-ink">
-                {totals.carbs}
-                <span className="font-normal text-ink-subtle">/{profile.carbsMax}</span>
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
+          <div className="min-w-0 pl-3">
+            <span className="block text-[11.5px] font-medium text-ink-muted">Углеводы</span>
+            <p className="mt-1 metric-display text-[26px] leading-none font-bold text-ink">
+              {totals.carbs}
+              <span className="ml-0.5 font-sans text-[12px] font-medium text-ink-muted">г</span>
+            </p>
+            <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
+              цель {profile.carbsMax} г
+            </p>
+            <div className="mt-2 h-[2.5px] overflow-hidden rounded-full bg-line">
               <div
                 className="bar-scale-smooth h-full w-full rounded-full bg-water"
                 style={{ transform: `scaleX(${carbsRatio})` }}
@@ -285,15 +299,17 @@ export function NutritionPage({
           </div>
         </div>
 
-        {/* Полоса из 4 быстрых действий (Камера · Состав · Повтор · Текст) */}
-        <div className="mt-3.5 grid grid-cols-4 gap-1.5">
+        {/* Полоса из 4 быстрых действий: акцентная капсула «Камера» + 3 контурные кнопки */}
+        <div className="mt-4 grid grid-cols-4 gap-1.5">
           <button
             type="button"
             onClick={() => onOpenPhotoScanner()}
-            className="btn-primary flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5"
+            className="btn-primary flex flex-col items-center justify-center gap-1 rounded-full py-2.5"
           >
             <Camera className="h-4 w-4" />
-            <span className="text-[10.5px] font-semibold">Камера</span>
+            <span className="font-display text-[11.5px] font-semibold tracking-[0.02em] uppercase">
+              Камера
+            </span>
           </button>
 
           <button
@@ -302,10 +318,12 @@ export function NutritionPage({
               setRecipesMode('matcher');
               onSelectSubTab('recipes');
             }}
-            className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
+            className="btn-outline flex flex-col items-center justify-center gap-1 rounded-full py-2.5 text-ink"
           >
             <ScanLine className="h-4 w-4 text-accent-bright" />
-            <span className="text-[10.5px] font-bold">Состав</span>
+            <span className="font-display text-[11.5px] font-semibold tracking-[0.02em] uppercase">
+              Состав
+            </span>
           </button>
 
           <button
@@ -314,24 +332,28 @@ export function NutritionPage({
               setRepeatMounted(true);
               setRepeatOpen(true);
             }}
-            className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
+            className="btn-outline flex flex-col items-center justify-center gap-1 rounded-full py-2.5 text-ink"
           >
             <Repeat2 className="h-4 w-4 text-sage" />
-            <span className="text-[10.5px] font-bold">Повтор</span>
+            <span className="font-display text-[11.5px] font-semibold tracking-[0.02em] uppercase">
+              Повтор
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleQuickTextFocus}
-            className="btn-subtle flex flex-col items-center justify-center gap-1 rounded-2xl bg-surface py-2.5 text-ink"
+            className="btn-outline flex flex-col items-center justify-center gap-1 rounded-full py-2.5 text-ink"
           >
             <PenLine className="h-4 w-4 text-creatine-bright" />
-            <span className="text-[10.5px] font-bold">Текст</span>
+            <span className="font-display text-[11.5px] font-semibold tracking-[0.02em] uppercase">
+              Текст
+            </span>
           </button>
         </div>
 
-        {/* 3-вкладочный переключатель разделов */}
-        <div className="mt-3.5">
+        {/* Открытые editorial-вкладки разделов */}
+        <div className="mt-4">
           <SegmentedControl
             options={NUTRITION_TABS}
             value={subTab}
@@ -356,22 +378,22 @@ export function NutritionPage({
       <div key={subTab} className="animate-reveal mt-3">
         {subTab === 'log' && (
           <div className="space-y-4">
-            {/* Компактная плашка «Добор дня» (0 тяжёлых расчётов до открытия шторки) */}
+            {/* Открытая строка «Добор дня» */}
             {isDailyGoalClosed ? (
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-sage-soft/75 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2 border-b border-line pb-3.5 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-sage">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   Цель дня закрыта
                 </span>
-                <span className="metric-inline text-[11px] font-bold text-ink-muted">
+                <span className="metric-inline text-[11.5px] font-semibold text-ink-muted">
                   {totals.kcal} ккал · Б {totals.protein} г
                 </span>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-surface px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2.5 border-b border-line pb-3.5">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-ink-muted">Добор дня</p>
-                  <p className="mt-0.5 metric-inline text-xs leading-snug font-semibold text-ink">
+                  <p className="text-[11.5px] font-medium text-ink-muted">Добор дня</p>
+                  <p className="mt-0.5 metric-inline text-[13px] leading-snug font-semibold text-ink">
                     {kcalRemaining > 0 && proteinRemaining > 0
                       ? `${kcalRemaining} ккал · Б ${proteinRemaining} г`
                       : kcalRemaining > 0
@@ -385,7 +407,7 @@ export function NutritionPage({
                     setTopUpMounted(true);
                     setTopUpOpen(true);
                   }}
-                  className="btn-subtle inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-xs font-semibold text-accent-bright"
+                  className="btn-outline inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border-accent/55 px-3.5 text-xs font-semibold text-accent-bright"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   Подобрать
@@ -413,7 +435,7 @@ export function NutritionPage({
                     setBuilderComboMounted(true);
                     setBuilderComboOpen(true);
                   }}
-                  className="btn-subtle inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-3 text-[11px] font-semibold text-accent-bright"
+                  className="btn-outline inline-flex min-h-8 items-center gap-1 rounded-full px-3 text-[11.5px] font-semibold text-accent-bright"
                 >
                   <Plus className="h-3 w-3 stroke-[2.75]" />
                   Комбо
@@ -466,8 +488,12 @@ export function NutritionPage({
 
         {subTab === 'plans' && (
           <div className="space-y-5">
-            {/* Чистая 7-дневная полоса дней недели Пн–Вс (в едином стиле с вкладкой «Тренировка») */}
-            <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="Дни недели">
+            {/* Чистая 7-дневная открытая полоса Пн–Вс (в едином стиле с «Тренировкой») */}
+            <div
+              className="grid grid-cols-7 gap-1 border-b border-line pb-3"
+              role="tablist"
+              aria-label="Дни недели"
+            >
               {MEAL_PLAN_ORDER.map((id) => {
                 const plan = MEAL_PLANS[id];
                 const active = todayLog.selectedMealPlanId === id;
@@ -480,14 +506,16 @@ export function NutritionPage({
                     aria-selected={active}
                     aria-label={plan.name}
                     onClick={() => setMealPlan(id)}
-                    className={`pressable flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 ${
+                    className={`pressable flex min-h-11 flex-col items-center justify-center rounded-full py-1.5 ${
                       active
-                        ? 'btn-primary border-transparent bg-accent text-accent-on'
-                        : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                        ? 'btn-primary bg-accent text-accent-on'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <span className="text-xs font-semibold">{plan.shortName}</span>
-                    <span className="mt-1 flex h-1.5 w-1.5 items-center justify-center">
+                    <span className="font-display text-[13.5px] leading-none font-semibold tracking-[0.02em] uppercase">
+                      {plan.shortName}
+                    </span>
+                    <span className="mt-1.5 flex h-1.5 w-1.5 items-center justify-center">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           isWorkoutDay

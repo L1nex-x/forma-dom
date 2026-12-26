@@ -249,11 +249,11 @@ export function SleepTrackerModal({
     <ModalDialog open={open} onClose={onClose} title="Сон">
       {() => (
         <div className="space-y-4 pb-1">
-          {/* Сводка суммарного сна за день + тонкая шкала цели */}
-          <div className="rounded-[20px] bg-surface-raised px-4 py-3.5">
+          {/* Открытая сводка суммарного сна за день + тонкая шкала цели */}
+          <div className="border-b border-line pb-4">
             <div className="flex items-baseline justify-between gap-2">
               <div className="min-w-0">
-                <p className="metric-display text-[28px] leading-none font-bold text-ink">
+                <p className="metric-display text-[40px] leading-none font-bold text-ink">
                   {isNapOnlyView
                     ? existingNapsTotal > 0
                       ? `+${formatSleepDuration(existingNapsTotal, true)}`
@@ -264,15 +264,15 @@ export function SleepTrackerModal({
                       )}
                 </p>
                 {!isNapOnlyView && existingNapsTotal > 0 && (
-                  <p className="mt-1 metric-inline text-xs font-medium text-ink-muted">
+                  <p className="mt-1.5 metric-inline text-xs font-medium text-ink-muted">
                     Ночь {formatSleepDuration(mainMinutes, true)} + досып{' '}
-                    <span className="text-sleep-bright">
+                    <span className="font-semibold text-sleep-bright">
                       {formatSleepDuration(existingNapsTotal, true)}
                     </span>
                   </p>
                 )}
                 {isNapOnlyView && (
-                  <p className="mt-1 text-xs font-medium text-ink-muted">
+                  <p className="mt-1.5 text-xs font-medium text-ink-muted">
                     {existingNapsTotal > 0
                       ? 'Сложится с ночным сном, когда запишешь его'
                       : 'Дневной сон суммируется к ночному'}
@@ -286,7 +286,7 @@ export function SleepTrackerModal({
               </span>
             </div>
 
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface">
+            <div className="mt-3.5 h-[3px] overflow-hidden rounded-full bg-line">
               <div
                 className="bar-scale-smooth h-full w-full rounded-full bg-sleep"
                 style={{ transform: `scaleX(${progressRatio})` }}
@@ -425,7 +425,7 @@ export function SleepTrackerModal({
                 </div>
               </div>
 
-              {/* Быстрые пресеты длительности */}
+              {/* Быстрые контурные пресеты длительности */}
               <div className="grid grid-cols-4 gap-1.5">
                 {DURATION_QUICK_PRESETS.map((preset) => {
                   const active = mainMinutes === preset.minutes;
@@ -434,10 +434,8 @@ export function SleepTrackerModal({
                       key={preset.minutes}
                       type="button"
                       onClick={() => handleApplyDurationPreset(preset.minutes)}
-                      className={`pressable min-h-9 rounded-xl metric-inline text-xs font-semibold ${
-                        active
-                          ? 'bg-sleep-soft text-sleep-bright'
-                          : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      className={`pressable min-h-9 rounded-full font-display text-[13.5px] font-semibold tabular-nums ${
+                        active ? 'btn-primary bg-sleep text-sleep-on' : 'btn-outline text-ink-muted'
                       }`}
                     >
                       {preset.label}
@@ -446,8 +444,8 @@ export function SleepTrackerModal({
                 })}
               </div>
 
-              {/* Кнопки сохранения и сброса */}
-              <div className="flex items-center gap-2 pt-0.5">
+              {/* Капсульные кнопки сохранения и сброса */}
+              <div className="flex items-center gap-2 pt-1">
                 {currentSleep && (
                   <button
                     type="button"
@@ -455,7 +453,7 @@ export function SleepTrackerModal({
                       onClear();
                       onClose();
                     }}
-                    className="btn-secondary flex min-h-12 shrink-0 items-center justify-center rounded-2xl px-3.5 text-ink-muted hover:text-terracotta-bright"
+                    className="btn-outline flex h-13 w-13 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-terracotta-bright"
                     aria-label="Сбросить запись сна"
                   >
                     <RotateCcw className="h-4 w-4" />
@@ -464,7 +462,7 @@ export function SleepTrackerModal({
                 <button
                   type="button"
                   onClick={handleSaveMain}
-                  className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
+                  className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2 rounded-full px-5 font-display text-[17px] font-bold tracking-[0.02em] uppercase"
                 >
                   <Check className="h-4 w-4 stroke-[2.75]" />
                   Сохранить · {formatSleepDuration(combinedTotalMinutes, true)}
@@ -489,10 +487,10 @@ export function SleepTrackerModal({
                         key={presetMin}
                         type="button"
                         onClick={() => setNapMinutes(presetMin)}
-                        className={`pressable min-h-10 rounded-xl metric-inline text-xs font-semibold ${
+                        className={`pressable min-h-10 rounded-full font-display text-[13.5px] font-semibold tabular-nums ${
                           active
-                            ? 'bg-sleep text-sleep-on'
-                            : 'bg-surface-raised text-ink-muted hover:text-ink'
+                            ? 'btn-primary bg-sleep text-sleep-on'
+                            : 'btn-outline text-ink-muted'
                         }`}
                       >
                         {formatSleepDuration(presetMin, true)}
@@ -567,7 +565,7 @@ export function SleepTrackerModal({
                       setEditingNapId(null);
                       setNapMinutes(45);
                     }}
-                    className="btn-secondary min-h-12 rounded-2xl px-4 text-xs font-semibold text-ink-muted"
+                    className="btn-outline min-h-13 rounded-full px-4 text-xs font-semibold text-ink-muted"
                   >
                     Отмена
                   </button>
@@ -575,7 +573,7 @@ export function SleepTrackerModal({
                 <button
                   type="button"
                   onClick={handleCommitNap}
-                  className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
+                  className="btn-primary flex min-h-13 flex-1 items-center justify-center gap-2 rounded-full px-5 font-display text-[16.5px] font-bold tracking-[0.02em] uppercase"
                 >
                   {editingNapId ? (
                     <>

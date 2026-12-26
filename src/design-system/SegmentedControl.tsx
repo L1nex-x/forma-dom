@@ -12,14 +12,15 @@ interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
-  /** Компактный вертикальный вариант (иконка над подписью) для 4–5 вкладок на узких экранах */
+  /** Компактный вертикальный вариант (иконка над подписью) для 3–5 вкладок на узких экранах */
   stacked?: boolean;
 }
 
 /**
- * Нативный сегментированный переключатель v6.2:
- * — утопленный трек без лишней внешней обводки + чёткий приподнятый бегунок;
- * — активная подложка перемещается строго через GPU `transform: translateX(...)` без layout-пересчётов.
+ * Открытые редакционные вкладки v6.2 (Концепт B «Спортивная типографика»):
+ * — без тяжёлой утопленной коробки: чистая нижняя 1px базовая линия;
+ * — выразительная 2.5px акцентная полоса скользит строго через GPU translateX;
+ * — контрастная типографика Oswald на активной вкладке.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -38,15 +39,15 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="relative grid rounded-[15px] bg-surface-raised p-[3px]"
+      className="relative grid border-b border-line"
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
     >
-      {/* Плавно скользящий приподнятый бегунок */}
+      {/* Плавно скользящая акцентная полоса-индикатор (строго GPU translateX) */}
       <span
         aria-hidden="true"
-        className="segment-thumb segment-active-pill pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[12px] bg-surface"
+        className="segment-thumb pointer-events-none absolute -bottom-px left-0 h-[2.5px] rounded-full bg-accent"
         style={{
-          width: `calc((100% - 6px) / ${count})`,
+          width: `calc(100% / ${count})`,
           transform: `translateX(${activeIndex * 100}%)`,
         }}
       />
@@ -61,17 +62,17 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.id)}
-            className={`pressable relative z-10 flex min-w-0 items-center justify-center rounded-[12px] ${
+            className={`pressable relative z-10 flex min-w-0 items-center justify-center ${
               stacked
-                ? 'min-h-[46px] flex-col gap-0.5 px-1 py-1.5'
-                : 'min-h-[38px] gap-1.5 px-2 py-1.5'
+                ? 'min-h-[46px] flex-col gap-1 px-1 pt-1.5 pb-2.5'
+                : 'min-h-[42px] gap-1.5 px-2 pt-1.5 pb-2.5'
             } ${active ? 'text-ink' : 'text-ink-muted hover:text-ink'}`}
           >
             {Icon && (
               <span className="relative inline-flex items-center justify-center">
                 <Icon
                   className={`${stacked ? 'h-4 w-4' : 'h-3.5 w-3.5'} shrink-0 ${
-                    active ? 'stroke-[2.2] text-accent-bright' : 'stroke-[1.75]'
+                    active ? 'stroke-[2.25] text-accent-bright' : 'stroke-[1.7] text-ink-subtle'
                   }`}
                 />
                 {opt.badge !== undefined && opt.badge > 0 && stacked && (
@@ -82,9 +83,11 @@ export function SegmentedControl<T extends string>({
               </span>
             )}
             <span
-              className={`max-w-full truncate leading-tight ${
-                stacked ? 'text-[11px]' : 'text-[12.5px]'
-              } ${active ? 'font-semibold text-ink' : 'font-medium'}`}
+              className={`max-w-full truncate leading-none ${
+                stacked
+                  ? 'font-display text-[13px] tracking-[0.025em] uppercase'
+                  : 'font-display text-[15px] tracking-[0.02em] uppercase'
+              } ${active ? 'font-bold text-ink' : 'font-medium text-ink-muted'}`}
             >
               {opt.label}
             </span>

@@ -67,7 +67,7 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
         <button
           type="button"
           onClick={onEditProfile}
-          className="btn-subtle flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-[11px] font-bold text-ink-muted hover:text-ink"
+          className="btn-outline flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-ink"
           aria-label="Открыть профиль тела и спортивный опыт"
         >
           <Pencil className="h-3.5 w-3.5" />
@@ -75,26 +75,24 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
         </button>
       </div>
 
-      {/* Гигантский текущий вес + дельта + процент пути */}
+      {/* Гигантский текущий вес (Oswald) + дельта + процент пути */}
       <div className="mt-4 flex items-end justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-2">
             <RollingNumber
               value={currentWeightKg}
               decimals={1}
-              className="metric-display text-[44px] leading-none font-bold text-ink"
+              className="metric-display text-[52px] leading-none font-bold text-ink"
             />
-            <span className="text-sm font-medium text-ink-muted">кг</span>
+            <span className="font-display text-[18px] font-semibold text-ink-muted uppercase">
+              кг
+            </span>
             <span
-              className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 metric-inline text-[11px] font-semibold whitespace-nowrap ${
-                deltaKg > 0
-                  ? 'bg-sage-soft text-sage'
-                  : deltaKg < 0
-                    ? 'bg-terracotta-soft text-terracotta'
-                    : 'bg-surface text-ink-muted'
+              className={`inline-flex items-center gap-0.5 metric-inline text-[12.5px] font-bold whitespace-nowrap ${
+                deltaKg > 0 ? 'text-sage' : deltaKg < 0 ? 'text-terracotta' : 'text-ink-muted'
               }`}
             >
-              {deltaKg > 0 && <TrendingUp className="h-3 w-3" />}
+              {deltaKg > 0 && <TrendingUp className="h-3.5 w-3.5" />}
               {deltaKg >= 0
                 ? `+${deltaKg.toFixed(1).replace('.', ',')}`
                 : deltaKg.toFixed(1).replace('.', ',')}{' '}
@@ -104,18 +102,18 @@ export const ProfilePassportCard = memo(function ProfilePassportCard({
         </div>
 
         <div className="shrink-0 text-right">
-          <span className="block metric-inline text-base font-semibold whitespace-nowrap text-accent-bright">
+          <span className="block font-display text-[19px] leading-none font-bold whitespace-nowrap text-accent-bright uppercase">
             {inGoalRange ? 'В цели!' : `${progressPct}% пути`}
           </span>
-          <span className="block metric-inline text-[10.5px] whitespace-nowrap text-ink-subtle">
+          <span className="mt-1 block metric-inline text-[11px] whitespace-nowrap text-ink-subtle">
             {profile.weeklyRateLabel}
           </span>
         </div>
       </div>
 
-      {/* Визуальная шкала «Старт → Сейчас → Цель 62–64 кг» */}
+      {/* Тонкая редакционная шкала «Старт → Сейчас → Цель» */}
       <div className="mt-4">
-        <div className="relative h-3 w-full overflow-hidden rounded-full bg-surface-raised">
+        <div className="relative h-[4px] w-full overflow-hidden rounded-full bg-line">
           <span
             aria-hidden="true"
             className="absolute top-0 bottom-0 rounded-full bg-sage/28"

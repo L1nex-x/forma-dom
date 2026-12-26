@@ -1,24 +1,24 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geologica";
-@import "@fontsource-variable/onest";
+@import "@fontsource-variable/oswald";
+@import "@fontsource-variable/manrope";
 
-/* ==================== «Форма» v6.2 — Авторская дизайн-система (8 тем × OKLCH-гармония + 16 цветов добавок) ==================== */
+/* ==================== «Форма» v6.2 — Гибрид «Спортивная типографика» (Oswald + Manrope × 8 тем OKLCH) ==================== */
 :root {
   color-scheme: dark;
 
-  --bg-canvas: #0d0f13;
-  --bg-surface: #151820;
-  --bg-surface-raised: #1e222d;
-  --bg-surface-pressed: #272d3b;
+  --bg-canvas: #0c0d10;
+  --bg-surface: #14171e;
+  --bg-surface-raised: #1d212b;
+  --bg-surface-pressed: #262c39;
 
-  --text-ink: #f3f4f6;
-  --text-muted: #98a0ae;
-  --text-subtle: #666e7e;
+  --text-ink: #f4f3ef;
+  --text-muted: #969da9;
+  --text-subtle: #666e7d;
 
-  --border-hairline: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.12);
-  --edge-highlight: rgba(255, 255, 255, 0.06);
-  --fill-ghost: rgba(255, 255, 255, 0.05);
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --edge-highlight: rgba(255, 255, 255, 0.08);
+  --fill-ghost: rgba(255, 255, 255, 0.06);
 
   --toggle-thumb: #f3f4f6;
 
@@ -202,10 +202,10 @@ html[data-theme="amoled"] {
   --text-ink: #f2f3f5;
   --text-muted: #9097a5;
   --text-subtle: #606775;
-  --border-hairline: rgba(255, 255, 255, 0.065);
-  --border-strong: rgba(255, 255, 255, 0.12);
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.24);
   --edge-highlight: rgba(255, 255, 255, 0.08);
-  --fill-ghost: rgba(255, 255, 255, 0.05);
+  --fill-ghost: rgba(255, 255, 255, 0.06);
   --scrollbar-track: #0d1015;
   --scrollbar-thumb: #272c38;
 }
@@ -213,15 +213,15 @@ html[data-theme="amoled"] {
 /* 3. Светлая дневная (чистая контрастная) */
 html[data-theme="light"] {
   color-scheme: light;
-  --bg-canvas: #eef1f5;
-  --bg-surface: #f9fafc;
-  --bg-surface-raised: #e4e8ef;
-  --bg-surface-pressed: #d7dee8;
-  --text-ink: #141821;
-  --text-muted: #525b6b;
-  --text-subtle: #6f798b;
-  --border-hairline: rgba(20, 24, 33, 0.07);
-  --border-strong: rgba(20, 24, 33, 0.13);
+  --bg-canvas: #f2f1ec;
+  --bg-surface: #faf9f6;
+  --bg-surface-raised: #e6e4dc;
+  --bg-surface-pressed: #dbd8ce;
+  --text-ink: #121419;
+  --text-muted: #555a66;
+  --text-subtle: #717784;
+  --border-hairline: rgba(18, 20, 25, 0.12);
+  --border-strong: rgba(18, 20, 25, 0.28);
   --edge-highlight: rgba(255, 255, 255, 0.85);
   --fill-ghost: rgba(20, 24, 33, 0.05);
   --btn-primary-bg: color-mix(in srgb, var(--accent) 84%, #141821 16%);
@@ -271,8 +271,8 @@ html[data-theme="paper"] {
   --text-ink: #1e1b16;
   --text-muted: #5e564a;
   --text-subtle: #83796b;
-  --border-hairline: rgba(30, 27, 22, 0.075);
-  --border-strong: rgba(30, 27, 22, 0.13);
+  --border-hairline: rgba(30, 27, 22, 0.13);
+  --border-strong: rgba(30, 27, 22, 0.28);
   --edge-highlight: rgba(255, 255, 255, 0.72);
   --fill-ghost: rgba(30, 27, 22, 0.05);
   --btn-primary-bg: color-mix(in srgb, var(--accent) 82%, #1e1b16 18%);
@@ -322,9 +322,9 @@ html[data-theme="ocean"] {
   --text-ink: #eef4fc;
   --text-muted: #8ea4c4;
   --text-subtle: #647b9c;
-  --border-hairline: rgba(214, 232, 255, 0.085);
-  --border-strong: rgba(214, 232, 255, 0.17);
-  --fill-ghost: rgba(214, 232, 255, 0.065);
+  --border-hairline: rgba(214, 232, 255, 0.12);
+  --border-strong: rgba(214, 232, 255, 0.26);
+  --fill-ghost: rgba(214, 232, 255, 0.07);
   --scrollbar-track: #0e1729;
   --scrollbar-thumb: #2b4064;
 }
@@ -339,9 +339,9 @@ html[data-theme="matcha"] {
   --text-ink: #edf5ef;
   --text-muted: #8fae9c;
   --text-subtle: #638270;
-  --border-hairline: rgba(220, 245, 228, 0.085);
-  --border-strong: rgba(220, 245, 228, 0.17);
-  --fill-ghost: rgba(220, 245, 228, 0.065);
+  --border-hairline: rgba(220, 245, 228, 0.12);
+  --border-strong: rgba(220, 245, 228, 0.26);
+  --fill-ghost: rgba(220, 245, 228, 0.07);
   --scrollbar-track: #0f1c16;
   --scrollbar-thumb: #2c4a3b;
 }
@@ -356,9 +356,9 @@ html[data-theme="twilight"] {
   --text-ink: #f3effc;
   --text-muted: #a498c2;
   --text-subtle: #786c96;
-  --border-hairline: rgba(235, 225, 255, 0.09);
-  --border-strong: rgba(235, 225, 255, 0.18);
-  --fill-ghost: rgba(235, 225, 255, 0.07);
+  --border-hairline: rgba(235, 225, 255, 0.125);
+  --border-strong: rgba(235, 225, 255, 0.26);
+  --fill-ghost: rgba(235, 225, 255, 0.075);
   --scrollbar-track: #161224;
   --scrollbar-thumb: #3c3259;
 }
@@ -373,8 +373,8 @@ html[data-theme="sakura"] {
   --text-ink: #f8eff4;
   --text-muted: #b89aab;
   --text-subtle: #8a6e7f;
-  --border-hairline: rgba(255, 224, 240, 0.09);
-  --border-strong: rgba(255, 224, 240, 0.18);
+  --border-hairline: rgba(255, 224, 240, 0.125);
+  --border-strong: rgba(255, 224, 240, 0.26);
   --fill-ghost: rgba(255, 224, 240, 0.07);
   --scrollbar-track: #1c131b;
   --scrollbar-thumb: #4b3346;
@@ -576,8 +576,8 @@ html[data-font-size="large"] {
 
 @theme inline {
   --font-display:
-    "Geologica Variable", "Onest Variable", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "Onest Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    "Oswald Variable", "Manrope Variable", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Manrope Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
   --color-canvas: var(--bg-canvas);
@@ -753,14 +753,20 @@ body {
 h1,
 h2 {
   font-family: var(--font-display);
-  letter-spacing: -0.025em;
-  line-height: 1.12;
+  letter-spacing: -0.015em;
+  line-height: 1.04;
   text-wrap: balance;
 }
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.015em;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
 }
 
 button,
@@ -780,19 +786,19 @@ label {
     "lnum" 1;
 }
 
-/* Выразительные крупные фитнес-метрики (ккал, вес, таймер, готовность) с честными табличными цифрами Golos Text */
+/* Выразительные монументальные фитнес-цифры (Oswald + tabular-nums, дух Концепта B) */
 .metric-display {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings:
     "tnum" 1,
     "lnum" 1;
   font-kerning: none;
-  letter-spacing: -0.028em;
-  line-height: 1.04;
+  letter-spacing: -0.015em;
+  line-height: 0.96;
 }
 
-/* Компактные инлайн-цифры (повторения, граммы, бейджи, даты) без моноширинной «программистскости» */
+/* Чистые инлайн-цифры в текстах, таблицах и бейджах (Manrope + tabular-nums) */
 .metric-inline {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums lining-nums;
@@ -800,7 +806,7 @@ label {
     "tnum" 1,
     "lnum" 1;
   font-kerning: none;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.008em;
 }
 
 .card-contain {
@@ -869,11 +875,12 @@ label {
   }
 }
 
-/* Тактильные нативные поверхности и кнопки v6.2 (живая глубина без «ИИ-пластмассы» и лишних рамок) */
+/* Гибридная система поверхностей и кнопок v6.2 (Концепт B «Спортивная типографика» × Форма, 120 Гц) */
 /* В @layer components, чтобы семантические утилиты bg-water, bg-sage, bg-supp-* чисто переопределяли цвет */
 @layer components {
   .surface-card {
     background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
   }
 
   .segment-active-pill {
@@ -885,6 +892,7 @@ label {
     transition:
       transform 0.14s var(--ease-out),
       background-color 0.14s ease-out,
+      border-color 0.14s ease-out,
       color 0.14s ease-out,
       opacity 0.14s ease-out;
   }
@@ -897,7 +905,6 @@ label {
     background-color: var(--btn-primary-bg);
     color: var(--btn-primary-ink);
     border: 0;
-    box-shadow: inset 0 -1.5px 0 var(--btn-primary-ridge);
     transform: scale(1);
     transition:
       transform 0.14s var(--ease-out),
@@ -908,18 +915,58 @@ label {
   .btn-primary:active:not(:disabled) {
     transform: scale(0.97);
     background-color: var(--btn-primary-bg-active);
-    box-shadow: none;
+  }
+
+  .btn-primary .btn-arrow {
+    transition: transform 0.18s var(--ease-out);
+  }
+
+  /* Редакционная контурная капсула из Концепта B (без тяжёлой пластиковой подложки) */
+  .btn-outline {
+    background-color: transparent;
+    color: var(--text-ink);
+    border: 1.5px solid var(--border-strong);
+    transform: scale(1);
+    transition:
+      transform 0.14s var(--ease-out),
+      background-color 0.14s ease-out,
+      border-color 0.14s ease-out,
+      color 0.14s ease-out;
+  }
+
+  .btn-outline:active:not(:disabled) {
+    transform: scale(0.965);
+    background-color: var(--bg-surface-raised);
+  }
+
+  /* Открытый текстовый линк-действие с нижней чертой (без фоновой коробки) */
+  .btn-editorial-link {
+    background-color: transparent;
+    color: var(--text-ink);
+    border: 0;
+    border-bottom: 1.5px solid var(--border-strong);
+    border-radius: 0;
+    transform: scale(1);
+    transition:
+      transform 0.13s var(--ease-out),
+      color 0.14s ease-out,
+      border-color 0.14s ease-out;
+  }
+
+  .btn-editorial-link:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
   .btn-subtle,
   .btn-secondary {
     background-color: var(--bg-surface-raised);
     color: var(--text-ink);
-    border: 0;
+    border: 1px solid var(--border-hairline);
     transform: scale(1);
     transition:
       transform 0.14s var(--ease-out),
       background-color 0.15s ease-out,
+      border-color 0.15s ease-out,
       color 0.15s ease-out,
       opacity 0.14s ease-out;
   }
@@ -966,6 +1013,20 @@ label {
   @media (hover: hover) and (pointer: fine) {
     .btn-primary:hover:not(:disabled) {
       background-color: var(--btn-primary-bg-hover);
+    }
+
+    .btn-primary:hover:not(:disabled) .btn-arrow {
+      transform: translateX(3px);
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background-color: var(--bg-surface);
+      border-color: var(--text-ink);
+    }
+
+    .btn-editorial-link:hover:not(:disabled) {
+      color: var(--accent-bright);
+      border-color: var(--accent-bright);
     }
 
     .btn-subtle:hover:not(:disabled),

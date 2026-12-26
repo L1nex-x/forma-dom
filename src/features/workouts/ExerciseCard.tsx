@@ -223,30 +223,30 @@ export const ExerciseCard = memo(function ExerciseCard({
       id={`exercise-card-${exercise.id}`}
       className={`card-contain scroll-mt-16 ${
         isCurrentActive
-          ? '-mx-4 rounded-[26px] border-l-[3px] border-accent bg-surface px-4 py-4'
+          ? 'surface-card -mx-1 rounded-[22px] border-l-[3px] border-l-accent px-4 py-4'
           : index > 0
             ? 'border-t border-line pt-5'
             : ''
       }`}
     >
-      {/* Шапка упражнения — чистая типографика + живой бейдж прогрессии */}
+      {/* Шапка упражнения — спортивная типографика Oswald + живой бейдж прогрессии */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span
-              className={`metric-inline font-semibold ${
+              className={`font-display text-[14px] font-bold ${
                 allDone ? 'text-sage' : isCurrentActive ? 'text-accent-bright' : 'text-ink-subtle'
               }`}
             >
               {String(index + 1).padStart(2, '0')}
             </span>
-            <span className="font-semibold text-ink-muted">{exercise.equipment}</span>
+            <span className="font-medium text-ink-muted">{exercise.equipment}</span>
             {isCurrentActive && !allDone && (
               <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-semibold text-accent-bright">
                 Сейчас
               </span>
             )}
-            {isReplaced && <span className="text-[11px] font-bold text-steel">· заменено</span>}
+            {isReplaced && <span className="text-[11px] font-semibold text-steel">· заменено</span>}
             {isNewPrLive && (
               <span className="pr-shimmer animate-pr-pop inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[10.5px] font-semibold text-accent-on">
                 <Award className="h-3 w-3" /> Новый PR
@@ -254,7 +254,7 @@ export const ExerciseCard = memo(function ExerciseCard({
             )}
           </div>
 
-          <h3 className="font-display mt-1 text-[19px] leading-snug font-bold tracking-[-0.02em] text-ink">
+          <h3 className="font-display mt-1 text-[21px] leading-[1.08] font-bold tracking-[-0.01em] text-ink uppercase">
             <button
               type="button"
               onClick={() => onOpenHistory(exercise)}
@@ -366,11 +366,11 @@ export const ExerciseCard = memo(function ExerciseCard({
               }
             }}
             aria-expanded={quickSwapOpen}
-            className={`btn-subtle flex h-9 items-center justify-center gap-1.5 rounded-full text-[11px] font-bold ${
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold ${
               quickSwapOpen
-                ? 'bg-accent-soft text-accent-bright'
-                : 'bg-surface-raised text-ink-muted hover:text-ink'
-            } ${isSessionActive ? 'w-9' : 'px-3'}`}
+                ? 'btn-primary bg-accent-soft text-accent-bright'
+                : 'btn-outline text-ink-muted hover:text-ink'
+            } ${isSessionActive ? 'w-9' : 'px-3.5'}`}
             aria-label={`Заменить упражнение ${exercise.name}`}
             title="Заменить на сегодня"
           >
@@ -652,12 +652,12 @@ export const ExerciseCard = memo(function ExerciseCard({
                               reps: Math.max(1, set.reps - (exercise.isTimed ? 5 : 1)),
                             })
                           }
-                          className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-ink active:scale-[0.9]"
+                          className="btn-outline flex h-9 w-9 items-center justify-center rounded-full text-ink"
                           aria-label="Уменьшить повторения"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
-                        <span className="metric-display min-w-[3.1rem] text-center text-[20px] leading-none font-bold text-ink">
+                        <span className="metric-display min-w-[3.1rem] text-center text-[24px] leading-none font-bold text-ink">
                           {set.reps}
                           {exercise.isTimed && (
                             <span className="ml-0.5 font-sans text-[11px] font-medium text-ink-muted">
@@ -672,7 +672,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                               reps: Math.min(180, set.reps + (exercise.isTimed ? 5 : 1)),
                             })
                           }
-                          className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-ink active:scale-[0.9]"
+                          className="btn-outline flex h-9 w-9 items-center justify-center rounded-full text-ink"
                           aria-label="Увеличить повторения"
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -707,12 +707,12 @@ export const ExerciseCard = memo(function ExerciseCard({
                           willBeatPr,
                         });
                       }}
-                      className={`flex h-10 w-full items-center justify-center rounded-2xl transition-transform duration-100 active:scale-[0.88] ${
+                      className={`pressable mx-auto flex h-10 w-10 items-center justify-center rounded-full ${
                         set.completed
                           ? 'animate-check-pop bg-sage text-sage-on'
                           : isNextSet
-                            ? 'bg-accent-soft text-accent-bright'
-                            : 'bg-surface-raised text-ink-muted hover:text-ink'
+                            ? 'border-[1.5px] border-accent bg-accent-soft text-accent-bright'
+                            : 'btn-outline text-ink-muted hover:text-ink'
                       }`}
                       aria-label={
                         set.completed ? 'Снять отметку подхода' : 'Отметить подход выполненным'
@@ -757,12 +757,12 @@ export const ExerciseCard = memo(function ExerciseCard({
             })}
           </div>
 
-          {/* 4-кнопочная быстрая оценка тяжести (RPE — можно пропустить, по умолчанию «Оптимально») */}
+          {/* Редакционная 4-позиционная шкала тяжести (RPE) из Концепта B */}
           {(completedCount > 0 || isCurrentActive) && (
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
-              <span className="text-[11px] font-semibold text-ink-subtle">Ощущение</span>
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+              <span className="text-[11.5px] font-medium text-ink-subtle">Ощущение</span>
               <fieldset
-                className="flex items-center gap-1 border-0 p-0"
+                className="flex items-center gap-3.5 border-0 p-0"
                 aria-label="Тяжесть упражнения"
               >
                 {EFFORT_OPTIONS.map((opt) => {
@@ -773,8 +773,10 @@ export const ExerciseCard = memo(function ExerciseCard({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => onSetEffort(exercise.id, opt.id)}
-                      className={`rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition-transform duration-100 active:scale-[0.94] ${
-                        selected ? opt.activeCls : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      className={`pressable border-b-2 pb-0.5 font-display text-[13.5px] tracking-[0.02em] uppercase ${
+                        selected
+                          ? 'border-accent font-bold text-ink'
+                          : 'border-transparent font-medium text-ink-muted hover:text-ink'
                       }`}
                     >
                       {opt.label}

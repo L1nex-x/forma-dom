@@ -160,17 +160,19 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
   const hasAnyMeasurement = METRICS.some((m) => metricStats[m.key].latest !== undefined);
 
   return (
-    <section className="card-contain card-pad space-y-3.5 rounded-[24px] bg-surface">
+    <section className="card-contain space-y-4 border-t border-line pt-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Ruler className="h-4 w-4 shrink-0 text-accent-bright" />
-          <h2 className="text-sm font-semibold text-ink">Замеры тела (см)</h2>
+          <h2 className="font-display text-[22px] leading-none font-bold text-ink uppercase">
+            Замеры тела
+          </h2>
         </div>
         <button
           type="button"
           onClick={() => setFormOpen((v) => !v)}
-          className={`btn-subtle flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold ${
-            formOpen ? 'bg-accent text-accent-on' : 'bg-surface-raised text-ink'
+          className={`flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-xs font-semibold ${
+            formOpen ? 'btn-primary bg-accent text-accent-on' : 'btn-outline text-ink'
           }`}
         >
           <Plus className="h-3.5 w-3.5" />
@@ -197,11 +199,11 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
                 }`}
               >
                 <span className="block text-[11px] font-semibold text-ink-subtle">{m.label}</span>
-                <div className="mt-1 flex items-baseline gap-1 metric-inline">
-                  <span className="text-base font-semibold text-ink">
+                <div className="mt-1 flex items-baseline gap-1">
+                  <span className="metric-display text-[24px] leading-none font-bold text-ink">
                     {st.latest.toFixed(1).replace('.', ',')}
                   </span>
-                  <span className="text-[10px] text-ink-muted">см</span>
+                  <span className="text-[10.5px] text-ink-muted">см</span>
                 </div>
                 {st.delta !== null && (
                   <span
@@ -302,7 +304,7 @@ export const BodyMeasurementsCard = memo(function BodyMeasurementsCard() {
           </div>
           <button
             type="submit"
-            className="btn-primary flex min-h-10 w-full items-center justify-center rounded-xl px-3 text-xs font-semibold"
+            className="btn-primary flex min-h-11 w-full items-center justify-center rounded-full px-4 font-display text-[15px] font-bold tracking-[0.02em] uppercase"
           >
             Сохранить
           </button>

@@ -249,8 +249,8 @@ function AppShell() {
   return (
     <TimerProvider soundEnabled={state.soundEnabled} vibrationEnabled={state.vibrationEnabled}>
       <div className="min-h-dvh bg-canvas text-ink">
-        {/* Чистая минималистичная шапка без лишних рамок */}
-        <header className="safe-top-header sticky top-0 z-30 bg-canvas">
+        {/* Чистая редакционная шапка (Концепт B × Форма) */}
+        <header className="safe-top-header sticky top-0 z-30 border-b border-line/70 bg-canvas">
           <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-2 px-4">
             <button
               type="button"
@@ -258,7 +258,7 @@ function AppShell() {
               className="pressable flex min-w-0 items-center gap-2.5 text-left"
             >
               <BrandMark className="h-8 w-8 shrink-0 rounded-[10px]" />
-              <span className="font-display truncate text-[19px] leading-none font-bold tracking-[-0.03em] text-ink">
+              <span className="font-display truncate text-[21px] leading-none font-bold tracking-[0.025em] text-ink uppercase">
                 Форма
               </span>
             </button>
@@ -277,7 +277,7 @@ function AppShell() {
               <button
                 type="button"
                 onClick={() => handleOpenBodyProfile('body')}
-                className="pressable flex h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-ink hover:bg-surface-raised"
+                className="btn-outline flex h-9 items-center gap-1.5 rounded-full px-3 text-ink"
                 aria-label="Профиль тела и спортивный опыт"
               >
                 <User className="h-3.5 w-3.5 text-accent-bright" />
@@ -288,13 +288,13 @@ function AppShell() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="pressable relative flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink-muted hover:bg-surface-raised hover:text-ink"
+                className="btn-outline relative flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:text-ink"
                 aria-label="Настройки и оформление"
               >
                 <Settings className="h-[17px] w-[17px]" />
                 {availableUpdate && (
                   <span
-                    className="absolute top-2 right-2 h-2 w-2 rounded-full bg-accent"
+                    className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent"
                     aria-hidden="true"
                   />
                 )}

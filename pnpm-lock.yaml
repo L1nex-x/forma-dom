@@ -203,12 +203,12 @@ importers:
       '@capgo/capacitor-updater':
         specifier: ^9.1.1
         version: 9.1.1(@capacitor/core@9.1.1)
-      '@fontsource-variable/geologica':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource-variable/onest':
+      '@fontsource-variable/manrope':
         specifier: ^5.3.2
         version: 5.3.2
+      '@fontsource-variable/oswald':
+        specifier: ^5.3.1
+        version: 5.3.1
       lucide-react:
         specifier: ^0.511.0
         version: 0.511.0(react@19.3.1)
@@ -971,11 +971,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource-variable/geologica@5.3.1':
-    resolution: {integrity: sha512-16xcSz1tvqaWPJxHO82IIwtkFXUv29MUO9do73GRaTJm6zsPQyLP43usBLgi07BziJYxmRm4i+Fh7PUp52mWMA==}
+  '@fontsource-variable/manrope@5.3.2':
+    resolution: {integrity: sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw==}
 
-  '@fontsource-variable/onest@5.3.2':
-    resolution: {integrity: sha512-rxvxSvCVTwzIX8tg6GCrvhlumgTmLF1ehIVlUXrw+uiX4neFgS5g8eT3zalksoXjlUzY3igg9Rr72h3hKbwc4w==}
+  '@fontsource-variable/oswald@5.3.1':
+    resolution: {integrity: sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA==}
 
   '@ionic/cli-framework-output@2.2.8':
     resolution: {integrity: sha512-TshtaFQsovB4NWRBydbNFawql6yul7d5bMiW1WYYf17hd99V6xdDdk3vtF51bw6sLkxON3bDQpWsnUc9/hVo3g==}
@@ -3480,9 +3480,9 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@fontsource-variable/geologica@5.3.1': {}
+  '@fontsource-variable/manrope@5.3.2': {}
 
-  '@fontsource-variable/onest@5.3.2': {}
+  '@fontsource-variable/oswald@5.3.1': {}
 
   '@ionic/cli-framework-output@2.2.8':
     dependencies:

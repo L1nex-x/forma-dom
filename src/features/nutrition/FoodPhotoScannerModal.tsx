@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
+import { SegmentedControl } from '../../design-system/SegmentedControl';
 import type { FreeFoodEntry } from '../../types/app';
 import { findDislikedFoodHitsInText } from '../../utils/dislikedFoodsMatcher';
 import {
@@ -699,32 +700,17 @@ export function FoodPhotoScannerModal({
     >
       {() => (
         <div className="space-y-3.5 pb-1">
-          {/* Переключатель режимов камеры: Блюдо | Состав / Этикетка */}
+          {/* Переключатель режимов камеры: единый открытый SegmentedControl */}
           {status === 'camera' && (
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-surface-raised p-1">
-              <button
-                type="button"
-                onClick={() => setScanMode('dish')}
-                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold ${
-                  scanMode === 'dish' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                <Utensils className="h-3.5 w-3.5" />
-                Блюдо / Чек
-              </button>
-              <button
-                type="button"
-                onClick={() => setScanMode('label')}
-                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold ${
-                  scanMode === 'label'
-                    ? 'bg-accent text-accent-on'
-                    : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                <FileText className="h-3.5 w-3.5" />
-                Состав / Этикетка
-              </button>
-            </div>
+            <SegmentedControl
+              options={[
+                { id: 'dish', label: 'Блюдо / Чек', icon: Utensils },
+                { id: 'label', label: 'Этикетка', icon: FileText },
+              ]}
+              value={scanMode}
+              onChange={setScanMode}
+              ariaLabel="Режим камеры питания"
+            />
           )}
           {/* Скрытые системные пикеры (галерея и аппаратный fallback камеры) */}
           <input
@@ -841,7 +827,7 @@ export function FoodPhotoScannerModal({
                       <button
                         type="button"
                         onClick={() => void startCameraStream(facingMode)}
-                        className="btn-subtle inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-surface px-3.5 text-xs font-bold text-ink"
+                        className="btn-outline inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-ink"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         Повторить
@@ -849,7 +835,7 @@ export function FoodPhotoScannerModal({
                       <button
                         type="button"
                         onClick={() => fallbackCameraInputRef.current?.click()}
-                        className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+                        className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 font-display text-[13.5px] font-bold tracking-[0.02em] uppercase"
                       >
                         <Camera className="h-3.5 w-3.5" />
                         Системная камера
@@ -889,10 +875,12 @@ export function FoodPhotoScannerModal({
                 <button
                   type="button"
                   onClick={() => galleryInputRef.current?.click()}
-                  className="btn-subtle flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl bg-surface-raised px-2 py-1.5 text-ink"
+                  className="btn-outline flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-ink"
                 >
                   <ImagePlus className="h-4.5 w-4.5 text-accent-bright" />
-                  <span className="text-[10.5px] font-bold">Галерея</span>
+                  <span className="font-display text-[11px] font-semibold tracking-[0.02em] uppercase">
+                    Галерея
+                  </span>
                 </button>
 
                 <button
@@ -919,17 +907,19 @@ export function FoodPhotoScannerModal({
                     setCompositionOpen((v) => !v);
                     window.setTimeout(() => compositionInputRef.current?.focus(), 60);
                   }}
-                  className={`btn-subtle relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 ${
+                  className={`relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 ${
                     compositionText.trim()
-                      ? 'bg-accent-soft text-accent-bright'
-                      : 'bg-surface-raised text-ink'
+                      ? 'btn-primary bg-accent-soft text-accent-bright'
+                      : 'btn-outline text-ink'
                   }`}
                 >
                   <FileText className="h-4.5 w-4.5" />
-                  <span className="text-[10.5px] font-bold">Состав</span>
+                  <span className="font-display text-[11px] font-semibold tracking-[0.02em] uppercase">
+                    Состав
+                  </span>
                   {compositionText.trim() && (
                     <span
-                      className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-accent"
+                      className="absolute top-2 right-3 h-2 w-2 rounded-full bg-accent"
                       aria-hidden="true"
                     />
                   )}

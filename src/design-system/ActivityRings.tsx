@@ -25,9 +25,9 @@ interface ActivityRingsProps {
  */
 export const ActivityRings = memo(function ActivityRings({
   rings,
-  size = 108,
-  strokeWidth = 6,
-  gap = 3.5,
+  size = 112,
+  strokeWidth = 5.5,
+  gap = 4,
   ariaLabel = 'Кольца прогресса дня',
   center,
 }: ActivityRingsProps) {

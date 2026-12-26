@@ -33,19 +33,23 @@ export const RecommendationsCard = memo(function RecommendationsCard({
   const suppReport = useMemo(() => computeSupplementAdvice(state, todayKey), [state, todayKey]);
 
   return (
-    <section className="card-contain space-y-3 rounded-[26px] bg-surface p-4">
+    <section className="card-contain space-y-3.5 border-t border-line pt-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Compass className="h-4 w-4 shrink-0 text-accent-bright" />
-          <h2 className="font-display text-base font-bold text-ink">Советы</h2>
+          <h2 className="font-display text-[22px] leading-none font-bold text-ink uppercase">
+            Советы
+          </h2>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 rounded-full bg-surface-raised p-0.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => setTab('gear')}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              tab === 'gear' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${
+              tab === 'gear'
+                ? 'btn-primary bg-accent text-accent-on'
+                : 'btn-outline text-ink-muted hover:text-ink'
             }`}
           >
             <Dumbbell className="h-3 w-3" />
@@ -54,8 +58,10 @@ export const RecommendationsCard = memo(function RecommendationsCard({
           <button
             type="button"
             onClick={() => setTab('supplements')}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              tab === 'supplements' ? 'bg-accent text-accent-on' : 'text-ink-muted hover:text-ink'
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11.5px] font-semibold ${
+              tab === 'supplements'
+                ? 'btn-primary bg-accent text-accent-on'
+                : 'btn-outline text-ink-muted hover:text-ink'
             }`}
           >
             <Pill className="h-3 w-3" />

@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   BatteryCharging,
   BedDouble,
   Check,
@@ -7,7 +8,6 @@ import {
   Dumbbell,
   Flame,
   Pencil,
-  Play,
   Plus,
   RotateCcw,
   SlidersHorizontal,
@@ -571,10 +571,14 @@ export function WorkoutPage({
 
   return (
     <div className="pb-6">
-      {/* ==================== 1. КОМПАКТНАЯ ШАПКА + ЧИСТЫЕ ДНИ НЕДЕЛИ (Пн–Вс) ==================== */}
+      {/* ==================== 1. ОТКРЫТАЯ ШАПКА + ДНИ НЕДЕЛИ (Пн–Вс) ==================== */}
       <section className="pb-4">
-        {/* 7-дневный селектор дней недели: только Пн, Вт, Ср, Чт, Пт, Сб, Вс */}
-        <div className="grid grid-cols-7 gap-1.5" role="tablist" aria-label="Дни недели">
+        {/* 7-дневный селектор дней недели: открытая редакционная полоса */}
+        <div
+          className="grid grid-cols-7 gap-1 border-b border-line pb-3"
+          role="tablist"
+          aria-label="Дни недели"
+        >
           {WEEKLY_SCHEDULE.map((day) => {
             const isRestDay = day.workoutId === null;
             const selected = isRestDay
@@ -605,14 +609,16 @@ export function WorkoutPage({
                     }
                   });
                 }}
-                className={`pressable flex min-h-11 flex-col items-center justify-center rounded-2xl py-1.5 ${
+                className={`pressable flex min-h-11 flex-col items-center justify-center rounded-full py-1.5 ${
                   selected
-                    ? 'btn-primary border-transparent bg-accent text-accent-on'
-                    : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                    ? 'btn-primary bg-accent text-accent-on'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                <span className="text-[12.5px] leading-none font-semibold">{day.shortDay}</span>
-                <span className="mt-1 flex h-1.5 w-1.5 items-center justify-center">
+                <span className="font-display text-[13.5px] leading-none font-semibold tracking-[0.02em] uppercase">
+                  {day.shortDay}
+                </span>
+                <span className="mt-1.5 flex h-1.5 w-1.5 items-center justify-center">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
                       isRunning
@@ -634,8 +640,8 @@ export function WorkoutPage({
           })}
         </div>
 
-        {/* Вторая компактная строка: План Б · Пользовательские шаблоны · + Своя */}
-        <div className="no-scrollbar mt-2 flex snap-x snap-proximity gap-1.5 overflow-x-auto pb-0.5">
+        {/* Вторая компактная строка: контурные редакционные капсулы */}
+        <div className="no-scrollbar mt-3 flex snap-x snap-proximity gap-1.5 overflow-x-auto pb-0.5">
           {(() => {
             const selected =
               selectedRestWeekday === null && !isCustomView && selectedWorkoutId === 'planB';
@@ -649,10 +655,10 @@ export function WorkoutPage({
                   setSelectedRestWeekday(null);
                   onSelectWorkoutId('planB');
                 }}
-                className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3 text-[11.5px] font-bold ${
+                className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold ${
                   selected
-                    ? 'btn-primary border-transparent bg-accent text-accent-on'
-                    : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                    ? 'btn-primary bg-accent text-accent-on'
+                    : 'btn-outline text-ink-muted hover:text-ink'
                 }`}
               >
                 <Zap className="h-3 w-3" />
@@ -677,10 +683,10 @@ export function WorkoutPage({
                   setSelectedRestWeekday(null);
                   setSelectedCustomId(tpl.id);
                 }}
-                className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3 text-[11.5px] font-bold ${
+                className={`relative flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold ${
                   selected
-                    ? 'btn-primary border-transparent bg-accent text-accent-on'
-                    : 'btn-subtle bg-surface text-ink-muted hover:text-ink'
+                    ? 'btn-primary bg-accent text-accent-on'
+                    : 'btn-outline text-ink-muted hover:text-ink'
                 }`}
               >
                 <span className="max-w-[9rem] truncate">{tpl.title}</span>
@@ -700,7 +706,7 @@ export function WorkoutPage({
               setBuilderMounted(true);
               setBuilderOpen(true);
             }}
-            className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full bg-accent-soft px-3 text-[11.5px] font-semibold text-accent-bright"
+            className="btn-outline flex min-h-8 shrink-0 snap-start items-center gap-1 rounded-full border-accent/55 px-3.5 text-[11.5px] font-semibold text-accent-bright"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
             Своя
@@ -712,7 +718,7 @@ export function WorkoutPage({
               setInventoryMounted(true);
               setInventoryOpen(true);
             }}
-            className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full bg-surface px-3 text-[11.5px] font-bold text-ink-muted hover:text-ink"
+            className="btn-outline flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold text-ink-muted hover:text-ink"
           >
             <Dumbbell className="h-3 w-3 text-accent-bright" />
             <span>Снаряды · {state.equipmentInventory.length}</span>
@@ -724,7 +730,7 @@ export function WorkoutPage({
               setGeneratorMounted(true);
               setGeneratorOpen(true);
             }}
-            className="btn-subtle flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full bg-surface px-3 text-[11.5px] font-bold text-ink-muted hover:text-ink"
+            className="btn-outline flex min-h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold text-ink-muted hover:text-ink"
           >
             <SlidersHorizontal className="h-3 w-3 text-accent-bright" />
             <span>План</span>
@@ -732,14 +738,14 @@ export function WorkoutPage({
         </div>
 
         {restDayItem ? (
-          <div className="animate-reveal mt-4 space-y-4">
+          <div className="animate-reveal mt-5 space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sage">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage">
                   <BedDouble className="h-3.5 w-3.5" />
-                  Отдых
+                  Восстановление
                 </span>
-                <h1 className="font-display mt-1 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
+                <h1 className="font-display mt-1.5 text-[clamp(2rem,8.5vw,2.6rem)] leading-[0.96] font-bold tracking-[-0.015em] whitespace-nowrap text-ink uppercase">
                   {restDayItem.fullDay}
                 </h1>
               </div>
@@ -753,7 +759,7 @@ export function WorkoutPage({
                   onSelectWorkoutId('planB');
                   startWorkout('planB');
                 }}
-                className="btn-primary flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold"
+                className="btn-primary flex min-h-12 items-center justify-center gap-1.5 rounded-full px-4 font-display text-[15px] font-bold tracking-[0.02em] uppercase"
               >
                 <Zap className="h-3.5 w-3.5" />
                 План Б · 15 мин
@@ -765,7 +771,7 @@ export function WorkoutPage({
                   setBuilderMounted(true);
                   setBuilderOpen(true);
                 }}
-                className="btn-secondary flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-semibold text-ink"
+                className="btn-outline flex min-h-12 items-center justify-center gap-1.5 rounded-full px-4 font-display text-[15px] font-bold tracking-[0.02em] text-ink uppercase"
               >
                 <Plus className="h-3.5 w-3.5 text-accent-bright" />
                 Своя
@@ -774,10 +780,10 @@ export function WorkoutPage({
           </div>
         ) : (
           <>
-            {/* Компактный заголовок дня недели + счётчик подходов */}
-            <div className="mt-3.5 flex items-end justify-between gap-3">
+            {/* Открытый заголовок тренировки + монументальный счётчик подходов */}
+            <div className="mt-4 flex items-end justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-ink-muted">
+                <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
                   <span className="metric-inline text-accent-bright">{displayDuration}</span>
                   <span className="text-ink-subtle">·</span>
                   <button
@@ -786,7 +792,7 @@ export function WorkoutPage({
                       setProgressionMounted(true);
                       setProgressionOpen(true);
                     }}
-                    className="inline-flex items-center gap-1 font-bold text-ink active:scale-[0.95]"
+                    className="inline-flex items-center gap-1 font-semibold text-ink active:scale-[0.95]"
                   >
                     <TrendingUp className="h-3 w-3 text-accent-bright" />
                     Ступень {state.progressionStage}
@@ -801,7 +807,7 @@ export function WorkoutPage({
                           setBuilderMounted(true);
                           setBuilderOpen(true);
                         }}
-                        className="inline-flex items-center gap-1 font-bold text-accent-bright"
+                        className="inline-flex items-center gap-1 font-semibold text-accent-bright"
                       >
                         <Pencil className="h-3 w-3" />
                         Изм.
@@ -811,31 +817,33 @@ export function WorkoutPage({
                   {isDeloadView && (
                     <>
                       <span className="text-ink-subtle">·</span>
-                      <span className="font-bold text-water-bright">Разгрузка −30%</span>
+                      <span className="font-semibold text-water-bright">Разгрузка −30%</span>
                     </>
                   )}
                   {!isDeloadView && isRampUpView && (
                     <>
                       <span className="text-ink-subtle">·</span>
-                      <span className="font-bold text-pause-bright">Мягкий вход</span>
+                      <span className="font-semibold text-pause-bright">Мягкий вход</span>
                     </>
                   )}
                   {!isDeloadView && !isRampUpView && adaptation.lowSleepRecovery && (
                     <>
                       <span className="text-ink-subtle">·</span>
-                      <span className="font-bold text-accent-bright">Сон &lt; 6ч</span>
+                      <span className="font-semibold text-accent-bright">Сон &lt; 6ч</span>
                     </>
                   )}
                 </div>
                 <h1
-                  className={`font-display mt-1 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] text-ink ${
+                  className={`font-display mt-1.5 text-[clamp(1.8rem,8vw,2.35rem)] leading-[0.96] font-bold tracking-[-0.015em] text-ink uppercase ${
                     isCustomView ? 'truncate' : 'whitespace-nowrap'
                   }`}
                 >
                   {displayTitle}
                 </h1>
                 {displaySubtitle && (
-                  <p className="mt-1 text-[13px] leading-snug text-ink-muted">{displaySubtitle}</p>
+                  <p className="mt-1.5 text-[13px] leading-snug text-ink-muted">
+                    {displaySubtitle}
+                  </p>
                 )}
               </div>
 
@@ -843,11 +851,11 @@ export function WorkoutPage({
                 <div className="metric-display flex items-baseline justify-end gap-0.5 leading-none">
                   <RollingNumber
                     value={totalSetsCompleted}
-                    className={`text-[32px] font-bold ${
+                    className={`text-[38px] font-bold ${
                       totalSetsCompleted > 0 ? 'text-sage' : 'text-ink'
                     }`}
                   />
-                  <span className="metric-inline text-[12.5px] font-medium text-ink-subtle">
+                  <span className="metric-inline text-[13px] font-medium text-ink-subtle">
                     /{totalSetsPlanned}
                   </span>
                 </div>
@@ -855,9 +863,9 @@ export function WorkoutPage({
               </div>
             </div>
 
-            {/* Сегментированная полоса прогресса */}
+            {/* Тонкая сегментированная полоса прогресса (Концепт B) */}
             <div
-              className="mt-3 flex h-2 w-full gap-1"
+              className="mt-3.5 flex h-[3.5px] w-full gap-1"
               role="img"
               aria-label={`Выполнено ${totalSetsCompleted} из ${totalSetsPlanned} подходов`}
             >
@@ -874,7 +882,7 @@ export function WorkoutPage({
                 return (
                   <div
                     key={`seg-${ex.id}-${idx}`}
-                    className="relative h-full overflow-hidden rounded-full bg-surface-raised"
+                    className="relative h-full overflow-hidden rounded-full bg-line"
                     style={{ flexGrow: planned }}
                   >
                     <div
@@ -888,18 +896,22 @@ export function WorkoutPage({
               })}
             </div>
 
-            {/* Главная кнопка старта / завершения */}
-            <div className="mt-3.5">
+            {/* Полноширинная спортивная капсула старта / завершения */}
+            <div className="mt-4">
               {isCurrentPlanActive ? (
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={handleFinish}
                     disabled={totalSetsCompleted === 0}
-                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl border-transparent bg-sage px-4 text-sm font-semibold text-sage-on disabled:opacity-45"
+                    className="btn-primary flex min-h-14 flex-1 items-center justify-between rounded-full bg-sage pr-2.5 pl-6 text-sage-on disabled:opacity-45"
                   >
-                    <CheckCircle2 className="h-4.5 w-4.5" />
-                    Завершить ({totalSetsCompleted})
+                    <span className="font-display text-[18px] font-bold tracking-[0.02em] uppercase">
+                      Завершить ({totalSetsCompleted})
+                    </span>
+                    <span className="btn-arrow flex h-9 w-9 items-center justify-center rounded-full bg-black/15">
+                      <CheckCircle2 className="h-4.5 w-4.5" />
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -907,7 +919,7 @@ export function WorkoutPage({
                       stopTimer();
                       cancelActiveWorkout();
                     }}
-                    className="btn-subtle flex min-h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-ink"
+                    className="btn-outline flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-ink"
                     aria-label="Отменить текущую тренировку"
                   >
                     <X className="h-5 w-5" />
@@ -918,20 +930,24 @@ export function WorkoutPage({
                   <button
                     type="button"
                     onClick={handleStartCurrent}
-                    className="btn-primary flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
+                    className="btn-primary flex min-h-14 flex-1 items-center justify-between rounded-full pr-2.5 pl-6 text-left"
                   >
-                    <Play className="h-4 w-4 fill-current" />
-                    {isDeloadView
-                      ? 'Начать разгрузку'
-                      : isRampUpView
-                        ? 'Начать мягкий вход'
-                        : 'Начать тренировку'}
+                    <span className="font-display text-[18px] font-bold tracking-[0.02em] uppercase">
+                      {isDeloadView
+                        ? 'Начать разгрузку'
+                        : isRampUpView
+                          ? 'Начать мягкий вход'
+                          : 'Начать тренировку'}
+                    </span>
+                    <span className="btn-arrow flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/15">
+                      <ArrowRight className="h-[18px] w-[18px] stroke-[2.4]" />
+                    </span>
                   </button>
                   {hasAnyOverride && (
                     <button
                       type="button"
                       onClick={() => resetWorkoutOverrides(selectedWorkoutId)}
-                      className="btn-subtle flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-surface px-3.5 text-xs font-bold text-ink-muted hover:text-ink"
+                      className="btn-outline flex min-h-14 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
                       title="Вернуть стандартный набор упражнений"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -1020,13 +1036,13 @@ export function WorkoutPage({
                 </div>
               )}
 
-            {/* Умный бар автостарта таймера отдыха + быстрые пресеты (45с / 60с / 90с / 120с) */}
+            {/* Открытый бар автостарта таймера отдыха + контурные пресеты */}
             {statsReady && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface/85 px-3 py-2">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                 <button
                   type="button"
                   onClick={() => updateRestTimerSettings({ autoStart: !restCfg.autoStart })}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold"
+                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold"
                   aria-pressed={restCfg.autoStart}
                 >
                   <Timer
@@ -1037,7 +1053,7 @@ export function WorkoutPage({
                   </span>
                 </button>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   {REST_PRESETS.map((sec) => {
                     const active = restCfg.overrideExerciseRest && restCfg.defaultSeconds === sec;
                     return (
@@ -1058,10 +1074,10 @@ export function WorkoutPage({
                             handleQuickRestTimer(sec);
                           }
                         }}
-                        className={`rounded-full px-2.5 py-1 metric-inline text-[11px] font-semibold transition-transform duration-100 active:scale-[0.93] ${
+                        className={`rounded-full px-3 py-1 font-display text-[13px] font-semibold tabular-nums ${
                           active
-                            ? 'bg-accent text-accent-on'
-                            : 'bg-surface-raised text-ink-muted hover:text-ink'
+                            ? 'btn-primary bg-accent text-accent-on'
+                            : 'btn-outline text-ink-muted'
                         }`}
                         title={
                           isCurrentPlanActive

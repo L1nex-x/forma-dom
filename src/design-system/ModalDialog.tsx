@@ -196,30 +196,30 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
       </div>
 
       {/* Шапка шторки */}
-      <div className="flex items-start justify-between gap-3 px-5 pt-1.5 pb-3">
+      <div className="flex items-start justify-between gap-3 border-b border-line px-5 pt-1.5 pb-3.5">
         <div className="min-w-0 flex-1">
           <h1
             id={titleId}
-            className="font-display text-[19px] leading-snug font-bold tracking-[-0.025em] text-ink"
+            className="font-display text-[22px] leading-tight font-bold tracking-[-0.01em] text-ink uppercase"
           >
             {title}
           </h1>
           {subtitle ? (
-            <p className="mt-0.5 text-[12.5px] leading-snug text-ink-muted">{subtitle}</p>
+            <p className="mt-1 text-[12.5px] leading-snug text-ink-muted">{subtitle}</p>
           ) : null}
         </div>
         <button
           type="button"
           onClick={requestClose}
           aria-label="Закрыть"
-          className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted hover:text-ink"
+          className="btn-outline flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-ink"
         >
-          <X className="h-4.5 w-4.5" />
+          <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Скроллируемое тело — остаётся в DOM до конца exit-анимации */}
-      <div ref={bodyRef} className="safe-bottom-sheet overflow-y-auto px-5">
+      <div ref={bodyRef} className="safe-bottom-sheet overflow-y-auto px-5 pt-4">
         {mounted ? (typeof children === 'function' ? children() : children) : null}
       </div>
     </dialog>

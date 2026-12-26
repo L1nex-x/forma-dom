@@ -278,7 +278,7 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
             <button
               type="submit"
               disabled={!name.trim()}
-              className="btn-primary flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-45"
+              className="btn-primary flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full px-5 font-display text-[15px] font-bold tracking-[0.02em] uppercase disabled:opacity-45"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
               Добавить в ежедневный список

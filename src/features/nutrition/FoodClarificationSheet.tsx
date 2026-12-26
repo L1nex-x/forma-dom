@@ -324,10 +324,10 @@ export function FoodClarificationSheet({
                         type="button"
                         aria-pressed={active}
                         onClick={() => handleToggleOption(q.id, opt.id, q.allowMultiple)}
-                        className={`pressable inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium ${
+                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${
                           active
-                            ? 'border-accent bg-accent-soft text-accent-bright'
-                            : 'border-line bg-surface-raised text-ink-muted hover:text-ink'
+                            ? 'btn-primary bg-accent text-accent-on'
+                            : 'btn-outline text-ink-muted hover:text-ink'
                         }`}
                       >
                         {active && <Check className="h-3 w-3 stroke-[2.6]" />}
@@ -354,7 +354,7 @@ export function FoodClarificationSheet({
           <button
             type="button"
             onClick={() => void runRefinement()}
-            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
+            className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-display text-[17px] font-bold tracking-[0.02em] uppercase"
           >
             <Check className="h-4 w-4 stroke-[2.5]" />
             Рассчитать
@@ -366,7 +366,7 @@ export function FoodClarificationSheet({
               setRefineError(null);
               setStep('breakdown');
             }}
-            className="btn-secondary flex min-h-10 w-full items-center justify-center rounded-2xl px-4 text-xs font-semibold text-ink-muted hover:text-ink"
+            className="btn-outline flex min-h-10 w-full items-center justify-center rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
           >
             Пропустить
           </button>
@@ -445,23 +445,31 @@ export function FoodClarificationSheet({
         </div>
       )}
 
-      {/* Живой итог КБЖУ */}
-      <div className="surface-card grid grid-cols-4 divide-x divide-line rounded-[20px] py-3 text-center metric-inline">
+      {/* Открытый живой итог КБЖУ */}
+      <div className="grid grid-cols-4 divide-x divide-line border-y border-line py-3.5 text-center">
         <div>
-          <p className="text-lg font-bold text-ink">{totals.kcal}</p>
-          <p className="text-[10.5px] text-ink-subtle">ккал</p>
+          <p className="metric-display text-[24px] leading-none font-bold text-ink">
+            {totals.kcal}
+          </p>
+          <p className="mt-1 text-[10.5px] text-ink-subtle">ккал</p>
         </div>
         <div>
-          <p className="text-base font-semibold text-accent-bright">{totals.protein} г</p>
-          <p className="text-[10.5px] text-ink-subtle">белки</p>
+          <p className="metric-display text-[22px] leading-none font-bold text-accent-bright">
+            {totals.protein} г
+          </p>
+          <p className="mt-1 text-[10.5px] text-ink-subtle">белки</p>
         </div>
         <div>
-          <p className="text-base font-semibold text-ink">{totals.fat} г</p>
-          <p className="text-[10.5px] text-ink-subtle">жиры</p>
+          <p className="metric-display text-[22px] leading-none font-bold text-ink">
+            {totals.fat} г
+          </p>
+          <p className="mt-1 text-[10.5px] text-ink-subtle">жиры</p>
         </div>
         <div>
-          <p className="text-base font-semibold text-ink">{totals.carbs} г</p>
-          <p className="text-[10.5px] text-ink-subtle">углев.</p>
+          <p className="metric-display text-[22px] leading-none font-bold text-ink">
+            {totals.carbs} г
+          </p>
+          <p className="mt-1 text-[10.5px] text-ink-subtle">углев.</p>
         </div>
       </div>
 
@@ -474,10 +482,8 @@ export function FoodClarificationSheet({
               key={m}
               type="button"
               onClick={() => setScale(m)}
-              className={`min-h-9 rounded-xl border metric-inline text-xs font-semibold transition-transform duration-100 active:scale-[0.95] ${
-                active
-                  ? 'border-accent bg-accent-soft text-accent-bright'
-                  : 'border-line bg-surface-raised text-ink-muted hover:text-ink'
+              className={`min-h-9 rounded-full font-display text-[13.5px] font-semibold tabular-nums ${
+                active ? 'btn-primary bg-accent text-accent-on' : 'btn-outline text-ink-muted'
               }`}
             >
               ×{String(m).replace('.', ',')}
