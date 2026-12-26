@@ -17,8 +17,9 @@ interface SegmentedControlProps<T extends string> {
 }
 
 /**
- * Скользящий сегментированный переключатель:
- * активная подложка перемещается строго через GPU `transform: translateX(...)` без layout-пересчётов.
+ * Нативный сегментированный переключатель v6.2:
+ * — утопленный трек без лишней внешней обводки + чёткий приподнятый бегунок;
+ * — активная подложка перемещается строго через GPU `transform: translateX(...)` без layout-пересчётов.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -37,15 +38,15 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="relative grid rounded-2xl bg-surface-raised p-1"
+      className="relative grid rounded-[15px] bg-surface-raised p-[3px]"
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
     >
-      {/* Плавно скользящая подложка */}
+      {/* Плавно скользящий приподнятый бегунок */}
       <span
         aria-hidden="true"
-        className="segment-thumb pointer-events-none absolute top-1 bottom-1 left-1 rounded-[13px] border border-line bg-surface"
+        className="segment-thumb segment-active-pill pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[12px] bg-surface"
         style={{
-          width: `calc((100% - 0.5rem) / ${count})`,
+          width: `calc((100% - 6px) / ${count})`,
           transform: `translateX(${activeIndex * 100}%)`,
         }}
       />
@@ -60,15 +61,17 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.id)}
-            className={`pressable relative z-10 flex min-w-0 items-center justify-center rounded-[13px] ${
-              stacked ? 'min-h-12 flex-col gap-0.5 px-1 py-1.5' : 'min-h-10 gap-1.5 px-2 py-2'
+            className={`pressable relative z-10 flex min-w-0 items-center justify-center rounded-[12px] ${
+              stacked
+                ? 'min-h-[46px] flex-col gap-0.5 px-1 py-1.5'
+                : 'min-h-[38px] gap-1.5 px-2 py-1.5'
             } ${active ? 'text-ink' : 'text-ink-muted hover:text-ink'}`}
           >
             {Icon && (
               <span className="relative inline-flex items-center justify-center">
                 <Icon
                   className={`${stacked ? 'h-4 w-4' : 'h-3.5 w-3.5'} shrink-0 ${
-                    active ? 'text-accent-bright' : ''
+                    active ? 'stroke-[2.2] text-accent-bright' : 'stroke-[1.75]'
                   }`}
                 />
                 {opt.badge !== undefined && opt.badge > 0 && stacked && (
@@ -81,7 +84,7 @@ export function SegmentedControl<T extends string>({
             <span
               className={`max-w-full truncate leading-tight ${
                 stacked ? 'text-[11px]' : 'text-[12.5px]'
-              } ${active ? 'font-semibold' : 'font-medium'}`}
+              } ${active ? 'font-semibold text-ink' : 'font-medium'}`}
             >
               {opt.label}
             </span>

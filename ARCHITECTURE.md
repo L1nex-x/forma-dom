@@ -1,13 +1,20 @@
-# Архитектура приложения «Форма» v6.1
+# Архитектура приложения «Форма» v6.2
 
 «Форма» — персональное мобильное приложение для домашних тренировок, питания и восстановления, рассчитывающее нагрузку и суточные нормы от реальных данных пользователя:
-- **Бархатная студийная дизайн-система v6.1 (100% без ИИ-шаблонов, без `#000000` и без белых кнопок):** холст `#0E1014` (`amoled` → «Глубокая ночь» `#0B0D11`), трёхуровневые поверхности с тонкими границами `rgba(255,255,255,0.06)` и верхним ребром `rgba(255,255,255,0.08)`, матовые акценты и 12 пресетов + RGB-круг, спокойные матовые кнопки в `@layer components` (`.btn-primary` на базе `--btn-primary-bg`/`--btn-primary-border` с контрастом WCAG AA+ во всех 8 темах и RGB-круге, `.btn-secondary`, `.btn-ghost`, `.btn-destructive`, семантические `water`/`sage`/`creatine`), 120 Гц микровзаимодействия (`--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, тактильный `:active` `scale(0.97)`, hover строго под `@media (hover: hover) and (pointer: fine)`), воздушная закреплённая нижняя навигация (`BottomNav`) и `env(safe-area-inset-bottom)`. Ноль `.btn-contrast`, ноль `Sparkles`, ноль `.hero-aura-*`, ноль `backdrop-filter: blur` и ноль глянцевых градиентов.
-- **Типографическая система (100% офлайн, без CDN):** студийная кириллическая пара **`Wix Madefor Display Variable`** (Dalton Maag — заголовки, Hero и экраны с адаптивным `clamp` без переносов названий дней недели) + **`Golos Text Variable`** (ParaType — основной интерфейс, описания, кнопки и все числовые метрики `.metric-display`/`.metric-inline` с честными табличными цифрами `tnum`/`lnum`, `font-kerning: none`).
-- **Собственные 120 Гц часы и барабан сна (ноль системных `<input type="time">`):** `SleepRadialClock` (24-часовая SVG-дуга на Pointer Events, `setPointerCapture`, `rAF`, прямые DOM refs без ре-рендеров React при перетаскивании, шаг 5 мин, переход через полночь, ограничение 30 мин – 16 ч, безопасная виброотдача) + `SleepTimeWheelPicker` (плавный `scroll-snap` барабан с `scrollsnapchange` и `scroll`+`rAF` fallback).
-- **Быстрый «Профиль тела» в 1 тап, спортивный опыт и добавки по времени дня:** вынесенная шторка `BodyProfileSheet` (1 тап из верхней шапки, с Паспорта в «Прогрессе» и по ссылке из Настроек) с 3 сегментами (`Тело и цель`, `Опыт и тело`, `Инвентарь`); структурированный учёт спортивного опыта и чувствительных суставов (`athleticBackgroundEngine`); автоматический расчёт норм воды, креатина и КБЖУ (`autoNorms`); 5 хронологических слотов времени приёма добавок (`Утром → Днём → После тренировки → Вечером → В любое время`) прямо в списке на «Сегодня» и в каталоге.
-- **Тренировки, точный день недели и объёмная анатомическая графика:** строго локальное определение дня недели (`dates.ts` + `resolveWorkoutTabTarget`) без UTC-сдвигов; защита активной сессии действует **только для сессии, начатой сегодня**, а зависшие вчерашние сессии автоматически архивируются в `workoutHistory` или очищаются при старте и смене суток (`archiveStaleActiveSession`); двусторонняя адаптация (`progressionEngine`) со строгими здоровыми лимитами отдыха; анатомические 120 Гц векторные иллюстрации техники (`ExerciseTechniqueSchematic` + `exerciseSchematics`); умная разминка (`smartWarmup`) и нативный таймер отдыха в шторке уведомлений Android (`RestTimerPlugin` + `RestTimerService`).
-- **Двухшаговый ИИ-контур питания и прозрачный разбор состава:** чистая 7-дневная сетка рационов по дням недели (`Пн–Вс` с автовыбором текущего дня и проверкой `dislikedFoodsMatcher`), встроенная камера (`dish_photo` + скриншоты заказов/чеков `order_screenshot` + режим «Состав / Этикетка» OCR). Для фото и текстовых блюд автоматически запускается **двухшаговый сценарий** (`analyzeFoodPhotoInitial` / `analyzeFoodTextInitial` → `FoodClarificationSheet`): 2–4 конкретных вопроса-чипа именно про это блюдо + заметка → пересчёт `refineFoodWithClarifications` (с автоматическим локальным fallback `buildLocalFallbackBreakdown` при ошибке сети) и поэлементный редактор ингредиентов (`±10 г`, ручной ввод, удаление, добавление, сохранение `ingredientsBreakdown` / `clarifications` / `clarificationNote`).
-- **Прогресс, советники и «Итог недели»:** подробный «Итог недели» (без усечения подзаголовка) с архивом недель, 4 кольцами метрик, предметным блоком **«Что стоит предпринять»** и личным разбором от ИИ-тренера (`weeklyReviewEngine` + `WeeklyReviewSheet`), советники инвентаря (`gearAdvisor`) и добавок (`supplementAdvisor`), индекс готовности дня (`readinessEngine`), анатомическая SVG-карта 10 мышечных зон (`MuscleMapCard`), 6 замеров тела и приватное «До / После» на IndexedDB (`photoDb`).
+- **Авторская нативная дизайн-система v6.2 (120 Гц + OKLCH-гармония):**
+  - Типографическая пара (100% офлайн `.woff2`, 0 внешних CDN): **`Geologica Variable`** (заголовки и Hero) + **`Onest Variable`** (основной интерфейс, кнопки, списки и честные табличные цифры `.metric-display`/`.metric-inline`).
+  - Нативная иерархия кнопок и вкладок без шаблонных однотипных рамок: уверенный тактильный `.btn-primary` (OKLCH-контраст WCAG AA+ под любую тему и цвет RGB-круга), чистые тональные поверхности `.btn-secondary`/`.surface-card`, обновлённая нижняя навигация `BottomNav` (скользящая капсула на GPU `translateX`) и утопленный `SegmentedControl` с приподнятым бегунком.
+  - **Перцептивная адаптация всех цветов (`colorMath.ts`):** единый OKLCH/OKLab-гармонизатор динамически адаптирует семантические цвета (`water`, `sage`, `terracotta`, `sleep`, `creatine`, `steel`) и **16 благородных оттенков добавок** (`--supp-*`) под каждую из 8 тем (тёмные, OLED, цветные `ocean`/`matcha`/`twilight`/`sakura` и светлые `light`/`paper`) с гарантированным контрастом ≥ WCAG AA.
+  - Строгий технический предохранитель 120 Гц: ноль `backdrop-filter: blur` / `filter: blur`, ноль `transition: all`, ноль анимаций `height`/`width`, `0 Long Tasks`.
+- **Новый быстрый трекер сна и «Поспал ещё» (`schemaVersion: 18`):**
+  - Убрана круглая диаграмма (`SleepRadialClock`); вместо неё — встроенный 120 Гц барабан-пикер «Лёг / Встал» (`SleepTimeWheelPicker` + `SleepTrackerModal`) с точными степперами `−15м / −5м / Сейчас / +5м / +15м` (жёсткий упор `30 мин – 16 ч` без сдвига противоположного края) и пресетами длительности.
+  - Добавлен режим **«Поспал ещё»** (дневной сон / досып): кнопка `+ Доспал` на главном экране и отдельная вкладка в шторке сна с быстрыми чипами (`20м`, `30м`, `45м`, `1ч`, `1ч 30м`), точным вводом часов/минут, поддержкой нескольких досыпов за день, редактированием, удалением и честным суммированием в общий сон (`7ч 15м + 45м`) во всех метриках и статистике.
+- **Тренировки, односторонние схемы («одной рукой») и векторная графика:**
+  - Полный аудит всех 85+ упражнений: 45 анатомических SVG-сцен, включая 15 специализированных односторонних сцен (`one-arm-floor-press`, `one-arm-floor-fly`, `one-arm-overhead-press`, `one-arm-lateral-raise`, `leaning-lateral-raise`, `one-arm-rear-delt-fly`, `one-arm-upright-row`, `one-arm-hammer-curl`, `concentration-curl`, `seated-wrist-curl`, `one-arm-overhead-ext`, `tricep-kickback`, `archer-pushup`, `single-leg-rdl`, `single-leg-calf-raise`) + автоматическая страховка для пользовательских упражнений.
+  - Визуальный апгрейд всех SVG-схем (`ExerciseTechniqueSchematic`): чистая студийная сцена без шумовой сетки, явное визуальное разделение рабочей и опорной руки (`activeArm`), чёткие векторные стрелки и полная адаптация к светлым и тёмным темам через CSS-переменные.
+- **Ускоренная и надёжная ИИ-камера питания (`foodVision.ts`, `FoodPhotoScannerModal.tsx`):**
+  - Основная модель **`gemini-3.5-flash-lite`** с `thinkingConfig: { thinkingLevel: 'minimal' }`, `mediaResolution` (`MEDIUM` для блюд, `HIGH` для этикеток OCR), ограниченным `maxOutputTokens` и автоматическим резервом **`gemini-3.1-flash-lite`** при 429/5xx.
+  - Клиентское сжатие с учётом EXIF-ориентации через `createImageBitmap(..., { imageOrientation: 'from-image' })` до `896px` (`0.78` JPEG) для блюд и `1024px` (`0.82`) для OCR-этикеток, валидация кадра камеры, отмена по `AbortController` и понятные русские сообщения об ошибках (`FoodAiError`) с повтором без пересъёмки.
 
 Работает в двух форматах из одной кодовой базы:
 - **Android-приложение (`.apk`)** через Capacitor 9 (`pnpm build:android` → `dist/` с `base: '/'`) с постоянной v1+v2+v3 подписью, `dependenciesInfo = false`, CI-валидацией (`unzip -t`, `zipalign`, `apksigner`, `aapt2`) и прямыми **OTA-обновлениями** (`@capgo/capacitor-updater@9`, проверка `SHA-256`, GitHub Pages);
@@ -19,42 +26,35 @@
 
 ```text
 src/
-├── design-system/      # 8 тем × 12 акцентов + 120 Гц Canvas RGB ColorWheelPicker, ActivityRings, ParticleLayer, RollingNumber, BrandMark, BottomNav, ModalDialog
-├── data/               # Типизированные данные отдельно от UI (85+ упражнений, граф ступеней, 30 объёмных анатомических SVG-сцен техники, 7-дневные рационы Пн–Вс, 80 рецептов, 125+ офлайн-продуктов, 9 добавок)
+├── design-system/      # 8 тем × 12 акцентов + 120 Гц Canvas RGB ColorWheelPicker, ActivityRings, ParticleLayer, RollingNumber, BrandMark, BottomNav, SegmentedControl, ModalDialog
+├── data/               # Типизированные данные отдельно от UI (85+ упражнений, граф ступеней, 45 анатомических SVG-сцен техники, 7-дневные рационы Пн–Вс, 80 рецептов, 125+ офлайн-продуктов, 9 базовых добавок + 16 цветов)
 ├── storage/            # Хранилище, миграции и нативные мосты
-│   ├── storage.ts      # schemaVersion: 17 (ingredientsBreakdown/clarifications/clarificationNote, SleepLog targetMinutes/inputMethod + миграции v1–v16 → v17 без потерь)
+│   ├── storage.ts      # schemaVersion: 18 (SleepNapEntry[] досыпы сна, 16 цветов добавок + миграции v1–v17 → v18 без потерь)
 │   ├── photoDb.ts      # Локальная IndexedDB (forma_private_photos_v1) для сжатых JPEG-фото «До / После»
 │   ├── native.ts       # Capacitor StatusBar, Haptics, KeepAwake, кнопка «Назад» Android
 │   └── updater.ts      # Прямой OTA-канал https://l1nex-x.github.io/forma-dom/ota/manifest.json + SHA-256
 ├── context/
-│   ├── AppContext.tsx  # Основное состояние приложения и автопересчёт суточных норм при обновлении профиля/веса
+│   ├── AppContext.tsx  # Состояние приложения, OKLCH-синхронизация темы/цветов, учёт ночного сна и досыпов
 │   └── TimerContext.tsx# Изолированный контекст таймера + синхронизация с нативным RestTimerPlugin в шторке Android
 ├── features/
-│   ├── today/          # Hero + плоская карта Воды + добавки (SupplementProtocolSheet), SleepRadialClock + SleepTimeWheelPicker + SleepTrackerModal, ReadinessSheet, баннер «Итог недели»
+│   ├── today/          # Hero (кольцо 108px с воздухом) + Вода + 16-цветные добавки, SleepTimeWheelPicker + SleepTrackerModal («Ночной сон» + «Поспал ещё»), ReadinessSheet
 │   ├── workouts/       # WorkoutPage, ExerciseCard, ExerciseTechniqueSchematic, EquipmentInventorySheet, EquipmentCameraModal, ProgramGeneratorSheet, ExerciseHistorySheet, TempoStaticTimer
-│   ├── nutrition/      # NutritionPage, FreeFoodSection (раскрывающийся состав + 2-шаговый разбор), FoodClarificationSheet, FoodPhotoScannerModal (Блюдо + Состав/Этикетка OCR), MealComboModal, EveningTopUpSheet, RecipesSection
+│   ├── nutrition/      # NutritionPage, FreeFoodSection, FoodClarificationSheet, FoodPhotoScannerModal (Блюдо/Чек + Этикетка OCR + AbortController), MealComboModal, EveningTopUpSheet, RecipesSection
 │   ├── profile/        # BodyProfileSheet (быстрый 1-тап профиль тела, цели, спортивный опыт, суставы и инвентарь)
-│   ├── calendar/       # ProgressPage, ProfilePassportCard (1-тап профиль + бейдж опыта), WeeklyReviewSheet, RecommendationsCard, MuscleMapCard, BodyMeasurementsCard, ProgressPhotosSheet, WeightChart, BodyDevelopmentCard
-│   └── settings/       # Вид · Режим (ссылка в Профиль тела, таймер, нелюбимые) · Данные, 120 Гц RGB-круг, OTA
-└── utils/              # athleticBackgroundEngine, autoNorms, programBuilder, aiProgramCoach, progressionEngine, gearAdvisor, supplementAdvisor, weeklyReviewEngine, readinessEngine, eveningTopUp, muscleMapStats, dislikedFoodsMatcher, nativeRestTimer, onlineFoodSearch, foodVision, calorieCoach, smartWarmup, milestones, colorMath, sleep, weeklyAnalytics, foodParser, recipeMatcher, workoutStats, dates, feedback
-
-android/app/src/main/java/app/forma/dom/
-├── MainActivity.java       # Регистрация RestTimerPlugin до super.onCreate + очистка уведомления «Отдых завершён» при возврате
-├── RestTimerPlugin.java    # Capacitor-плагин: start, addTime, stop, getState, ensurePermission (Android 13+ POST_NOTIFICATIONS)
-├── RestTimerService.java   # specialUse Foreground Service (Android 14–16+ / targetSdk 37), системный ChronometerCountDown, каналы ongoing & done
-└── RestTimerReceiver.java  # Обработка кнопок шторки «+15 сек», «Сброс» и будильника завершения отдыха
+│   ├── calendar/       # ProgressPage, ProfilePassportCard, WeeklyReviewSheet, DayDetailModal (с досыпами), RecommendationsCard, MuscleMapCard, BodyMeasurementsCard, ProgressPhotosSheet, WeightChart, BodyDevelopmentCard
+│   └── settings/       # Вид · Режим · Данные, 120 Гц RGB-круг, OTA
+└── utils/              # colorMath (OKLCH/OKLab гармонизатор), sleep (ночной сон + досыпы), foodVision (Gemini 3.5/3.1 Flash-Lite), athleticBackgroundEngine, autoNorms, programBuilder, aiProgramCoach, progressionEngine, gearAdvisor, supplementAdvisor, weeklyReviewEngine, readinessEngine, eveningTopUp, muscleMapStats, dislikedFoodsMatcher, nativeRestTimer, onlineFoodSearch, calorieCoach, smartWarmup, milestones, weeklyAnalytics, foodParser, recipeMatcher, workoutStats, dates, feedback
 ```
 
 ---
 
 ## 2. Безопасность ключа ИИ и приватность фото
-- Системная модель `gemini-3.5-flash-lite` читает ключ исключительно из `import.meta.env.VITE_GEMINI_API_KEY` (локально `.env.local` в `.gitignore`, в CI — GitHub Secret `VITE_GEMINI_API_KEY`). Настройки ИИ полностью скрыты из UI.
+- Системная модель `gemini-3.5-flash-lite` (с резервом `gemini-3.1-flash-lite`) читает ключ исключительно из `import.meta.env.VITE_GEMINI_API_KEY` (локально `.env.local` в `.gitignore`, в CI — GitHub Secret `VITE_GEMINI_API_KEY`). Настройки ИИ полностью скрыты из UI.
 - Фото «До / После» хранятся **только** в IndexedDB (`forma_private_photos_v1`), никогда не записываются в `localStorage` и не отправляются в сеть.
 
 ---
 
 ## 3. Версионирование, тесты и релиз
-- `schemaVersion: 17`, ключ `forma_pwa_state_v1`, 100% обратная совместимость `v1–v17`.
-- Примечание: Supabase SDK / облачная синхронизация в текущем репозитории отсутствуют — все данные хранятся локально (`localStorage` + `IndexedDB`) с полным JSON-бэкапом.
+- Версия: `6.2.0` (`versionCode 60200`), `schemaVersion: 18`, ключ `forma_pwa_state_v1`, 100% обратная совместимость `v1–v18`.
 - Автотесты: `pnpm test:weekday` (`tests/weekday-selection.test.ts`) и `pnpm test:migration` (`tests/migration-v17.test.ts`).
 - Проверка перед пушем: `pnpm test:weekday && pnpm test:migration && pnpm exec tsc -b && pnpm exec biome check . && pnpm build:android && pnpm exec cap sync android && pnpm build`.

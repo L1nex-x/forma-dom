@@ -1,73 +1,157 @@
 @import "tailwindcss";
-@import "@fontsource-variable/wix-madefor-display";
-@import "@fontsource-variable/golos-text";
+@import "@fontsource-variable/geologica";
+@import "@fontsource-variable/onest";
 
-/* ==================== «Форма» v6.1 — Студийная дизайн-система (8 тем × 12 пресетов + RGB-круг) ==================== */
+/* ==================== «Форма» v6.2 — Авторская дизайн-система (8 тем × OKLCH-гармония + 16 цветов добавок) ==================== */
 :root {
   color-scheme: dark;
 
-  --bg-canvas: #0e1014;
+  --bg-canvas: #0d0f13;
   --bg-surface: #151820;
-  --bg-surface-raised: #1d212b;
-  --bg-surface-pressed: #262b38;
+  --bg-surface-raised: #1e222d;
+  --bg-surface-pressed: #272d3b;
 
-  --text-ink: #f2f3f5;
-  --text-muted: #949ba8;
-  --text-subtle: #636a79;
+  --text-ink: #f3f4f6;
+  --text-muted: #98a0ae;
+  --text-subtle: #666e7e;
 
   --border-hairline: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.11);
-  --edge-highlight: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --edge-highlight: rgba(255, 255, 255, 0.06);
   --fill-ghost: rgba(255, 255, 255, 0.05);
 
-  --toggle-thumb: #f2f3f5;
+  --toggle-thumb: #f3f4f6;
 
-  /* Спокойная матовая главная кнопка (Primary CTA) — органично вписана в тёмную тему, контраст WCAG AA+ */
-  --btn-primary-bg: color-mix(in srgb, var(--accent) 42%, var(--bg-surface) 58%);
-  --btn-primary-bg-hover: color-mix(in srgb, var(--accent) 49%, var(--bg-surface) 51%);
-  --btn-primary-bg-active: color-mix(in srgb, var(--accent) 35%, var(--bg-surface) 65%);
-  --btn-primary-border: color-mix(in srgb, var(--accent) 54%, var(--border-strong) 46%);
-  --btn-primary-ink: #f2f3f5;
-  --btn-primary-highlight: rgba(255, 255, 255, 0.14);
+  /* Уверенная тактильная главная кнопка (Primary CTA) — пересчитывается через OKLCH под каждую тему и акцент */
+  --btn-primary-bg: #d49a44;
+  --btn-primary-bg-hover: #dfa754;
+  --btn-primary-bg-active: #c28833;
+  --btn-primary-border: #dfa754;
+  --btn-primary-ink: #101216;
+  --btn-primary-ridge: rgba(0, 0, 0, 0.22);
 
-  /* Главный акцент по умолчанию — спокойная матовая охра */
+  /* Главный акцент по умолчанию — тёплая охра */
   --accent: #d69b47;
-  --accent-bright: #e6b56a;
-  --accent-soft: #241f17;
-  --accent-on: #12100c;
+  --accent-bright: #e7b76e;
+  --accent-soft: #241f18;
+  --accent-on: #101216;
 
-  /* Базовые матовые статусные цвета */
-  --sage: #4fa87b;
-  --sage-soft: #13231b;
-  --sage-on: #0c1711;
+  /* Перцептивные семантические цвета (динамически гармонизируются в colorMath.ts под активную тему) */
+  --sage: #51a97d;
+  --sage-bright: #75c69c;
+  --sage-soft: #15241d;
+  --sage-on: #101216;
 
-  --terracotta: #d46b5c;
-  --terracotta-soft: #281917;
+  --terracotta: #d46d5e;
+  --terracotta-bright: #e68c7e;
+  --terracotta-soft: #281a18;
+  --terracotta-on: #101216;
 
-  --steel: #6894b8;
-  --steel-soft: #14202b;
-  --steel-on: #0c1620;
+  --steel: #6b96ba;
+  --steel-bright: #8fb4d4;
+  --steel-soft: #16212c;
+  --steel-on: #101216;
 
   /* Спокойные адаптивные тона режима «Пауза / Болезнь» — следуют активной теме и акценту */
   --pause: color-mix(in srgb, var(--accent) 52%, var(--text-muted) 48%);
   --pause-bright: color-mix(in srgb, var(--accent-bright) 58%, var(--text-ink) 42%);
   --pause-soft: color-mix(in srgb, var(--accent) 13%, var(--bg-surface) 87%);
 
-  /* Приглушённые семантические цвета по разделам */
-  --creatine: #c97a96;
-  --creatine-bright: #df9cb4;
-  --creatine-soft: #26181f;
-  --creatine-on: #170d12;
+  --creatine: #ca7c98;
+  --creatine-bright: #e09db5;
+  --creatine-soft: #261920;
+  --creatine-on: #101216;
 
-  --water: #5b9fd6;
-  --water-bright: #82bae6;
-  --water-soft: #13212d;
-  --water-on: #08131d;
+  --water: #5da0d6;
+  --water-bright: #84bce8;
+  --water-soft: #14222f;
+  --water-on: #101216;
 
-  --sleep: #8f82d9;
-  --sleep-bright: #b0a6e8;
-  --sleep-soft: #1b182c;
-  --sleep-on: #0f0d1c;
+  --sleep: #9184da;
+  --sleep-bright: #b2a8ea;
+  --sleep-soft: #1c192d;
+  --sleep-on: #101216;
+
+  /* 16 адаптивных палитр добавок (динамически обновляются через OKLCH под каждую тему) */
+  --supp-creatine: var(--creatine);
+  --supp-creatine-bright: var(--creatine-bright);
+  --supp-creatine-soft: var(--creatine-soft);
+  --supp-creatine-on: var(--creatine-on);
+
+  --supp-accent: var(--accent);
+  --supp-accent-bright: var(--accent-bright);
+  --supp-accent-soft: var(--accent-soft);
+  --supp-accent-on: var(--accent-on);
+
+  --supp-water: var(--water);
+  --supp-water-bright: var(--water-bright);
+  --supp-water-soft: var(--water-soft);
+  --supp-water-on: var(--water-on);
+
+  --supp-sage: var(--sage);
+  --supp-sage-bright: var(--sage-bright);
+  --supp-sage-soft: var(--sage-soft);
+  --supp-sage-on: var(--sage-on);
+
+  --supp-sleep: var(--sleep);
+  --supp-sleep-bright: var(--sleep-bright);
+  --supp-sleep-soft: var(--sleep-soft);
+  --supp-sleep-on: var(--sleep-on);
+
+  --supp-terracotta: var(--terracotta);
+  --supp-terracotta-bright: var(--terracotta-bright);
+  --supp-terracotta-soft: var(--terracotta-soft);
+  --supp-terracotta-on: var(--terracotta-on);
+
+  --supp-amber: #d69d46;
+  --supp-amber-bright: #eab86c;
+  --supp-amber-soft: #261f16;
+  --supp-amber-on: #101216;
+
+  --supp-cobalt: #668cd4;
+  --supp-cobalt-bright: #8eaee6;
+  --supp-cobalt-soft: #161e2e;
+  --supp-cobalt-on: #101216;
+
+  --supp-teal: #49a6af;
+  --supp-teal-bright: #75c3ca;
+  --supp-teal-soft: #132428;
+  --supp-teal-on: #101216;
+
+  --supp-plum: #b478b8;
+  --supp-plum-bright: #ce9bd1;
+  --supp-plum-soft: #231926;
+  --supp-plum-on: #101216;
+
+  --supp-olive: #91ad58;
+  --supp-olive-bright: #b1c97d;
+  --supp-olive-soft: #1d2416;
+  --supp-olive-on: #101216;
+
+  --supp-coral: #da7b65;
+  --supp-coral-bright: #ec9b88;
+  --supp-coral-soft: #281b18;
+  --supp-coral-on: #101216;
+
+  --supp-berry: #c86485;
+  --supp-berry-bright: #e08ba6;
+  --supp-berry-soft: #26171d;
+  --supp-berry-on: #101216;
+
+  --supp-mint: #59ba99;
+  --supp-mint-bright: #84d2b6;
+  --supp-mint-soft: #142520;
+  --supp-mint-on: #101216;
+
+  --supp-slate: #7d96ae;
+  --supp-slate-bright: #a0b5c8;
+  --supp-slate-soft: #182029;
+  --supp-slate-on: #101216;
+
+  --supp-sand: #c8ab72;
+  --supp-sand-bright: #dcc392;
+  --supp-sand-soft: #242018;
+  --supp-sand-on: #101216;
 
   /* Питание всегда подчиняется активной теме и выбранному акценту */
   --food: var(--accent);
@@ -492,9 +576,8 @@ html[data-font-size="large"] {
 
 @theme inline {
   --font-display:
-    "Wix Madefor Display Variable", "Golos Text Variable", -apple-system, BlinkMacSystemFont,
-    sans-serif;
-  --font-sans: "Golos Text Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    "Geologica Variable", "Onest Variable", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Onest Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
   --color-canvas: var(--bg-canvas);
@@ -515,11 +598,15 @@ html[data-font-size="large"] {
   --color-accent-on: var(--accent-on);
 
   --color-sage: var(--sage);
+  --color-sage-bright: var(--sage-bright);
   --color-sage-soft: var(--sage-soft);
   --color-sage-on: var(--sage-on);
   --color-terracotta: var(--terracotta);
+  --color-terracotta-bright: var(--terracotta-bright);
   --color-terracotta-soft: var(--terracotta-soft);
+  --color-terracotta-on: var(--terracotta-on);
   --color-steel: var(--steel);
+  --color-steel-bright: var(--steel-bright);
   --color-steel-soft: var(--steel-soft);
   --color-steel-on: var(--steel-on);
 
@@ -546,6 +633,87 @@ html[data-font-size="large"] {
   --color-food-bright: var(--food-bright);
   --color-food-soft: var(--food-soft);
   --color-food-on: var(--food-on);
+
+  /* 16 адаптивных палитр добавок */
+  --color-supp-creatine: var(--supp-creatine);
+  --color-supp-creatine-bright: var(--supp-creatine-bright);
+  --color-supp-creatine-soft: var(--supp-creatine-soft);
+  --color-supp-creatine-on: var(--supp-creatine-on);
+
+  --color-supp-accent: var(--supp-accent);
+  --color-supp-accent-bright: var(--supp-accent-bright);
+  --color-supp-accent-soft: var(--supp-accent-soft);
+  --color-supp-accent-on: var(--supp-accent-on);
+
+  --color-supp-water: var(--supp-water);
+  --color-supp-water-bright: var(--supp-water-bright);
+  --color-supp-water-soft: var(--supp-water-soft);
+  --color-supp-water-on: var(--supp-water-on);
+
+  --color-supp-sage: var(--supp-sage);
+  --color-supp-sage-bright: var(--supp-sage-bright);
+  --color-supp-sage-soft: var(--supp-sage-soft);
+  --color-supp-sage-on: var(--supp-sage-on);
+
+  --color-supp-sleep: var(--supp-sleep);
+  --color-supp-sleep-bright: var(--supp-sleep-bright);
+  --color-supp-sleep-soft: var(--supp-sleep-soft);
+  --color-supp-sleep-on: var(--supp-sleep-on);
+
+  --color-supp-terracotta: var(--supp-terracotta);
+  --color-supp-terracotta-bright: var(--supp-terracotta-bright);
+  --color-supp-terracotta-soft: var(--supp-terracotta-soft);
+  --color-supp-terracotta-on: var(--supp-terracotta-on);
+
+  --color-supp-amber: var(--supp-amber);
+  --color-supp-amber-bright: var(--supp-amber-bright);
+  --color-supp-amber-soft: var(--supp-amber-soft);
+  --color-supp-amber-on: var(--supp-amber-on);
+
+  --color-supp-cobalt: var(--supp-cobalt);
+  --color-supp-cobalt-bright: var(--supp-cobalt-bright);
+  --color-supp-cobalt-soft: var(--supp-cobalt-soft);
+  --color-supp-cobalt-on: var(--supp-cobalt-on);
+
+  --color-supp-teal: var(--supp-teal);
+  --color-supp-teal-bright: var(--supp-teal-bright);
+  --color-supp-teal-soft: var(--supp-teal-soft);
+  --color-supp-teal-on: var(--supp-teal-on);
+
+  --color-supp-plum: var(--supp-plum);
+  --color-supp-plum-bright: var(--supp-plum-bright);
+  --color-supp-plum-soft: var(--supp-plum-soft);
+  --color-supp-plum-on: var(--supp-plum-on);
+
+  --color-supp-olive: var(--supp-olive);
+  --color-supp-olive-bright: var(--supp-olive-bright);
+  --color-supp-olive-soft: var(--supp-olive-soft);
+  --color-supp-olive-on: var(--supp-olive-on);
+
+  --color-supp-coral: var(--supp-coral);
+  --color-supp-coral-bright: var(--supp-coral-bright);
+  --color-supp-coral-soft: var(--supp-coral-soft);
+  --color-supp-coral-on: var(--supp-coral-on);
+
+  --color-supp-berry: var(--supp-berry);
+  --color-supp-berry-bright: var(--supp-berry-bright);
+  --color-supp-berry-soft: var(--supp-berry-soft);
+  --color-supp-berry-on: var(--supp-berry-on);
+
+  --color-supp-mint: var(--supp-mint);
+  --color-supp-mint-bright: var(--supp-mint-bright);
+  --color-supp-mint-soft: var(--supp-mint-soft);
+  --color-supp-mint-on: var(--supp-mint-on);
+
+  --color-supp-slate: var(--supp-slate);
+  --color-supp-slate-bright: var(--supp-slate-bright);
+  --color-supp-slate-soft: var(--supp-slate-soft);
+  --color-supp-slate-on: var(--supp-slate-on);
+
+  --color-supp-sand: var(--supp-sand);
+  --color-supp-sand-bright: var(--supp-sand-bright);
+  --color-supp-sand-soft: var(--supp-sand-soft);
+  --color-supp-sand-on: var(--supp-sand-on);
 }
 
 @supports not (scrollbar-color: auto) {
@@ -701,13 +869,15 @@ label {
   }
 }
 
-/* Матовые тактильные кнопки и поверхности v6.1 (без белых плашек, глянца и градиентов) */
-/* В @layer components, чтобы семантические утилиты bg-water, bg-sage, bg-creatine чисто переопределяли цвет */
+/* Тактильные нативные поверхности и кнопки v6.2 (живая глубина без «ИИ-пластмассы» и лишних рамок) */
+/* В @layer components, чтобы семантические утилиты bg-water, bg-sage, bg-supp-* чисто переопределяли цвет */
 @layer components {
   .surface-card {
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    box-shadow: inset 0 1px 0 var(--edge-highlight);
+  }
+
+  .segment-active-pill {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
   }
 
   .pressable {
@@ -715,6 +885,7 @@ label {
     transition:
       transform 0.14s var(--ease-out),
       background-color 0.14s ease-out,
+      color 0.14s ease-out,
       opacity 0.14s ease-out;
   }
 
@@ -725,32 +896,30 @@ label {
   .btn-primary {
     background-color: var(--btn-primary-bg);
     color: var(--btn-primary-ink);
-    border: 1px solid var(--btn-primary-border);
-    box-shadow: inset 0 1px 0 var(--btn-primary-highlight);
+    border: 0;
+    box-shadow: inset 0 -1.5px 0 var(--btn-primary-ridge);
     transform: scale(1);
     transition:
       transform 0.14s var(--ease-out),
       background-color 0.15s ease-out,
-      border-color 0.15s ease-out,
       opacity 0.14s ease-out;
   }
 
   .btn-primary:active:not(:disabled) {
     transform: scale(0.97);
     background-color: var(--btn-primary-bg-active);
+    box-shadow: none;
   }
 
   .btn-subtle,
   .btn-secondary {
     background-color: var(--bg-surface-raised);
     color: var(--text-ink);
-    border: 1px solid var(--border-hairline);
-    box-shadow: inset 0 1px 0 var(--edge-highlight);
+    border: 0;
     transform: scale(1);
     transition:
       transform 0.14s var(--ease-out),
       background-color 0.15s ease-out,
-      border-color 0.15s ease-out,
       color 0.15s ease-out,
       opacity 0.14s ease-out;
   }
@@ -764,7 +933,7 @@ label {
   .btn-ghost {
     background-color: transparent;
     color: var(--text-muted);
-    border: 1px solid transparent;
+    border: 0;
     transform: scale(1);
     transition:
       transform 0.14s var(--ease-out),
@@ -779,8 +948,8 @@ label {
 
   .btn-destructive {
     background-color: var(--terracotta-soft);
-    color: var(--terracotta);
-    border: 1px solid color-mix(in srgb, var(--terracotta) 28%, transparent);
+    color: var(--terracotta-bright);
+    border: 0;
     transform: scale(1);
     transition:
       transform 0.14s var(--ease-out),
@@ -801,7 +970,6 @@ label {
 
     .btn-subtle:hover:not(:disabled),
     .btn-secondary:hover:not(:disabled) {
-      border-color: var(--border-strong);
       background-color: var(--bg-surface-pressed);
     }
 

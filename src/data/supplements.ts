@@ -69,64 +69,143 @@ export function sortSupplementsChronologically<T extends Pick<SupplementItem, 't
   );
 }
 
-export const SUPPLEMENT_COLOR_OPTIONS: {
+export interface SupplementColorOption {
   id: SupplementColor;
   label: string;
   swatchClass: string;
   activeClass: string;
   softClass: string;
-}[] = [
+}
+
+/**
+ * 16 благородных оттенков для добавок (v6.2):
+ * все цвета проходят через единую систему OKLCH-гармонизации в colorMath.ts
+ * и автоматически подстраиваются под все 8 тем (контраст >= WCAG AA).
+ */
+export const SUPPLEMENT_COLOR_OPTIONS: SupplementColorOption[] = [
   {
     id: 'creatine',
-    label: 'Розовый',
-    swatchClass: 'bg-creatine',
-    activeClass: 'bg-creatine text-creatine-on',
-    softClass: 'bg-creatine-soft text-creatine-bright',
+    label: 'Роза',
+    swatchClass: 'bg-supp-creatine',
+    activeClass: 'bg-supp-creatine text-supp-creatine-on',
+    softClass: 'bg-supp-creatine-soft text-supp-creatine-bright',
   },
   {
     id: 'accent',
     label: 'Акцент',
-    swatchClass: 'bg-accent',
-    activeClass: 'bg-accent text-accent-on',
-    softClass: 'bg-accent-soft text-accent-bright',
+    swatchClass: 'bg-supp-accent',
+    activeClass: 'bg-supp-accent text-supp-accent-on',
+    softClass: 'bg-supp-accent-soft text-supp-accent-bright',
   },
   {
     id: 'water',
-    label: 'Голубой',
-    swatchClass: 'bg-water',
-    activeClass: 'bg-water text-water-on',
-    softClass: 'bg-water-soft text-water-bright',
+    label: 'Океан',
+    swatchClass: 'bg-supp-water',
+    activeClass: 'bg-supp-water text-supp-water-on',
+    softClass: 'bg-supp-water-soft text-supp-water-bright',
   },
   {
     id: 'sage',
     label: 'Шалфей',
-    swatchClass: 'bg-sage',
-    activeClass: 'bg-sage text-sage-on',
-    softClass: 'bg-sage-soft text-sage',
+    swatchClass: 'bg-supp-sage',
+    activeClass: 'bg-supp-sage text-supp-sage-on',
+    softClass: 'bg-supp-sage-soft text-supp-sage-bright',
   },
   {
     id: 'sleep',
     label: 'Индиго',
-    swatchClass: 'bg-sleep',
-    activeClass: 'bg-sleep text-sleep-on',
-    softClass: 'bg-sleep-soft text-sleep-bright',
+    swatchClass: 'bg-supp-sleep',
+    activeClass: 'bg-supp-sleep text-supp-sleep-on',
+    softClass: 'bg-supp-sleep-soft text-supp-sleep-bright',
   },
   {
     id: 'terracotta',
+    label: 'Терракота',
+    swatchClass: 'bg-supp-terracotta',
+    activeClass: 'bg-supp-terracotta text-supp-terracotta-on',
+    softClass: 'bg-supp-terracotta-soft text-supp-terracotta-bright',
+  },
+  {
+    id: 'amber',
+    label: 'Янтарь',
+    swatchClass: 'bg-supp-amber',
+    activeClass: 'bg-supp-amber text-supp-amber-on',
+    softClass: 'bg-supp-amber-soft text-supp-amber-bright',
+  },
+  {
+    id: 'cobalt',
+    label: 'Кобальт',
+    swatchClass: 'bg-supp-cobalt',
+    activeClass: 'bg-supp-cobalt text-supp-cobalt-on',
+    softClass: 'bg-supp-cobalt-soft text-supp-cobalt-bright',
+  },
+  {
+    id: 'teal',
+    label: 'Бирюза',
+    swatchClass: 'bg-supp-teal',
+    activeClass: 'bg-supp-teal text-supp-teal-on',
+    softClass: 'bg-supp-teal-soft text-supp-teal-bright',
+  },
+  {
+    id: 'plum',
+    label: 'Слива',
+    swatchClass: 'bg-supp-plum',
+    activeClass: 'bg-supp-plum text-supp-plum-on',
+    softClass: 'bg-supp-plum-soft text-supp-plum-bright',
+  },
+  {
+    id: 'olive',
+    label: 'Олива',
+    swatchClass: 'bg-supp-olive',
+    activeClass: 'bg-supp-olive text-supp-olive-on',
+    softClass: 'bg-supp-olive-soft text-supp-olive-bright',
+  },
+  {
+    id: 'coral',
     label: 'Коралл',
-    swatchClass: 'bg-terracotta',
-    activeClass: 'bg-terracotta text-accent-on',
-    softClass: 'bg-terracotta-soft text-terracotta',
+    swatchClass: 'bg-supp-coral',
+    activeClass: 'bg-supp-coral text-supp-coral-on',
+    softClass: 'bg-supp-coral-soft text-supp-coral-bright',
+  },
+  {
+    id: 'berry',
+    label: 'Ягода',
+    swatchClass: 'bg-supp-berry',
+    activeClass: 'bg-supp-berry text-supp-berry-on',
+    softClass: 'bg-supp-berry-soft text-supp-berry-bright',
+  },
+  {
+    id: 'mint',
+    label: 'Мята',
+    swatchClass: 'bg-supp-mint',
+    activeClass: 'bg-supp-mint text-supp-mint-on',
+    softClass: 'bg-supp-mint-soft text-supp-mint-bright',
+  },
+  {
+    id: 'slate',
+    label: 'Сланец',
+    swatchClass: 'bg-supp-slate',
+    activeClass: 'bg-supp-slate text-supp-slate-on',
+    softClass: 'bg-supp-slate-soft text-supp-slate-bright',
+  },
+  {
+    id: 'sand',
+    label: 'Песок',
+    swatchClass: 'bg-supp-sand',
+    activeClass: 'bg-supp-sand text-supp-sand-on',
+    softClass: 'bg-supp-sand-soft text-supp-sand-bright',
   },
 ];
 
-export function getSupplementColorMeta(color: SupplementColor) {
+export const ALL_SUPPLEMENT_COLORS: SupplementColor[] = SUPPLEMENT_COLOR_OPTIONS.map((c) => c.id);
+
+export function getSupplementColorMeta(color: SupplementColor): SupplementColorOption {
   return SUPPLEMENT_COLOR_OPTIONS.find((c) => c.id === color) ?? SUPPLEMENT_COLOR_OPTIONS[0];
 }
 
 /**
- * Базовый каталог добавок (v5.2):
- * — у каждой позиции закреплён точный слот времени суток и читаемая подсказка приёма;
+ * Базовый каталог добавок (v6.2):
+ * — у каждой позиции закреплён точный слот времени суток и уникальный гармоничный оттенок;
  * — Креатин включён по умолчанию (сохраняет ультракомпактный режим для 1 добавки).
  */
 export function createDefaultSupplements(creatineGrams = 5): SupplementItem[] {
@@ -136,7 +215,7 @@ export function createDefaultSupplements(creatineGrams = 5): SupplementItem[] {
       name: 'Витамин D3',
       dose: '2000 МЕ',
       timing: 'morning',
-      color: 'accent',
+      color: 'amber',
       enabled: false,
     },
     {
@@ -144,7 +223,7 @@ export function createDefaultSupplements(creatineGrams = 5): SupplementItem[] {
       name: 'Мультивитамины',
       dose: '1 шт',
       timing: 'morning',
-      color: 'accent',
+      color: 'olive',
       enabled: false,
     },
     {
@@ -152,7 +231,7 @@ export function createDefaultSupplements(creatineGrams = 5): SupplementItem[] {
       name: 'Витамин C',
       dose: '500 мг',
       timing: 'morning',
-      color: 'accent',
+      color: 'coral',
       enabled: false,
     },
     {
@@ -160,7 +239,7 @@ export function createDefaultSupplements(creatineGrams = 5): SupplementItem[] {
       name: 'Омега-3',
       dose: '1000 мг',
       timing: 'day',
-      color: 'water',
+      color: 'cobalt',
       enabled: false,
     },
     {
@@ -168,7 +247,7 @@ export function createDefaultSupplements(creatineGrams = 5): SupplementItem[] {
       name: 'Цинк',
       dose: '15 мг',
       timing: 'day',
-      color: 'terracotta',
+      color: 'slate',
       enabled: false,
     },
     {
@@ -192,7 +271,7 @@ export function createDefaultSupplements(creatineGrams = 5): SupplementItem[] {
       name: 'Электролиты / Изотоник',
       dose: '1 порция',
       timing: 'post_workout',
-      color: 'water',
+      color: 'teal',
       enabled: false,
     },
     {

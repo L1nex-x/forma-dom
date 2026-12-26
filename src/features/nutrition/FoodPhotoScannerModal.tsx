@@ -30,6 +30,8 @@ import {
   compressImageForVision,
   type FoodInitialAnalysisResult,
   type FoodLabelAnalysisResult,
+  formatFoodAiError,
+  isAbortError,
   type RecognizedOrderItem,
 } from '../../utils/foodVision';
 import { saveProductsToCache } from '../../utils/onlineFoodSearch';
@@ -127,6 +129,14 @@ export function FoodPhotoScannerModal({
   const fallbackCameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const compositionInputRef = useRef<HTMLInputElement | null>(null);
+  const activeAbortRef = useRef<AbortController | null>(null);
+
+  const abortActiveAnalysis = useCallback(() => {
+    if (activeAbortRef.current) {
+      activeAbortRef.current.abort();
+      activeAbortRef.current = null;
+    }
+  }, []);
 
   const [scanMode, setScanMode] = useState<ScannerMode>('dish');
   const [cameraState, setCameraState] = useState<CameraState>('starting');
@@ -232,6 +242,10 @@ export function FoodPhotoScannerModal({
 
   const runPhotoAnalysis = useCallback(
     async (compressed: CompressedPhoto, hint?: string, modeOverride?: ScannerMode) => {
+      abortActiveAnalysis();
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+
       const activeMode = modeOverride ?? scanMode;
       setErrorMsg(null);
       setResult(null);
@@ -241,7 +255,8 @@ export function FoodPhotoScannerModal({
       setStatus('analyzing');
       try {
         if (activeMode === 'label') {
-          const parsed = await analyzeFoodLabel(compressed);
+          const parsed = await analyzeFoodLabel(compressed, controller.signal);
+          if (controller.signal.aborted) return;
           setLabelResult(parsed);
           if (parsed.isLabel) {
             const fullName =
@@ -256,7 +271,8 @@ export function FoodPhotoScannerModal({
           }
           setStatus('ready');
         } else {
-          const analyzed = await analyzeFoodPhotoInitial(compressed, hint);
+          const analyzed = await analyzeFoodPhotoInitial(compressed, hint, controller.signal);
+          if (controller.signal.aborted) return;
           setResult(analyzed);
           if (analyzed.isEdible) {
             setDishName(analyzed.dishName);
@@ -271,34 +287,50 @@ export function FoodPhotoScannerModal({
           setStatus('ready');
         }
       } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
         setStatus('error');
         setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : activeMode === 'label'
-              ? 'Не удалось прочитать этикетку.'
-              : 'Не удалось распознать блюдо.',
+          formatFoodAiError(
+            err,
+            activeMode === 'label'
+              ? 'Не удалось прочитать этикетку. Нажми «Повторить» или сними ближе.'
+              : 'Не удалось распознать блюдо. Нажми «Повторить» — фото сохранено.',
+          ),
         );
+      } finally {
+        if (activeAbortRef.current === controller) {
+          activeAbortRef.current = null;
+        }
       }
     },
-    [scanMode],
+    [abortActiveAnalysis, scanMode],
   );
 
   const runFileAnalysis = useCallback(
     async (targetFile: File, hint?: string) => {
+      abortActiveAnalysis();
       stopCameraStream();
       setErrorMsg(null);
       setResult(null);
       setStatus('compressing');
       try {
-        const compressed = await compressImageForVision(targetFile);
+        // Для OCR-этикеток оставляем 1024px (0.82), для фото еды — быстрый компактный 896px (0.78)
+        const maxSide = scanMode === 'label' ? 1024 : 896;
+        const quality = scanMode === 'label' ? 0.82 : 0.78;
+        const compressed = await compressImageForVision(targetFile, maxSide, quality);
         await runPhotoAnalysis(compressed, hint);
       } catch (err) {
+        if (isAbortError(err)) return;
         setStatus('error');
-        setErrorMsg(err instanceof Error ? err.message : 'Не удалось обработать фото.');
+        setErrorMsg(
+          formatFoodAiError(
+            err,
+            'Не удалось открыть выбранное фото. Попробуй другой файл или камеру.',
+          ),
+        );
       }
     },
-    [runPhotoAnalysis, stopCameraStream],
+    [abortActiveAnalysis, runPhotoAnalysis, scanMode, stopCameraStream],
   );
 
   // Открытие / закрытие модалки: запуск камеры или анализ переданного файла
@@ -322,8 +354,14 @@ export function FoodPhotoScannerModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialFile]);
 
-  // Гарантированно освобождаем камеру при размонтировании
-  useEffect(() => () => stopCameraStream(), [stopCameraStream]);
+  // Гарантированно освобождаем камеру и отменяем зависший запрос при размонтировании
+  useEffect(
+    () => () => {
+      abortActiveAnalysis();
+      stopCameraStream();
+    },
+    [abortActiveAnalysis, stopCameraStream],
+  );
 
   const handleToggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -351,12 +389,14 @@ export function FoodPhotoScannerModal({
     setShutterFlash(true);
     window.setTimeout(() => setShutterFlash(false), 140);
     try {
-      const captured = captureVideoFrameForVision(video);
+      const maxSide = scanMode === 'label' ? 1024 : 896;
+      const quality = scanMode === 'label' ? 0.82 : 0.78;
+      const captured = captureVideoFrameForVision(video, maxSide, quality);
       stopCameraStream();
       void runPhotoAnalysis(captured, compositionText);
     } catch (err) {
       setStatus('error');
-      setErrorMsg(err instanceof Error ? err.message : 'Не удалось сделать снимок.');
+      setErrorMsg(formatFoodAiError(err, 'Не удалось сделать снимок. Попробуй ещё раз.'));
     }
   };
 
@@ -368,6 +408,7 @@ export function FoodPhotoScannerModal({
   };
 
   const handleRetake = () => {
+    abortActiveAnalysis();
     setPhoto(null);
     setResult(null);
     setOrderDrafts([]);
@@ -624,7 +665,7 @@ export function FoodPhotoScannerModal({
   };
 
   const handleCloseClean = () => {
-    if (status === 'analyzing' || status === 'compressing') return;
+    abortActiveAnalysis();
     stopCameraStream();
     setErrorMsg(null);
     setPhoto(null);
@@ -859,9 +900,17 @@ export function FoodPhotoScannerModal({
                   onClick={handleCaptureShutter}
                   disabled={cameraState !== 'live'}
                   aria-label="Снять фото блюда"
-                  className="flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-full border-[3px] border-accent bg-surface-raised p-1 transition-transform duration-100 active:scale-[0.91] disabled:opacity-40"
+                  className={`flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-full border-[3px] bg-surface-raised p-1 transition-transform duration-100 active:scale-[0.91] ${
+                    cameraState === 'live'
+                      ? 'border-accent'
+                      : 'cursor-not-allowed border-line-strong opacity-60'
+                  }`}
                 >
-                  <span className="h-full w-full rounded-full bg-accent" />
+                  <span
+                    className={`h-full w-full rounded-full ${
+                      cameraState === 'live' ? 'bg-accent' : 'bg-surface'
+                    }`}
+                  />
                 </button>
 
                 <button
@@ -900,7 +949,7 @@ export function FoodPhotoScannerModal({
                   className="max-h-52 w-full object-cover"
                 />
                 {(status === 'analyzing' || status === 'compressing') && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-black/60">
                     <div className="scan-beam absolute inset-x-4 top-0 h-0.5 bg-accent" />
                     <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-semibold text-ink">
                       <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
@@ -910,6 +959,15 @@ export function FoodPhotoScannerModal({
                           ? 'Читаю этикетку…'
                           : 'Разбираю…'}
                     </div>
+                    {status === 'analyzing' && (
+                      <button
+                        type="button"
+                        onClick={handleRetake}
+                        className="pressable rounded-full bg-surface/90 px-3.5 py-1.5 text-[11px] font-semibold text-ink-muted hover:text-ink"
+                      >
+                        Отмена
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

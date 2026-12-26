@@ -6,18 +6,24 @@ import {
   parseBackupJson,
 } from '../src/storage/storage';
 import {
+  addNapToSleepLog,
   adjustSleepBoundary,
   buildSleepLog,
   clampSleepSpan,
+  formatSleepFormula,
+  getMainSleepMinutes,
+  getNapsMinutes,
   getSleepStepLimits,
   minutesToTimeHHMM,
+  removeNapFromSleepLog,
   setSleepBoundaryTime,
   snapTo5Minutes,
   timeToMinutes,
+  updateNapInSleepLog,
 } from '../src/utils/sleep';
 
 // 1. Проверка инкремента версии схемы
-assert.equal(CURRENT_SCHEMA_VERSION, 17, 'CURRENT_SCHEMA_VERSION must be 17');
+assert.equal(CURRENT_SCHEMA_VERSION, 18, 'CURRENT_SCHEMA_VERSION must be 18');
 
 // 2. Миграция реалистичного v16-состояния без потерь (тренировки, вес, вода, еда, сон)
 const v16Backup = {
@@ -72,8 +78,8 @@ const v16Backup = {
 };
 
 const migrated = migrateState(v16Backup, '2026-12-21');
-assert.equal(migrated.schemaVersion, 17);
-assert.equal(migrated.version, 17);
+assert.equal(migrated.schemaVersion, 18);
+assert.equal(migrated.version, 18);
 assert.equal(migrated.weightEntries.length, 2);
 assert.equal(migrated.workoutHistory.length, 1);
 assert.equal(migrated.dailyLogs['2026-12-20']?.waterMl, 1900);
@@ -276,4 +282,73 @@ assert.equal(clampedLog.durationMinutes, 960);
 assert.equal(clampedLog.wakeTime, '16:00');
 assert.equal(clampedLog.bedTime, '00:00');
 
-console.log('ALL_MIGRATION_V17_AND_SLEEP_MATH_TESTS_PASSED');
+// 8. Досып / дневной сон («Поспал ещё», v18): суммирование, редактирование, удаление и миграция
+const baseNight = buildSleepLog('23:30', '06:45'); // 7ч 15м = 435 мин
+assert.equal(baseNight.durationMinutes, 435);
+const withNap1 = addNapToSleepLog(baseNight, 45, '14:20');
+assert.equal(getMainSleepMinutes(withNap1), 435);
+assert.equal(getNapsMinutes(withNap1), 45);
+assert.equal(withNap1.durationMinutes, 480);
+assert.equal(formatSleepFormula(withNap1), '7ч 15м + 45м');
+
+const withNap2 = addNapToSleepLog(withNap1, 30, '18:10');
+assert.equal(withNap2.naps?.length, 2);
+assert.equal(getNapsMinutes(withNap2), 75);
+assert.equal(withNap2.durationMinutes, 510);
+
+const editedNap = updateNapInSleepLog(withNap2, withNap2.naps![0].id, 60);
+assert.ok(editedNap);
+assert.equal(getNapsMinutes(editedNap), 90);
+assert.equal(editedNap.durationMinutes, 525);
+
+const afterDelete1 = removeNapFromSleepLog(editedNap, editedNap.naps![0].id);
+assert.ok(afterDelete1);
+assert.equal(afterDelete1.naps?.length, 1);
+assert.equal(afterDelete1.durationMinutes, 465);
+
+// Досып без записанного ночного сна
+const napOnly = addNapToSleepLog(null, 40, '15:00');
+assert.equal(napOnly.bedTime, '');
+assert.equal(napOnly.durationMinutes, 40);
+assert.equal(formatSleepFormula(napOnly), 'Досып 40м');
+assert.equal(removeNapFromSleepLog(napOnly, napOnly.naps![0].id), null);
+
+// Сохранение досыпов и новых 16 цветов добавок через JSON-бэкап v18
+const v18Raw = {
+  ...v17Raw,
+  supplements: [
+    ...v17Raw.supplements,
+    {
+      id: 'supp-custom-collagen',
+      name: 'Коллаген',
+      dose: '10 г',
+      timing: 'morning' as const,
+      color: 'plum' as const,
+      enabled: true,
+      isCustom: true,
+    },
+  ],
+  dailyLogs: {
+    ...v17Raw.dailyLogs,
+    '2026-12-22': {
+      ...v17Raw.dailyLogs['2026-12-20']!,
+      sleep: withNap2,
+    },
+    '2026-12-23': {
+      ...v17Raw.dailyLogs['2026-12-20']!,
+      sleep: napOnly,
+    },
+  },
+};
+const parsedV18 = parseBackupJson(JSON.stringify(v18Raw));
+assert.equal(parsedV18.error, undefined);
+assert.equal(parsedV18.state?.schemaVersion, 18);
+assert.equal(parsedV18.state?.dailyLogs['2026-12-22']?.sleep?.durationMinutes, 510);
+assert.equal(parsedV18.state?.dailyLogs['2026-12-22']?.sleep?.naps?.length, 2);
+assert.equal(parsedV18.state?.dailyLogs['2026-12-23']?.sleep?.durationMinutes, 40);
+assert.equal(
+  parsedV18.state?.supplements.find((s) => s.id === 'supp-custom-collagen')?.color,
+  'plum',
+);
+
+console.log('ALL_MIGRATION_V18_AND_SLEEP_MATH_TESTS_PASSED');

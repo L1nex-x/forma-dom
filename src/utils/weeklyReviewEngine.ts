@@ -12,6 +12,7 @@ import {
 import { formatShortDate, getIsoWeekKey, parseDateKey, toDateKey } from './dates';
 import { SYSTEM_GEMINI_MODEL } from './foodVision';
 import { computeGearRecommendations } from './gearAdvisor';
+import { hasMainSleepInterval } from './sleep';
 
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
 
@@ -204,7 +205,7 @@ export function computeWeeklyReview(
       }
     }
 
-    if (log.sleep?.durationMinutes && log.sleep.durationMinutes >= 180) {
+    if (log.sleep && hasMainSleepInterval(log.sleep) && log.sleep.durationMinutes >= 180) {
       sleepDays += 1;
       sleepMinSum += log.sleep.durationMinutes;
       if (log.sleep.durationMinutes >= 440) {
@@ -743,7 +744,11 @@ export async function generateAiWeeklyCoachComment(
       },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.45, maxOutputTokens: 280 },
+        generationConfig: {
+          temperature: 0.45,
+          maxOutputTokens: 280,
+          thinkingConfig: { thinkingLevel: 'minimal' },
+        },
       }),
       signal: controller.signal,
     });

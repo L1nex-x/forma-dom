@@ -16,9 +16,10 @@ const NAV_ITEMS: { id: TabId; label: string; icon: ComponentType<{ className?: s
 ];
 
 /**
- * Воздушная закреплённая панель навигации v6.0:
- * без тяжёлых цветных пилюль и теней — тонкая линия-разделитель, лаконичная скользящая
- * риска сверху (GPU translateX) и чёткий контраст активной вкладки.
+ * Нативная нижняя панель навигации v6.2:
+ * — цельная спокойная поверхность без декоративных рамок;
+ * — плавно скользящая тактильная капсула под активной иконкой строго через GPU translateX;
+ * — выразительный контраст активного состояния и естественный press-отклик 120 Гц.
  */
 export const BottomNav = memo(function BottomNav({
   activeTab,
@@ -31,21 +32,21 @@ export const BottomNav = memo(function BottomNav({
   );
 
   return (
-    <div className="safe-bottom-dock fixed right-0 bottom-0 left-0 z-40 border-t border-line bg-canvas">
+    <div className="safe-bottom-dock fixed right-0 bottom-0 left-0 z-40 border-t border-line bg-surface">
       <nav
         aria-label="Основная навигация"
-        className="relative mx-auto grid max-w-md grid-cols-4 px-2 pt-1.5 pb-1"
+        className="relative mx-auto grid max-w-md grid-cols-4 px-2.5 pt-2 pb-1.5"
       >
-        {/* Тонкий скользящий индикатор активной вкладки (строго GPU transform) */}
+        {/* Скользящая капсула активной иконки (строго GPU transform) */}
         <span
           aria-hidden="true"
-          className="segment-thumb pointer-events-none absolute top-0 left-2 flex justify-center"
+          className="segment-thumb pointer-events-none absolute top-2 left-2.5 flex justify-center"
           style={{
-            width: 'calc((100% - 1rem) / 4)',
+            width: 'calc((100% - 1.25rem) / 4)',
             transform: `translateX(${activeIndex * 100}%)`,
           }}
         >
-          <span className="h-[2.5px] w-6 rounded-full bg-accent" />
+          <span className="h-[30px] w-14 rounded-full bg-accent-soft" />
         </span>
 
         {NAV_ITEMS.map((item) => {
@@ -56,14 +57,14 @@ export const BottomNav = memo(function BottomNav({
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`pressable relative z-10 flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 ${
-                isActive ? 'text-ink' : 'text-ink-subtle hover:text-ink-muted'
+              className={`pressable relative z-10 flex min-h-[48px] min-w-0 flex-col items-center justify-start gap-1 rounded-2xl px-1 ${
+                isActive ? 'text-accent-bright' : 'text-ink-subtle hover:text-ink-muted'
               }`}
               aria-current={isActive ? 'page' : undefined}
             >
               <span
                 key={`${item.id}-${isActive ? 'on' : 'off'}`}
-                className={`relative flex h-5.5 w-5.5 items-center justify-center ${
+                className={`relative flex h-[30px] w-14 items-center justify-center ${
                   isActive ? 'animate-nav-spring' : ''
                 }`}
               >
@@ -72,14 +73,14 @@ export const BottomNav = memo(function BottomNav({
                 />
                 {item.id === 'workout' && hasActiveWorkout && (
                   <span
-                    className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-sage ring-2 ring-canvas"
+                    className="absolute top-1 right-3.5 h-2 w-2 rounded-full bg-sage ring-2 ring-surface"
                     aria-hidden="true"
                   />
                 )}
               </span>
               <span
                 className={`max-w-full truncate text-[11px] leading-none tracking-[-0.005em] ${
-                  isActive ? 'font-semibold' : 'font-medium'
+                  isActive ? 'font-semibold text-ink' : 'font-medium text-ink-subtle'
                 }`}
               >
                 {item.label}

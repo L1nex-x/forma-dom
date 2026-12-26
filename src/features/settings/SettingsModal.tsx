@@ -275,6 +275,7 @@ export const SettingsModal = memo(function SettingsModal({
                   value={state.appearance.customAccentHex ?? null}
                   fallbackHex={fallbackAccentHex}
                   isLightTheme={isLightTheme}
+                  themeId={state.appearance.theme}
                   onCommit={setCustomAccentHex}
                 />
               </section>

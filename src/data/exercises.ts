@@ -214,7 +214,7 @@ const CORE_EXERCISES: Exercise[] = [
     defaultReps: 14,
     perSide: true,
     restSeconds: 60,
-    diagram: 'floor-fly',
+    diagram: 'one-arm-floor-fly',
     shortCue: 'Свободная рука в сторону для баланса, мягкий локоть.',
     technique: {
       steps: [
@@ -411,7 +411,7 @@ const CORE_EXERCISES: Exercise[] = [
     defaultReps: 12,
     perSide: true,
     restSeconds: 60,
-    diagram: 'lateral-raise',
+    diagram: 'one-arm-lateral-raise',
     shortCue: 'Средние дельты — дают ширину плеч. Без рывка спиной.',
     technique: {
       steps: [
@@ -493,7 +493,7 @@ const CORE_EXERCISES: Exercise[] = [
     defaultReps: 12,
     perSide: true,
     restSeconds: 60,
-    diagram: 'rear-delt-fly',
+    diagram: 'one-arm-rear-delt-fly',
     shortCue: 'Упор свободной рукой в диван, отводи локоть в сторону под 75–90°.',
     technique: {
       steps: [
@@ -518,7 +518,7 @@ const CORE_EXERCISES: Exercise[] = [
     defaultReps: 12,
     perSide: true,
     restSeconds: 60,
-    diagram: 'overhead-press',
+    diagram: 'one-arm-overhead-press',
     shortCue: 'Отлично включает кор против наклона в сторону.',
     technique: {
       steps: [
@@ -572,7 +572,7 @@ const CORE_EXERCISES: Exercise[] = [
     defaultReps: 14,
     perSide: true,
     restSeconds: 45,
-    diagram: 'hammer-curl',
+    diagram: 'one-arm-hammer-curl',
     shortCue: 'Нейтральный хват (ладонь к телу) — качает брахиалис и предплечья.',
     technique: {
       steps: [
@@ -597,7 +597,7 @@ const CORE_EXERCISES: Exercise[] = [
     defaultReps: 12,
     perSide: true,
     restSeconds: 45,
-    diagram: 'bicep-curl',
+    diagram: 'concentration-curl',
     shortCue: 'Локоть упёрт во внутреннюю часть бедра — читинг невозможен.',
     technique: {
       steps: [
@@ -895,7 +895,7 @@ const CORE_EXERCISES: Exercise[] = [
     defaultReps: 16,
     perSide: true,
     restSeconds: 60,
-    diagram: 'calf-raise',
+    diagram: 'single-leg-calf-raise',
     shortCue: 'Пауза 1 сек в верхней точке, без пружинистых рывков.',
     technique: {
       steps: [

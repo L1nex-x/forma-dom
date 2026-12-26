@@ -1,5 +1,5 @@
 import { DEFAULT_DISLIKED_FOODS } from '../data/nutrition';
-import { createDefaultSupplements } from '../data/supplements';
+import { ALL_SUPPLEMENT_COLORS, createDefaultSupplements } from '../data/supplements';
 import type {
   AccentId,
   ActiveWorkoutSession,
@@ -70,9 +70,9 @@ import {
   parseDateKey,
   toDateKey,
 } from '../utils/dates';
-import { buildSleepLog } from '../utils/sleep';
+import { buildNapOnlySleepLog, buildSleepLog, normalizeSleepNaps } from '../utils/sleep';
 
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 const STORAGE_KEY = 'forma_pwa_state_v1';
 
 const VALID_THEMES: ThemeId[] = [
@@ -373,27 +373,30 @@ const VALID_SUPPLEMENT_TIMINGS: SupplementTiming[] = [
   'evening',
   'any',
 ];
-const VALID_SUPPLEMENT_COLORS: SupplementColor[] = [
-  'creatine',
-  'accent',
-  'water',
-  'sage',
-  'sleep',
-  'terracotta',
-];
+const VALID_SUPPLEMENT_COLORS: SupplementColor[] = ALL_SUPPLEMENT_COLORS;
 
 function normalizeSleepLog(raw: unknown): SleepLog | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Partial<SleepLog>;
-  if (typeof obj.bedTime !== 'string' || typeof obj.wakeTime !== 'string') return null;
-  if (!obj.bedTime.trim() || !obj.wakeTime.trim()) return null;
+  const naps = normalizeSleepNaps(obj.naps);
+  const hasBedWake =
+    typeof obj.bedTime === 'string' &&
+    typeof obj.wakeTime === 'string' &&
+    Boolean(obj.bedTime.trim()) &&
+    Boolean(obj.wakeTime.trim());
+
+  if (!hasBedWake) {
+    return naps.length > 0 ? buildNapOnlySleepLog(naps, obj.targetMinutes) : null;
+  }
+
   const inputMethod: SleepInputMethod | undefined =
     obj.inputMethod === 'arc' || obj.inputMethod === 'wheel' || obj.inputMethod === 'quick'
       ? obj.inputMethod
       : undefined;
-  return buildSleepLog(obj.bedTime, obj.wakeTime, {
+  return buildSleepLog(obj.bedTime as string, obj.wakeTime as string, {
     targetMinutes: obj.targetMinutes,
     inputMethod,
+    naps,
   });
 }
 

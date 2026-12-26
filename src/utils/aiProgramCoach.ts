@@ -123,6 +123,9 @@ export async function analyzeEquipmentPhoto(photo: CompressedPhoto): Promise<Equ
         ],
         generationConfig: {
           temperature: 0.15,
+          maxOutputTokens: 512,
+          mediaResolution: 'MEDIA_RESOLUTION_MEDIUM',
+          thinkingConfig: { thinkingLevel: 'minimal' },
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',

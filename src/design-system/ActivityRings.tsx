@@ -25,9 +25,9 @@ interface ActivityRingsProps {
  */
 export const ActivityRings = memo(function ActivityRings({
   rings,
-  size = 112,
-  strokeWidth = 9,
-  gap = 4,
+  size = 108,
+  strokeWidth = 6,
+  gap = 3.5,
   ariaLabel = 'Кольца прогресса дня',
   center,
 }: ActivityRingsProps) {
@@ -156,7 +156,7 @@ export const ActivityRings = memo(function ActivityRings({
         })}
       </svg>
       {center && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-3 text-center">
           {center}
         </div>
       )}

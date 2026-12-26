@@ -47,12 +47,18 @@ import {
   toDateKey,
 } from '../../utils/dates';
 import { computeDailyReadiness } from '../../utils/readinessEngine';
-import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
+import {
+  formatSleepDuration,
+  formatSleepFormula,
+  formatSleepIntervalLabel,
+  getNapsMinutes,
+  getSleepQualityMeta,
+} from '../../utils/sleep';
 import { shouldPromptWeeklyReviewOnToday } from '../../utils/weeklyReviewEngine';
 import { WeeklyReviewSheet } from '../calendar/WeeklyReviewSheet';
 import { ReadinessSheet } from './ReadinessSheet';
 import { SickModeSheet } from './SickModeSheet';
-import { SleepTrackerModal } from './SleepTrackerModal';
+import { type SleepModalMode, SleepTrackerModal } from './SleepTrackerModal';
 import { SupplementProtocolSheet } from './SupplementProtocolSheet';
 import { SupplementsCatalogModal } from './SupplementsCatalogModal';
 
@@ -82,6 +88,9 @@ export function TodayPage({
     addWater,
     resetWater,
     setTodaySleep,
+    addTodaySleepNap,
+    updateTodaySleepNap,
+    removeTodaySleepNap,
     clearTodaySleep,
     togglePlanB,
     toggleSickMode,
@@ -96,6 +105,7 @@ export function TodayPage({
   const [suppAnimKey, setSuppAnimKey] = useState<Record<string, number>>({});
   const [sickSheetOpen, setSickSheetOpen] = useState(false);
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
+  const [sleepModalMode, setSleepModalMode] = useState<SleepModalMode>('main');
   const [supplementsModalOpen, setSupplementsModalOpen] = useState(false);
   const [protocolItem, setProtocolItem] = useState<SupplementItem | null>(null);
   const [protocolMounted, setProtocolMounted] = useState(false);
@@ -209,7 +219,12 @@ export function TodayPage({
     enabledSupplements.length > 0 ? supplementsDoneCount / enabledSupplements.length : 1;
 
   const sleepLog = todayLog.sleep ?? null;
+  const sleepNapsMin = getNapsMinutes(sleepLog);
   const sleepQuality = sleepLog ? getSleepQualityMeta(sleepLog.durationMinutes) : null;
+  const openSleepModal = (nextMode: SleepModalMode) => {
+    setSleepModalMode(nextMode);
+    setSleepModalOpen(true);
+  };
   const readiness = useMemo(() => computeDailyReadiness(state, todayKey), [state, todayKey]);
   const weeklyPrompt = useMemo(() => shouldPromptWeeklyReviewOnToday(state, today), [state, today]);
 
@@ -281,9 +296,9 @@ export function TodayPage({
                 setReadinessOpen(true);
               }}
               aria-label={`Готовность дня: ${readiness.score} — ${readiness.statusLabel}`}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs font-semibold transition-transform duration-100 active:scale-[0.96] ${
+              className={`pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
                 readiness.tier === 'peak'
-                  ? 'bg-sage-soft text-sage'
+                  ? 'bg-sage-soft text-sage-bright'
                   : readiness.tier === 'steady'
                     ? 'bg-surface text-accent-bright'
                     : readiness.tier === 'gentle'
@@ -299,7 +314,7 @@ export function TodayPage({
             <button
               type="button"
               onClick={() => onGoToTab('progress')}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs font-semibold transition-transform duration-100 active:scale-[0.96] ${
+              className={`pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
                 sickActive
                   ? 'bg-pause-soft text-pause-bright'
                   : 'bg-surface text-ink-muted hover:text-ink'
@@ -324,17 +339,17 @@ export function TodayPage({
                   <HeartPulse className="h-3.5 w-3.5" />
                   Серия на паузе
                 </span>
-                <h1 className="font-display mt-1.5 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
+                <h1 className="font-display mt-1.5 text-[clamp(1.28rem,5.2vw,1.68rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   Режим паузы
                 </h1>
               </>
             ) : doneToday && latestTodayWorkout ? (
               <>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-bright">
                   <Check className="h-3.5 w-3.5 stroke-[3]" />
                   Выполнено
                 </span>
-                <h1 className="font-display mt-1.5 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
+                <h1 className="font-display mt-1.5 text-[clamp(1.28rem,5.2vw,1.68rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   {WORKOUT_PLANS[latestTodayWorkout.workoutId]?.title ?? 'Тренировка'}
                 </h1>
                 <p className="mt-1.5 metric-inline text-xs font-medium text-ink-muted">
@@ -355,18 +370,18 @@ export function TodayPage({
                       ? `Возврат · ост. ${rampUpRemaining}`
                       : effectivePlan.durationLabel}
                 </span>
-                <h1 className="font-display mt-1.5 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
+                <h1 className="font-display mt-1.5 text-[clamp(1.28rem,5.2vw,1.68rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   {effectivePlan.title}
                 </h1>
                 <p className="mt-1.5 text-[13px] text-ink-muted">{effectivePlan.subtitle}</p>
               </>
             ) : (
               <>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-bright">
                   <Leaf className="h-3.5 w-3.5" />
                   Восстановление
                 </span>
-                <h1 className="font-display mt-1.5 text-[clamp(1.42rem,6.1vw,1.9rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
+                <h1 className="font-display mt-1.5 text-[clamp(1.28rem,5.2vw,1.68rem)] leading-[1.08] font-bold tracking-[-0.03em] whitespace-nowrap text-ink">
                   {scheduleToday.label}
                 </h1>
               </>
@@ -374,8 +389,8 @@ export function TodayPage({
           </div>
 
           <ActivityRings
-            size={90}
-            strokeWidth={7.5}
+            size={108}
+            strokeWidth={6}
             gap={3.5}
             ariaLabel={`Прогресс дня: ${overallDayPct}%`}
             rings={[
@@ -396,7 +411,7 @@ export function TodayPage({
               },
             ]}
             center={
-              <span className="metric-display text-[15px] font-bold text-ink">
+              <span className="metric-display text-[15px] leading-none font-bold text-ink">
                 {overallDayPct}%
               </span>
             }
@@ -858,16 +873,17 @@ export function TodayPage({
             )}
 
             {state.tips.showSleepHint && (
-              <button
-                type="button"
-                onClick={() => setSleepModalOpen(true)}
-                className={`btn-subtle card-contain flex min-h-[112px] flex-col justify-between rounded-[24px] p-4 text-left ${
+              <div
+                className={`card-contain flex min-h-[112px] flex-col justify-between rounded-[24px] p-4 ${
                   sleepLog ? 'bg-sleep-soft' : 'bg-surface'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`flex h-9 w-9 items-center justify-center rounded-2xl ${
+                <div className="flex items-start justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openSleepModal('main')}
+                    aria-label="Открыть настройки сна"
+                    className={`pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
                       sleepLog
                         ? 'animate-check-pop bg-sleep text-sleep-on'
                         : 'bg-sleep-soft text-sleep-bright'
@@ -878,32 +894,48 @@ export function TodayPage({
                     ) : (
                       <Moon className="h-4.5 w-4.5" />
                     )}
-                  </span>
-                  {sleepQuality ? (
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${sleepQuality.badgeClass}`}
-                    >
-                      {sleepQuality.label}
-                    </span>
-                  ) : (
-                    <span className="metric-inline text-[11px] font-bold text-ink-subtle">
-                      22:45
-                    </span>
-                  )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openSleepModal('nap')}
+                    className="pressable inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-surface-raised px-2 text-[10.5px] font-semibold text-sleep-bright"
+                    aria-label="Добавить дневной сон или досып"
+                  >
+                    <Plus className="h-3 w-3 stroke-[2.5]" />
+                    Доспал
+                  </button>
                 </div>
-                <div className="mt-2.5">
-                  <p className="font-display text-[16px] leading-tight font-bold text-ink tabular-nums">
-                    {sleepLog ? formatSleepDuration(sleepLog.durationMinutes, true) : 'Сон'}
-                  </p>
+
+                <button
+                  type="button"
+                  onClick={() => openSleepModal('main')}
+                  className="mt-2.5 w-full text-left"
+                >
+                  <div className="flex items-baseline justify-between gap-1">
+                    <p className="font-display truncate text-[15.5px] leading-tight font-bold text-ink tabular-nums">
+                      {sleepLog ? formatSleepDuration(sleepLog.durationMinutes, true) : 'Сон'}
+                    </p>
+                    {sleepQuality && (
+                      <span
+                        className={`shrink-0 text-[10px] font-semibold ${sleepQuality.textClass}`}
+                      >
+                        {sleepQuality.label}
+                      </span>
+                    )}
+                  </div>
                   <p
-                    className={`mt-0.5 metric-inline text-[11.5px] font-medium ${
+                    className={`mt-0.5 truncate metric-inline text-[11px] font-medium ${
                       sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
                     }`}
                   >
-                    {sleepLog ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}` : 'Записать'}
+                    {sleepLog
+                      ? sleepNapsMin > 0
+                        ? formatSleepFormula(sleepLog)
+                        : formatSleepIntervalLabel(sleepLog)
+                      : 'Записать'}
                   </p>
-                </div>
-              </button>
+                </button>
+              </div>
             )}
           </div>
         ) : (
@@ -1031,14 +1063,16 @@ export function TodayPage({
 
             {/* Широкая карточка Сна (когда добавок 2+) */}
             {state.tips.showSleepHint && (
-              <button
-                type="button"
-                onClick={() => setSleepModalOpen(true)}
-                className={`btn-subtle card-contain flex w-full items-center justify-between gap-3 rounded-[24px] p-4 text-left ${
+              <div
+                className={`card-contain flex w-full items-center justify-between gap-2.5 rounded-[24px] p-4 ${
                   sleepLog ? 'bg-sleep-soft' : 'bg-surface'
                 }`}
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => openSleepModal('main')}
+                  className="pressable flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
                   <span
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                       sleepLog
@@ -1049,28 +1083,33 @@ export function TodayPage({
                     {sleepLog ? <BedDouble className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[15px] font-semibold text-ink">
-                      {sleepLog ? `Сон · ${formatSleepDuration(sleepLog.durationMinutes)}` : 'Сон'}
+                    <p className="truncate text-[15px] font-semibold text-ink">
+                      {sleepLog
+                        ? `Сон · ${formatSleepDuration(sleepLog.durationMinutes, true)}`
+                        : 'Сон'}
                     </p>
                     <p
-                      className={`mt-0.5 metric-inline text-xs font-semibold ${
+                      className={`mt-0.5 truncate metric-inline text-xs font-medium ${
                         sleepLog ? 'text-sleep-bright' : 'text-ink-muted'
                       }`}
                     >
-                      {sleepLog ? `${sleepLog.bedTime} – ${sleepLog.wakeTime}` : 'Записать время'}
+                      {sleepLog
+                        ? sleepNapsMin > 0
+                          ? formatSleepFormula(sleepLog)
+                          : formatSleepIntervalLabel(sleepLog)
+                        : 'Записать время'}
                     </p>
                   </div>
-                </div>
-                {sleepQuality ? (
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${sleepQuality.badgeClass}`}
-                  >
-                    {sleepQuality.label}
-                  </span>
-                ) : (
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-subtle" />
-                )}
-              </button>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSleepModal('nap')}
+                  className="pressable inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-surface-raised px-3 text-xs font-semibold text-sleep-bright"
+                >
+                  <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                  Поспал ещё
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -1181,11 +1220,15 @@ export function TodayPage({
             onResumeNormal={() => toggleSickMode(false)}
           />
 
-          {/* Шторка трекера сна (отбой / подъём / длительность) */}
+          {/* Шторка трекера сна (барабан-пикер + «Поспал ещё») */}
           <SleepTrackerModal
             open={sleepModalOpen}
+            initialMode={sleepModalMode}
             currentSleep={sleepLog}
             onSave={setTodaySleep}
+            onAddNap={addTodaySleepNap}
+            onUpdateNap={updateTodaySleepNap}
+            onRemoveNap={removeTodaySleepNap}
             onClear={clearTodaySleep}
             onClose={() => setSleepModalOpen(false)}
           />

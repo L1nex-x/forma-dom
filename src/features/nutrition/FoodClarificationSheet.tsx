@@ -9,6 +9,7 @@ import {
   buildLocalFallbackBreakdown,
   type CompressedPhoto,
   type FoodInitialAnalysisResult,
+  formatFoodAiError,
   refineFoodWithClarifications,
   sumIngredientsBreakdown,
 } from '../../utils/foodVision';
@@ -163,7 +164,7 @@ export function FoodClarificationSheet({
       setConfidence('medium');
       setItems(fallback.ingredientsBreakdown);
       setUsedFallback(true);
-      setRefineError(err instanceof Error ? err.message : 'Нет связи с ИИ');
+      setRefineError(formatFoodAiError(err, 'Нет связи с ИИ — посчитано локально.'));
       setStep('breakdown');
     }
   };

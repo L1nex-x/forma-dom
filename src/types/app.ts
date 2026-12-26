@@ -158,7 +158,22 @@ export type DiagramKey =
   | 'sumo-squat'
   | 'dead-bug'
   | 'side-plank'
-  | 'superman';
+  | 'superman'
+  | 'one-arm-floor-press'
+  | 'one-arm-floor-fly'
+  | 'one-arm-overhead-press'
+  | 'one-arm-lateral-raise'
+  | 'leaning-lateral-raise'
+  | 'one-arm-rear-delt-fly'
+  | 'one-arm-upright-row'
+  | 'one-arm-hammer-curl'
+  | 'concentration-curl'
+  | 'seated-wrist-curl'
+  | 'one-arm-overhead-ext'
+  | 'tricep-kickback'
+  | 'archer-pushup'
+  | 'single-leg-rdl'
+  | 'single-leg-calf-raise';
 
 export interface ExerciseTechnique {
   steps: string[];
@@ -523,21 +538,51 @@ export interface FreeFoodEntry {
 
 export type SleepInputMethod = 'arc' | 'wheel' | 'quick';
 
-export interface SleepLog {
-  /** Время отхода ко сну (HH:MM, например "23:30") */
-  bedTime: string;
-  /** Время пробуждения (HH:MM, например "07:15") */
-  wakeTime: string;
-  /** Точная длительность в минутах (корректно через полночь) */
+export interface SleepNapEntry {
+  id: string;
+  /** Длительность досыпа / дневного сна в минутах (5..360) */
   durationMinutes: number;
+  /** Локальное время добавления (HH:MM) */
+  addedAt?: string;
+  /** Короткая подпись (опционально) */
+  label?: string;
+}
+
+export interface SleepLog {
+  /** Время отхода ко сну (HH:MM, пустая строка если записан только дневной досып) */
+  bedTime: string;
+  /** Время пробуждения (HH:MM, пустая строка если записан только дневной досып) */
+  wakeTime: string;
+  /** Суммарная длительность сна за день (основной сон + все досыпы) */
+  durationMinutes: number;
+  /** Длительность основного ночного сна без досыпов (v18) */
+  mainDurationMinutes?: number;
+  /** Записи дополнительного сна / досыпа за день (v18) */
+  naps?: SleepNapEntry[];
   /** Целевая длительность сна в минутах (по умолчанию 480 = 8 ч) */
   targetMinutes?: number;
-  /** Способ ввода (радиальная дуга, барабан или быстрая кнопка) */
+  /** Способ ввода (барабан, быстрые кнопки или старый arc) */
   inputMethod?: SleepInputMethod;
 }
 
 export type SupplementTiming = 'morning' | 'day' | 'post_workout' | 'evening' | 'any';
-export type SupplementColor = 'creatine' | 'accent' | 'water' | 'sage' | 'sleep' | 'terracotta';
+export type SupplementColor =
+  | 'creatine'
+  | 'accent'
+  | 'water'
+  | 'sage'
+  | 'sleep'
+  | 'terracotta'
+  | 'amber'
+  | 'cobalt'
+  | 'teal'
+  | 'plum'
+  | 'olive'
+  | 'coral'
+  | 'berry'
+  | 'mint'
+  | 'slate'
+  | 'sand';
 
 export interface SupplementItem {
   id: string;

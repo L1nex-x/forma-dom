@@ -17,7 +17,6 @@ import {
   invalidateParticlePalette,
   setParticleMotionIntensity,
 } from '../design-system/ParticleLayer';
-import { getThemeMeta } from '../design-system/themes';
 import { registerNativeAppResumeHandler, syncSystemThemeBar } from '../storage/native';
 import {
   archiveStaleActiveSession,
@@ -70,7 +69,7 @@ import {
   computeAutoWaterNorm,
   getLatestWeightKg,
 } from '../utils/autoNorms';
-import { applyCustomAccentCss, normalizeHex } from '../utils/colorMath';
+import { applyThemeColorHarmony, normalizeHex } from '../utils/colorMath';
 import {
   getDateKeysBetween,
   getIsoWeeksBetween,
@@ -86,7 +85,12 @@ import {
   computeWorkoutSessionDirective,
   inferSessionEffortFromExercises,
 } from '../utils/progressionEngine';
-import { buildSleepLog } from '../utils/sleep';
+import {
+  addNapToSleepLog,
+  buildSleepLog,
+  removeNapFromSleepLog,
+  updateNapInSleepLog,
+} from '../utils/sleep';
 import { computeWeeklyMuscleVolume } from '../utils/weeklyAnalytics';
 import {
   buildWorkoutSummary,
@@ -118,6 +122,9 @@ interface AppContextValue {
     wakeTime: string,
     meta?: { targetMinutes?: number; inputMethod?: SleepInputMethod },
   ) => void;
+  addTodaySleepNap: (durationMinutes: number) => void;
+  updateTodaySleepNap: (napId: string, durationMinutes: number) => void;
+  removeTodaySleepNap: (napId: string) => void;
   clearTodaySleep: () => void;
   togglePlanB: () => void;
   setDayNote: (dateKey: string, note: string) => void;
@@ -376,11 +383,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (root.dataset.density !== ap.density) root.dataset.density = ap.density;
     if (root.dataset.fontSize !== ap.fontSize) root.dataset.fontSize = ap.fontSize;
 
-    const isLight = !getThemeMeta(ap.theme).isDark;
-    const accentKey = `${ap.customAccentHex ?? ''}|${isLight ? '1' : '0'}`;
-    if (prevSyncedAccentKeyRef.current !== accentKey) {
-      prevSyncedAccentKeyRef.current = accentKey;
-      applyCustomAccentCss(ap.customAccentHex ?? null, isLight);
+    const harmonyKey = `${ap.theme}|${ap.accent}|${ap.customAccentHex ?? ''}|${ap.colorMode}`;
+    if (prevSyncedAccentKeyRef.current !== harmonyKey) {
+      prevSyncedAccentKeyRef.current = harmonyKey;
+      applyThemeColorHarmony({
+        theme: ap.theme,
+        accent: ap.accent,
+        customAccentHex: ap.customAccentHex ?? null,
+        colorMode: ap.colorMode,
+      });
     }
     invalidateParticlePalette();
     if (prevSyncedThemeRef.current !== ap.theme) {
@@ -540,12 +551,62 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ) => {
       const { soundEnabled, vibrationEnabled } = stateRef.current;
       playSoftTick(soundEnabled, vibrationEnabled);
-      const sleep = buildSleepLog(bedTime, wakeTime, meta);
+      updateTodayLog((log) => {
+        const sleep = buildSleepLog(bedTime, wakeTime, {
+          ...meta,
+          naps: log.sleep?.naps,
+        });
+        return {
+          ...log,
+          sleep,
+          sleepChecked: true,
+        };
+      });
+    },
+    [updateTodayLog],
+  );
+
+  const addTodaySleepNap = useCallback(
+    (durationMinutes: number) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
       updateTodayLog((log) => ({
         ...log,
-        sleep,
+        sleep: addNapToSleepLog(log.sleep, durationMinutes),
         sleepChecked: true,
       }));
+    },
+    [updateTodayLog],
+  );
+
+  const updateTodaySleepNap = useCallback(
+    (napId: string, durationMinutes: number) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      updateTodayLog((log) => {
+        const nextSleep = updateNapInSleepLog(log.sleep, napId, durationMinutes);
+        return {
+          ...log,
+          sleep: nextSleep,
+          sleepChecked: Boolean(nextSleep),
+        };
+      });
+    },
+    [updateTodayLog],
+  );
+
+  const removeTodaySleepNap = useCallback(
+    (napId: string) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      updateTodayLog((log) => {
+        const nextSleep = removeNapFromSleepLog(log.sleep, napId);
+        return {
+          ...log,
+          sleep: nextSleep,
+          sleepChecked: Boolean(nextSleep),
+        };
+      });
     },
     [updateTodayLog],
   );
@@ -2195,6 +2256,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetWater,
       toggleSleep,
       setTodaySleep,
+      addTodaySleepNap,
+      updateTodaySleepNap,
+      removeTodaySleepNap,
       clearTodaySleep,
       togglePlanB,
       setDayNote,
@@ -2281,6 +2345,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetWater,
       toggleSleep,
       setTodaySleep,
+      addTodaySleepNap,
+      updateTodaySleepNap,
+      removeTodaySleepNap,
       clearTodaySleep,
       togglePlanB,
       setDayNote,

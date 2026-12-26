@@ -45,6 +45,7 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
   const [timing, setTiming] = useState<SupplementTiming>('morning');
   const [color, setColor] = useState<SupplementColor>('sage');
   const [expandedProtocolId, setExpandedProtocolId] = useState<string | null>(null);
+  const selectedColorMeta = getSupplementColorMeta(color);
 
   const enabledCount = state.supplements.filter((s) => s.enabled).length;
   const weightKg = getLatestWeightKg(state.weightEntries, state.profile.startWeightKg);
@@ -241,10 +242,18 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
               </div>
             </div>
 
-            {/* Выбор цветового маркера */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-ink-muted">Цвет маркера</span>
-              <div className="flex items-center gap-2">
+            {/* Выбор из 16 гармоничных оттенков, адаптированных к текущей теме */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-ink-muted">Цвет маркера</span>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${selectedColorMeta.softClass}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${selectedColorMeta.swatchClass}`} />
+                  {selectedColorMeta.label}
+                </span>
+              </div>
+              <div className="grid grid-cols-8 gap-2 pt-0.5">
                 {SUPPLEMENT_COLOR_OPTIONS.map((opt) => {
                   const selected = color === opt.id;
                   return (
@@ -252,13 +261,14 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
                       key={opt.id}
                       type="button"
                       onClick={() => setColor(opt.id)}
+                      title={opt.label}
                       aria-label={`Цвет ${opt.label}`}
                       aria-pressed={selected}
-                      className={`flex h-7 w-7 items-center justify-center rounded-full ${opt.swatchClass} ${
+                      className={`pressable mx-auto flex h-7 w-7 items-center justify-center rounded-full ${opt.activeClass} ${
                         selected ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
                       }`}
                     >
-                      {selected && <Check className="h-3.5 w-3.5 stroke-[3] text-canvas" />}
+                      {selected && <Check className="h-3.5 w-3.5 stroke-[3]" />}
                     </button>
                   );
                 })}
@@ -268,7 +278,7 @@ export function SupplementsCatalogModal({ open, onClose }: SupplementsCatalogMod
             <button
               type="submit"
               disabled={!name.trim()}
-              className="btn-primary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-on disabled:opacity-45"
+              className="btn-primary flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-45"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.75]" />
               Добавить в ежедневный список

@@ -1,5 +1,6 @@
 import { RotateCcw } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef } from 'react';
+import type { ThemeId } from '../types/app';
 import {
   computeCustomAccentTokens,
   type HsvColor,
@@ -15,6 +16,7 @@ interface ColorWheelPickerProps {
   /** Текущий активный HEX пресета (для начальной позиции маркера на круге) */
   fallbackHex: string;
   isLightTheme: boolean;
+  themeId?: ThemeId;
   /** Фиксирует выбранный цвет в состоянии и localStorage (вызывается ОДИН раз при отпускании пальца) */
   onCommit: (hex: string | null) => void;
 }
@@ -79,12 +81,15 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
   value,
   fallbackHex,
   isLightTheme,
+  themeId,
   onCommit,
 }: ColorWheelPickerProps) {
-  const initialHex = normalizeHex(value) ?? normalizeHex(fallbackHex) ?? '#de9e3c';
+  const initialHex = normalizeHex(value) ?? normalizeHex(fallbackHex) ?? '#d69b47';
   const hsvRef = useRef<HsvColor>(hexToHsv(initialHex));
   const isLightRef = useRef(isLightTheme);
   isLightRef.current = isLightTheme;
+  const themeIdRef = useRef(themeId);
+  themeIdRef.current = themeId;
 
   // DOM-ссылки для 0-React-рендер обновлений на 120 Гц
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -134,7 +139,7 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
     const hexUpper = hex.toUpperCase();
     const rgb = hexToRgb(hex);
     const pureHue = hsvToHex({ h: hsv.h, s: 100, v: 100 });
-    const tokens = computeCustomAccentTokens(hex, isLightRef.current);
+    const tokens = computeCustomAccentTokens(hex, isLightRef.current, themeIdRef.current);
     lastSyncedRef.current = { hex: hex.toLowerCase(), isLight: isLightRef.current };
 
     // 1. Маркер на круге Hue — строго transform: translate3d
@@ -367,7 +372,7 @@ export const ColorWheelPicker = memo(function ColorWheelPicker({
 
   const initHex = hsvToHex(hsvRef.current);
   const initRgb = hexToRgb(initHex);
-  const initTokens = computeCustomAccentTokens(initHex, isLightTheme);
+  const initTokens = computeCustomAccentTokens(initHex, isLightTheme, themeId);
 
   return (
     <div className="space-y-3.5 border-t border-line pt-3.5">

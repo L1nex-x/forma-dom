@@ -2,7 +2,7 @@ import type { AppState, SessionEffortRating } from '../types/app';
 import { analyzeAthleticBackground } from './athleticBackgroundEngine';
 import { daysBetween, parseDateKey, toDateKey } from './dates';
 import { inferSessionEffortFromExercises } from './progressionEngine';
-import { formatSleepDuration } from './sleep';
+import { formatSleepDuration, getNapsMinutes, hasMainSleepInterval } from './sleep';
 
 export type ReadinessTier = 'peak' | 'steady' | 'gentle' | 'recover';
 
@@ -59,12 +59,20 @@ export function computeDailyReadiness(
   const factors: ReadinessFactor[] = [];
   let score = 74;
 
-  // ==================== 1. СОН (прошлая ночь + 3-дневный фон) ====================
-  const todaySleepMin = state.dailyLogs[todayKey]?.sleep?.durationMinutes ?? null;
+  // ==================== 1. СОН (прошлая ночь + досыпы + 3-дневный фон) ====================
+  const todaySleep = state.dailyLogs[todayKey]?.sleep;
+  const todayHasMainSleep = hasMainSleepInterval(todaySleep);
+  const todaySleepMin =
+    todaySleep && todayHasMainSleep && todaySleep.durationMinutes > 0
+      ? todaySleep.durationMinutes
+      : null;
+  const todayNapOnlyMin = todaySleep && !todayHasMainSleep ? getNapsMinutes(todaySleep) : 0;
+
   const bgSleepMins: number[] = [];
   for (let off = 1; off <= 3; off += 1) {
-    const m = state.dailyLogs[getOffsetDateKey(todayKey, -off)]?.sleep?.durationMinutes;
-    if (typeof m === 'number' && m >= 120 && m <= 900) {
+    const s = state.dailyLogs[getOffsetDateKey(todayKey, -off)]?.sleep;
+    const m = s && hasMainSleepInterval(s) ? s.durationMinutes : undefined;
+    if (typeof m === 'number' && m >= 120 && m <= 1200) {
       bgSleepMins.push(m);
     }
   }
@@ -82,7 +90,11 @@ export function computeDailyReadiness(
 
   if (effectiveSleepMin !== null) {
     const formatted = formatSleepDuration(effectiveSleepMin);
-    sleepValue = sleepFromBackground ? `${formatted} (фон 3 дн.)` : formatted;
+    sleepValue = sleepFromBackground
+      ? todayNapOnlyMin > 0
+        ? `${formatted} (фон) + ${formatSleepDuration(todayNapOnlyMin, true)}`
+        : `${formatted} (фон 3 дн.)`
+      : formatted;
     if (effectiveSleepMin >= 465) {
       // ≥ 7ч 45м
       sleepDelta = sleepFromBackground ? 11 : 15;
@@ -100,10 +112,17 @@ export function computeDailyReadiness(
       sleepDelta = -18;
       sleepTone = 'caution';
     }
+    if (sleepFromBackground && todayNapOnlyMin >= 20) {
+      sleepDelta += 3;
+    }
     // Если сегодня выспался, но 3-дневный фон слабый — лёгкая поправка
     if (!sleepFromBackground && avg3Min !== null && avg3Min < 360) {
       sleepDelta -= 5;
     }
+  } else if (todayNapOnlyMin > 0) {
+    sleepDelta = todayNapOnlyMin >= 20 ? 4 : 2;
+    sleepValue = `досып +${formatSleepDuration(todayNapOnlyMin, true)}`;
+    sleepTone = 'good';
   } else if (state.dailyLogs[todayKey]?.sleepChecked) {
     sleepDelta = 6;
     sleepValue = 'режим отмечен';

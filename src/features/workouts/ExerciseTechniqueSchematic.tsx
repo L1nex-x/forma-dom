@@ -79,6 +79,7 @@ function interpolatePose(p1: AnatomicalPose, p2: AnatomicalPose, t: number): Ana
     floorY: lerp(p1.floorY, p2.floorY, t),
     viewMode: p1.viewMode,
     facing: p1.facing,
+    activeArm: p1.activeArm,
     head: lerpVec(p1.head, p2.head, t),
     neck: lerpVec(p1.neck, p2.neck, t),
     shoulder: lerpVec(p1.shoulder, p2.shoulder, t),
@@ -302,20 +303,26 @@ function buildMuscleOverlayPath(pose: AnatomicalPose, muscle: AnatomicalMuscleId
     }
 
     case 'delts': {
-      const a = sh;
-      const b = lerpVec(sh, pose.elbow, 0.38);
+      const activeSh = pose.activeArm === 'far' && pose.farShoulder ? pose.farShoulder : sh;
+      const activeEl = pose.activeArm === 'far' && pose.farElbow ? pose.farElbow : pose.elbow;
+      const a = activeSh;
+      const b = lerpVec(activeSh, activeEl, 0.38);
       return buildSculptedLimbPath(a, b, 7.2, 8.2, 8.2, 5.4, 0.42);
     }
 
     case 'biceps': {
-      const a = lerpVec(sh, pose.elbow, 0.22);
-      const b = lerpVec(sh, pose.elbow, 0.86);
+      const activeSh = pose.activeArm === 'far' && pose.farShoulder ? pose.farShoulder : sh;
+      const activeEl = pose.activeArm === 'far' && pose.farElbow ? pose.farElbow : pose.elbow;
+      const a = lerpVec(activeSh, activeEl, 0.22);
+      const b = lerpVec(activeSh, activeEl, 0.86);
       return buildSculptedLimbPath(a, b, 3.8, 6.6, 3.2, 3.2, 0.48);
     }
 
     case 'triceps': {
-      const a = lerpVec(sh, pose.elbow, 0.18);
-      const b = lerpVec(sh, pose.elbow, 0.84);
+      const activeSh = pose.activeArm === 'far' && pose.farShoulder ? pose.farShoulder : sh;
+      const activeEl = pose.activeArm === 'far' && pose.farElbow ? pose.farElbow : pose.elbow;
+      const a = lerpVec(activeSh, activeEl, 0.18);
+      const b = lerpVec(activeSh, activeEl, 0.84);
       return buildSculptedLimbPath(a, b, 3.8, 3.0, 6.8, 3.2, 0.46);
     }
 
@@ -548,16 +555,29 @@ function AnatomicalFigureSvg({
   const headAngle =
     (Math.atan2(pose.head.y - pose.neck.y, pose.head.x - pose.neck.x) * 180) / Math.PI;
 
-  const primaryOpacity = 0.48 + contractionRatio * 0.4;
-  const secondaryOpacity = 0.28 + contractionRatio * 0.18;
+  const primaryOpacity = 0.52 + contractionRatio * 0.36;
+  const secondaryOpacity = 0.26 + contractionRatio * 0.18;
 
   const isFront = pose.viewMode === 'front';
   const farHipPt = pose.farHip ?? pose.hip;
   const farShPt = pose.farShoulder ?? pose.shoulder;
 
-  // В анфасе рисуем и левую, и правую конечности на одном основном слое
-  const farFill = isFront ? BODY_NEAR_FILL : BODY_FAR_FILL;
-  const farOpacity = isFront ? 0.94 : 0.44;
+  // В односторонних упражнениях нерабочая рука всегда приглушена (опора/баланс), а рабочая — в полном контрасте!
+  const isOneArmFar = pose.activeArm === 'far';
+  const isOneArmNear = pose.activeArm === 'near';
+
+  const farLegFill = isFront ? BODY_NEAR_FILL : BODY_FAR_FILL;
+  const farLegOpacity = isFront ? 0.9 : 0.36;
+
+  const farArmFill = isOneArmFar || (isFront && !isOneArmNear) ? BODY_NEAR_FILL : BODY_FAR_FILL;
+  const farArmOpacity = isOneArmFar ? 0.98 : isFront && !isOneArmNear ? 0.92 : 0.34;
+  const farArmStroke = isOneArmFar ? ACCENT_BRIGHT : BODY_NEAR_STROKE;
+  const farArmStrokeWidth = isOneArmFar ? 1.4 : 1;
+
+  const nearArmFill = isOneArmFar ? BODY_FAR_FILL : BODY_NEAR_FILL;
+  const nearArmOpacity = isOneArmFar ? 0.34 : 0.98;
+  const nearArmStroke = isOneArmNear ? ACCENT_BRIGHT : BODY_NEAR_STROKE;
+  const nearArmStrokeWidth = isOneArmNear ? 1.4 : 1;
 
   return (
     <svg
@@ -566,28 +586,21 @@ function AnatomicalFigureSvg({
       role="img"
       aria-label={ariaLabel}
     >
-      {/* Едва заметная студийная сетка (без шума, помогает считывать вертикаль/горизонталь) */}
-      <g stroke={LINE_STROKE} strokeWidth="0.6" opacity="0.28">
-        <line x1="20" y1="48" x2="260" y2="48" strokeDasharray="2 6" />
-        <line x1="20" y1="100" x2="260" y2="100" strokeDasharray="2 6" />
-        <line x1="140" y1="14" x2="140" y2={floorY} strokeDasharray="2 6" />
-      </g>
-
-      {/* Линия пола */}
+      {/* Чистая минималистичная линия пола без лишней сетки (/research-visuals) */}
       <line
-        x1="14"
+        x1="18"
         y1={floorY}
-        x2="266"
+        x2="262"
         y2={floorY}
         stroke={LINE_STROKE}
-        strokeWidth="1.8"
+        strokeWidth="1.5"
         strokeLinecap="round"
       />
 
       {/* Опоры: скамья / диван / стена / подставка */}
       {renderApparatusLayer(pose.apparatus, 'back')}
 
-      {/* Направляющая линия техники (прямая спина / параллель / 90°) — сама линия за телом */}
+      {/* Направляющая линия техники (прямая спина / параллель / 90°) — тихая пунктирная ось */}
       {pose.guide && (
         <line
           x1={pose.guide.x1}
@@ -595,94 +608,94 @@ function AnatomicalFigureSvg({
           x2={pose.guide.x2}
           y2={pose.guide.y2}
           stroke={SAGE}
-          strokeWidth="1.7"
-          strokeDasharray="4 3.5"
-          opacity="0.9"
+          strokeWidth="1.4"
+          strokeDasharray="3.5 3.5"
+          opacity="0.82"
         />
       )}
 
-      {/* 1. ЗАДНИЙ СЛОЙ: дальняя нога и дальняя рука (приглушённый тон → чёткое 3D-разделение) */}
+      {/* 1. ЗАДНИЙ СЛОЙ: дальняя нога и дальняя рука (либо активная правая рука в анфасе) */}
       {pose.farKnee && pose.farAnkle && (
-        <g opacity={farOpacity}>
+        <g opacity={farLegOpacity}>
           <path
             d={buildSculptedLimbPath(farHipPt, pose.farKnee, 8.6, 9.2, 8.0, 6.2, 0.42)}
-            fill={farFill}
+            fill={farLegFill}
           />
           <path
             d={buildSculptedLimbPath(pose.farKnee, pose.farAnkle, 5.6, 5.2, 7.0, 3.8, 0.34)}
-            fill={farFill}
+            fill={farLegFill}
           />
-          {pose.farToe && <path d={buildFootPath(pose.farAnkle, pose.farToe)} fill={farFill} />}
+          {pose.farToe && <path d={buildFootPath(pose.farAnkle, pose.farToe)} fill={farLegFill} />}
         </g>
       )}
-      {pose.farElbow && pose.farHand && (
-        <g opacity={farOpacity}>
+      {!isOneArmFar && pose.farElbow && pose.farHand && (
+        <g opacity={farArmOpacity}>
           <path
             d={buildSculptedLimbPath(farShPt, pose.farElbow, 6.2, 6.4, 6.0, 4.6, 0.45)}
-            fill={farFill}
+            fill={farArmFill}
           />
           <path
             d={buildSculptedLimbPath(pose.farElbow, pose.farHand, 4.5, 4.8, 4.4, 3.2, 0.35)}
-            fill={farFill}
+            fill={farArmFill}
           />
-          <circle cx={pose.farHand.x} cy={pose.farHand.y} r="3.6" fill={farFill} />
+          <circle cx={pose.farHand.x} cy={pose.farHand.y} r="3.6" fill={farArmFill} />
         </g>
       )}
 
-      {/* 2. ОСНОВНОЙ СЛОЙ: ближняя нога (объёмное бедро, икра и стопа) */}
+      {/* 2. ОСНОВНОЙ СЛОЙ: ближняя нога */}
       <g>
         <path
-          d={buildSculptedLimbPath(pose.hip, pose.knee, 9.4, 10.6, 8.8, 6.6, 0.42)}
+          d={buildSculptedLimbPath(pose.hip, pose.knee, 9.2, 10.4, 8.6, 6.4, 0.42)}
           fill={BODY_NEAR_FILL}
           stroke={BODY_NEAR_STROKE}
-          strokeWidth="1.2"
-          opacity="0.92"
+          strokeWidth="1"
+          opacity="0.9"
         />
         <path
-          d={buildSculptedLimbPath(pose.knee, pose.ankle, 6.0, 5.4, 7.8, 4.0, 0.34)}
+          d={buildSculptedLimbPath(pose.knee, pose.ankle, 5.8, 5.2, 7.6, 3.8, 0.34)}
           fill={BODY_NEAR_FILL}
           stroke={BODY_NEAR_STROKE}
-          strokeWidth="1.1"
-          opacity="0.92"
+          strokeWidth="1"
+          opacity="0.9"
         />
         <path
           d={buildFootPath(pose.ankle, pose.toe)}
           fill={BODY_NEAR_FILL}
           stroke={BODY_NEAR_STROKE}
-          strokeWidth="1"
-          opacity="0.94"
+          strokeWidth="0.9"
+          opacity="0.92"
         />
       </g>
 
-      {/* 3. ТОРС, ШЕЯ И ГОЛОВА (полноценный анатомический объём) */}
+      {/* 3. ТОРС, ШЕЯ И ГОЛОВА */}
       <g>
         <path
           d={neckPath}
           fill={BODY_NEAR_FILL}
           stroke={BODY_NEAR_STROKE}
-          strokeWidth="1"
+          strokeWidth="0.9"
           opacity="0.92"
         />
         <path
           d={torsoPath}
           fill={BODY_NEAR_FILL}
           stroke={BODY_NEAR_STROKE}
-          strokeWidth="1.4"
-          opacity="0.95"
+          strokeWidth="1.1"
+          opacity="0.94"
         />
         <ellipse
           cx={pose.head.x}
           cy={pose.head.y}
-          rx="10.2"
-          ry="11.4"
+          rx="9.8"
+          ry="11"
           transform={`rotate(${(headAngle + 90).toFixed(1)} ${pose.head.x.toFixed(1)} ${pose.head.y.toFixed(1)})`}
           fill={BODY_NEAR_FILL}
           stroke={BODY_NEAR_STROKE}
-          strokeWidth="1.2"
+          strokeWidth="1"
         />
       </g>
 
-      {/* 4. АНАТОМИЧЕСКИЕ МЫШЦЫ НА КОРПУСЕ И НОГАХ (стабилизаторы + главные рабочие мышцы) */}
+      {/* 4. АНАТОМИЧЕСКИЕ МЫШЦЫ НА КОРПУСЕ И НОГАХ */}
       {secondaryMuscles
         .filter((m) => m !== 'biceps' && m !== 'triceps' && m !== 'delts')
         .map((m) => {
@@ -695,8 +708,8 @@ function AnatomicalFigureSvg({
               fill={SAGE}
               fillOpacity={secondaryOpacity}
               stroke={SAGE}
-              strokeWidth="1"
-              strokeOpacity="0.65"
+              strokeWidth="0.9"
+              strokeOpacity="0.6"
             />
           );
         })}
@@ -712,38 +725,62 @@ function AnatomicalFigureSvg({
               fill={ACCENT}
               fillOpacity={primaryOpacity}
               stroke={ACCENT_BRIGHT}
-              strokeWidth="1.4"
+              strokeWidth="1.2"
             />
           );
         })}
 
-      {/* 5. БЛИЖНЯЯ РУКА (дельта, плечо, предплечье, кисть) */}
-      <g>
+      {/* 5. БЛИЖНЯЯ РУКА (приглушена, если в анфасе работает только правая/дальняя рука) */}
+      <g opacity={nearArmOpacity}>
         <path
-          d={buildSculptedLimbPath(pose.shoulder, pose.elbow, 6.8, 7.2, 6.8, 5.0, 0.44)}
-          fill={BODY_NEAR_FILL}
-          stroke={BODY_NEAR_STROKE}
-          strokeWidth="1.2"
-          opacity="0.96"
+          d={buildSculptedLimbPath(pose.shoulder, pose.elbow, 6.6, 7.0, 6.6, 4.8, 0.44)}
+          fill={nearArmFill}
+          stroke={nearArmStroke}
+          strokeWidth={nearArmStrokeWidth}
         />
         <path
-          d={buildSculptedLimbPath(pose.elbow, pose.hand, 5.0, 5.2, 4.6, 3.5, 0.34)}
-          fill={BODY_NEAR_FILL}
-          stroke={BODY_NEAR_STROKE}
-          strokeWidth="1.1"
-          opacity="0.96"
+          d={buildSculptedLimbPath(pose.elbow, pose.hand, 4.8, 5.0, 4.5, 3.4, 0.34)}
+          fill={nearArmFill}
+          stroke={nearArmStroke}
+          strokeWidth={nearArmStrokeWidth}
         />
         <circle
           cx={pose.hand.x}
           cy={pose.hand.y}
-          r="4.2"
-          fill={BODY_NEAR_FILL}
-          stroke={BODY_NEAR_STROKE}
-          strokeWidth="1"
+          r="4"
+          fill={nearArmFill}
+          stroke={nearArmStroke}
+          strokeWidth="0.9"
         />
       </g>
 
-      {/* 6. АНАТОМИЧЕСКИЕ МЫШЦЫ НА РУКАХ И ПЛЕЧАХ (поверх ближней руки) */}
+      {/* 5B. АКТИВНАЯ РАБОЧАЯ РУКА В АНФАСЕ (рисуется поверх торса с чётким контуром акцента) */}
+      {isOneArmFar && pose.farElbow && pose.farHand && (
+        <g opacity={farArmOpacity}>
+          <path
+            d={buildSculptedLimbPath(farShPt, pose.farElbow, 6.6, 7.0, 6.6, 4.8, 0.44)}
+            fill={farArmFill}
+            stroke={farArmStroke}
+            strokeWidth={farArmStrokeWidth}
+          />
+          <path
+            d={buildSculptedLimbPath(pose.farElbow, pose.farHand, 4.8, 5.0, 4.5, 3.4, 0.34)}
+            fill={farArmFill}
+            stroke={farArmStroke}
+            strokeWidth={farArmStrokeWidth}
+          />
+          <circle
+            cx={pose.farHand.x}
+            cy={pose.farHand.y}
+            r="4"
+            fill={farArmFill}
+            stroke={farArmStroke}
+            strokeWidth="0.9"
+          />
+        </g>
+      )}
+
+      {/* 6. АНАТОМИЧЕСКИЕ МЫШЦЫ НА РУКАХ И ПЛЕЧАХ */}
       {secondaryMuscles
         .filter((m) => m === 'biceps' || m === 'triceps' || m === 'delts')
         .map((m) => {
@@ -756,8 +793,8 @@ function AnatomicalFigureSvg({
               fill={SAGE}
               fillOpacity={secondaryOpacity}
               stroke={SAGE}
-              strokeWidth="1"
-              strokeOpacity="0.65"
+              strokeWidth="0.9"
+              strokeOpacity="0.6"
             />
           );
         })}
@@ -773,7 +810,7 @@ function AnatomicalFigureSvg({
               fill={ACCENT}
               fillOpacity={primaryOpacity}
               stroke={ACCENT_BRIGHT}
-              strokeWidth="1.4"
+              strokeWidth="1.2"
             />
           );
         })}
@@ -781,19 +818,18 @@ function AnatomicalFigureSvg({
       {/* 7. СНАРЯДЫ НА ПЕРЕДНЕМ ПЛАНЕ (штанга / гантель / рюкзак) */}
       {renderApparatusLayer(pose.apparatus, 'front')}
 
-      {/* 8. ЧЁТКАЯ СТРЕЛКА ТРАЕКТОРИИ ДВИЖЕНИЯ */}
+      {/* 8. ЧИСТАЯ ВЕКТОРНАЯ СТРЕЛКА ТРАЕКТОРИИ */}
       {pose.arrow && (
         <g>
           <path
             d={pose.arrow.path}
             fill="none"
             stroke={ACCENT_BRIGHT}
-            strokeWidth="2.4"
+            strokeWidth="2.1"
             strokeLinecap="round"
-            strokeDasharray="4.5 3"
           />
           <polygon
-            points="0,-4.5 8.5,0 0,4.5"
+            points="0,-4 8,0 0,4"
             fill={ACCENT_BRIGHT}
             transform={`translate(${pose.arrow.tipX} ${pose.arrow.tipY}) rotate(${pose.arrow.angleDeg})`}
           />
@@ -1001,10 +1037,17 @@ export const ExerciseTechniqueSchematic = memo(function ExerciseTechniqueSchemat
       </div>
 
       {/* Крупная студийная анатомическая сцена */}
-      <div className="relative overflow-hidden rounded-[22px] border border-line bg-surface-raised/60 px-2.5 pt-2 pb-2.5">
-        <div className="flex items-center justify-between px-1 pb-0.5 text-[10.5px] font-bold">
-          <span className="text-ink-muted">{currentPhaseCaption}</span>
-          <span className="metric-inline text-[10px] text-ink-subtle">
+      <div className="relative overflow-hidden rounded-[22px] bg-surface-raised/65 px-3 pt-2.5 pb-2.5">
+        <div className="flex items-center justify-between gap-2 px-0.5 pb-1 text-[11px] font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-ink-muted">{currentPhaseCaption}</span>
+            {(spec.phase1.activeArm === 'near' || spec.phase1.activeArm === 'far') && (
+              <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent-bright">
+                1 рука
+              </span>
+            )}
+          </div>
+          <span className="metric-inline shrink-0 text-[10.5px] text-ink-subtle">
             {Math.round(effectiveT * 100)}%
           </span>
         </div>

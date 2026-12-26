@@ -21,7 +21,13 @@ import { WORKOUT_PLANS } from '../../data/workouts';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import type { CalendarDayStatus, CompletedWorkoutLog } from '../../types/app';
 import { formatDateKeyLong } from '../../utils/dates';
-import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
+import {
+  formatSleepDuration,
+  formatSleepFormula,
+  formatSleepIntervalLabel,
+  getNapsMinutes,
+  getSleepQualityMeta,
+} from '../../utils/sleep';
 
 interface DayDetailModalProps {
   dateKey: string | null;
@@ -276,13 +282,14 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
               </div>
             </div>
 
-            {/* Детализация интервала сна, если записано время */}
+            {/* Детализация интервала сна и досыпов, если записано время */}
             {dailyLog?.sleep && (
               <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
                 <span className="inline-flex items-center gap-1.5 metric-inline font-bold text-ink">
                   <BedDouble className="h-3.5 w-3.5 text-sleep-bright" />
-                  {dailyLog.sleep.bedTime} – {dailyLog.sleep.wakeTime} ·{' '}
-                  {formatSleepDuration(dailyLog.sleep.durationMinutes, true)}
+                  {getNapsMinutes(dailyLog.sleep) > 0
+                    ? `${formatSleepIntervalLabel(dailyLog.sleep)} · ${formatSleepFormula(dailyLog.sleep)}`
+                    : `${formatSleepIntervalLabel(dailyLog.sleep)} · ${formatSleepDuration(dailyLog.sleep.durationMinutes, true)}`}
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${

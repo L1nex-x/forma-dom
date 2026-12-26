@@ -9,6 +9,7 @@ import type {
   SavedFoodTemplate,
 } from '../types/app';
 import { toDateKey } from './dates';
+import { hasMainSleepInterval } from './sleep';
 
 export interface MuscleVolumeRow {
   group: MuscleGroup;
@@ -158,7 +159,7 @@ export function computeWeeklyRecap(state: AppState): WeeklyRecapStats {
     if (!dayLog) continue;
     if (dayLog.creatineDone || dayLog.supplementsDone?.creatine) creatineDays += 1;
     if (dayLog.waterMl >= waterGoalMl) waterGoalDays += 1;
-    if (dayLog.sleep && dayLog.sleep.durationMinutes > 0) {
+    if (dayLog.sleep && hasMainSleepInterval(dayLog.sleep) && dayLog.sleep.durationMinutes > 0) {
       sleepMinutesSum += dayLog.sleep.durationMinutes;
       trackedSleepDays += 1;
     }

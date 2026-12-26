@@ -67,7 +67,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 6,
     perSide: true,
     rest: 90,
-    diagram: 'pushup',
+    diagram: 'archer-pushup',
     cue: 'Одна рука почти прямая в сторону, вес переносится на рабочую.',
     steps: [
       'Поставь руки широко, пальцы слегка разверни наружу.',
@@ -134,7 +134,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 15,
     perSide: true,
     rest: 60,
-    diagram: 'floor-press',
+    diagram: 'one-arm-floor-press',
     cue: 'Свободную руку держи в сторону для баланса, пресс напряжён.',
     steps: [
       'Ляг на пол, колени согнуты, гантель в одной руке над грудью.',
@@ -351,7 +351,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 14,
     perSide: true,
     rest: 60,
-    diagram: 'overhead-press',
+    diagram: 'one-arm-overhead-press',
     cue: 'Плавный разворот кисти из ладони на себя в классический жим — грузит переднюю и среднюю дельту.',
     steps: [
       'Держи гантель перед плечом ладонью к себе, локоть направлен вперёд.',
@@ -415,7 +415,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 14,
     perSide: true,
     rest: 45,
-    diagram: 'lateral-raise',
+    diagram: 'leaning-lateral-raise',
     cue: 'Наклон тела смещает пик нагрузки в растянутую фазу средней дельты.',
     steps: [
       'Возьмись свободной рукой за дверной косяк и отклони корпус в сторону под ~25°.',
@@ -437,7 +437,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 15,
     perSide: true,
     rest: 45,
-    diagram: 'upright-row',
+    diagram: 'one-arm-upright-row',
     cue: 'Свободная траектория одной рукой бережёт плечевой сустав и точно грузит среднюю дельту.',
     steps: [
       'Держи гантель сбоку от бедра, корпус ровный.',
@@ -527,7 +527,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 12,
     perSide: true,
     rest: 45,
-    diagram: 'hammer-curl',
+    diagram: 'one-arm-hammer-curl',
     cue: 'Остановка на середине опускания (90°) на 2 секунды резко усиливает нагрузку на бицепс.',
     steps: [
       'Подними гантель к плечу с разворотом мизинца чуть вверх.',
@@ -549,7 +549,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 18,
     perSide: true,
     rest: 45,
-    diagram: 'hammer-curl',
+    diagram: 'seated-wrist-curl',
     cue: 'Укрепляет хват и внутреннюю часть предплечий.',
     steps: [
       'Сядь на стул, положи предплечье на бедро ладонью вверх, кисть свисает за коленом.',
@@ -571,7 +571,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 15,
     perSide: true,
     rest: 45,
-    diagram: 'hammer-curl',
+    diagram: 'seated-wrist-curl',
     cue: 'Прорабатывает разгибатели предплечья и стабилизирует запястье в жимах.',
     steps: [
       'Положи предплечье на бедро ладонью вниз, кисть за краем колена.',
@@ -638,7 +638,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 14,
     perSide: true,
     rest: 45,
-    diagram: 'one-arm-row',
+    diagram: 'tricep-kickback',
     cue: 'Локоть неподвижно зафиксирован выше уровня спины, работает только предплечье.',
     steps: [
       'Упрись свободной рукой в диван, рабочее плечо подними параллельно корпусу.',
@@ -681,7 +681,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 12,
     perSide: true,
     rest: 45,
-    diagram: 'french-press',
+    diagram: 'one-arm-overhead-ext',
     cue: 'Глубокое растяжение длинной головки трицепса — делай плавно и без рывков.',
     steps: [
       'Подними гантель над головой, свободной рукой можешь слегка придерживать рабочий локоть.',
@@ -813,7 +813,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 10,
     perSide: true,
     rest: 60,
-    diagram: 'rdl',
+    diagram: 'single-leg-rdl',
     cue: 'Невероятно мощно грузит бицепс бедра и ягодицу даже с гантелью 6 кг.',
     steps: [
       'Встань на правую ногу (колено мягкое), гантель держи в левой руке.',
@@ -878,7 +878,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     defaultReps: 16,
     perSide: true,
     rest: 45,
-    diagram: 'calf-raise',
+    diagram: 'single-leg-calf-raise',
     cue: 'В 2 раза тяжелее обычных икр — пауза 1с вверху и плавный спуск.',
     steps: [
       'Встань передней частью одной стопы на пол или толстую книгу, рукой держись за стену.',

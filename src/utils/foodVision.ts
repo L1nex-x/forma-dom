@@ -1,15 +1,78 @@
 /**
- * Системный модуль ИИ «Формы» (Google Gemini 3.5 Flash-Lite):
+ * Системный модуль ИИ «Формы» v6.2 (Google Gemini 3.5 Flash-Lite + резерв Gemini 3.1 Flash-Lite):
  * — работает полностью «из коробки» через сборочный секрет VITE_GEMINI_API_KEY;
- * — мультимодальный анализ еды по фото + опциональному уточнению состава;
- * — жёсткая проверка съедобности (isEdible / rejectionReason);
- * — текстовый подбор/генерация домашнего блюда без блендера по списку продуктов.
+ * — минимальная задержка за счёт thinkingLevel: 'minimal', mediaResolution, maxOutputTokens и компактного JPEG (~896px);
+ * — EXIF-ориентация через createImageBitmap, AbortController-отмена, автоматический ретрай/failover при 429/5xx;
+ * — понятные человеческие ошибки (FoodAiError) без глухих заглушек.
  */
 
 import type { DishClarificationRecord, DishIngredientBreakdownItem } from '../types/app';
 
 export const SYSTEM_GEMINI_MODEL = 'gemini-3.5-flash-lite';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
+export const FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+
+function buildGeminiEndpoint(model: string): string {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+}
+
+export type FoodAiErrorCode =
+  | 'offline'
+  | 'no_key'
+  | 'timeout'
+  | 'quota'
+  | 'auth'
+  | 'network'
+  | 'server'
+  | 'blocked'
+  | 'parse'
+  | 'bad_image'
+  | 'aborted';
+
+export class FoodAiError extends Error {
+  readonly code: FoodAiErrorCode;
+  readonly httpStatus?: number;
+  readonly retryable: boolean;
+
+  constructor(
+    code: FoodAiErrorCode,
+    message: string,
+    options?: { httpStatus?: number; retryable?: boolean },
+  ) {
+    super(message);
+    this.name = 'FoodAiError';
+    this.code = code;
+    this.httpStatus = options?.httpStatus;
+    this.retryable = options?.retryable ?? true;
+  }
+}
+
+export function isAbortError(err: unknown): boolean {
+  if (err instanceof FoodAiError && err.code === 'aborted') return true;
+  if (err instanceof DOMException && err.name === 'AbortError') return true;
+  return false;
+}
+
+export function formatFoodAiError(
+  err: unknown,
+  fallback = 'Не удалось разобрать снимок. Нажми «Повторить».',
+): string {
+  if (err instanceof FoodAiError) return err.message;
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return 'Запрос отменён.';
+  }
+  if (err instanceof TypeError && /fetch|network|load/i.test(err.message)) {
+    return 'Не удалось связаться с сервером. Проверь интернет и нажми «Повторить».';
+  }
+  if (err instanceof Error && err.message.trim()) {
+    const m = err.message.trim();
+    // Отфильтровываем сырые англоязычные ошибки браузера / JSON-парсера
+    if (/unexpected token|unexpected end|json|failed to fetch|networkerror/i.test(m)) {
+      return fallback;
+    }
+    return m;
+  }
+  return fallback;
+}
 
 export interface RecognizedOrderItem {
   id: string;
@@ -39,6 +102,7 @@ export interface FoodPhotoAnalysisResult {
   confidence: 'high' | 'medium' | 'low';
   note?: string;
   orderItems?: RecognizedOrderItem[];
+  elapsedMs?: number;
 }
 
 export interface GeneratedDishResult {
@@ -70,6 +134,7 @@ export interface FoodLabelAnalysisResult {
   servingAmount?: number;
   ingredientsText: string;
   compositionSummary: string;
+  elapsedMs?: number;
 }
 
 export interface FoodClarificationOption {
@@ -103,6 +168,7 @@ export interface FoodInitialAnalysisResult {
   confidence: 'high' | 'medium' | 'low';
   note?: string;
   orderItems?: RecognizedOrderItem[];
+  elapsedMs?: number;
 }
 
 export interface FoodRefinedBreakdownResult {
@@ -187,15 +253,23 @@ function buildRecipePrompt(ingredientsText: string, dislikedFoods: string[]): st
 
 /**
  * Захватывает текущий кадр напрямую с живого <video> видоискателя камеры
- * и сжимает в JPEG (<= 1024px) через Canvas.
+ * и сжимает в компактный JPEG (<= 896px, quality 0.78) через Canvas.
  */
 export function captureVideoFrameForVision(
   video: HTMLVideoElement,
-  maxSide = 1024,
-  quality = 0.84,
+  maxSide = 896,
+  quality = 0.78,
 ): CompressedPhoto {
-  const srcW = video.videoWidth || 1280;
-  const srcH = video.videoHeight || 720;
+  if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+    throw new FoodAiError(
+      'bad_image',
+      'Камера ещё фокусируется — подожди секунду и нажми кнопку съёмки снова.',
+      { retryable: true },
+    );
+  }
+
+  const srcW = video.videoWidth;
+  const srcH = video.videoHeight;
   const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
   const width = Math.max(1, Math.round(srcW * scale));
   const height = Math.max(1, Math.round(srcH * scale));
@@ -205,13 +279,19 @@ export function captureVideoFrameForVision(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('Canvas 2D недоступен для снимка.');
+    throw new FoodAiError('bad_image', 'Не удалось подготовить кадр с камеры.');
   }
   ctx.drawImage(video, 0, 0, width, height);
 
   const previewDataUrl = canvas.toDataURL('image/jpeg', quality);
   const commaIdx = previewDataUrl.indexOf(',');
-  const base64 = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : previewDataUrl;
+  const base64 = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : '';
+  if (!base64 || base64.length < 120) {
+    throw new FoodAiError(
+      'bad_image',
+      'Снимок получился пустым — попробуй сфотографировать ещё раз.',
+    );
+  }
   const sizeKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
 
   return {
@@ -225,24 +305,77 @@ export function captureVideoFrameForVision(
 }
 
 /**
- * Сжимает выбранное фото (из галереи или файлового fallback) через Canvas до maxSide ~1024px JPEG.
+ * Сжимает выбранное фото (из галереи или системной камеры) до оптимального размера (~896px, 0.78 JPEG):
+ * — учитывает EXIF-ориентацию телефона через createImageBitmap(..., { imageOrientation: 'from-image' });
+ * — безопасно обрабатывает тяжёлые 12–48 МП снимки с Android с фоллбэком на HTMLImageElement;
+ * — валидирует MIME и непустой payload до отправки в сеть.
  */
 export async function compressImageForVision(
   file: File,
-  maxSide = 1280,
-  quality = 0.85,
+  maxSide = 896,
+  quality = 0.78,
 ): Promise<CompressedPhoto> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Не удалось прочитать изображение.'));
-      el.src = objectUrl;
+  if (!file || file.size <= 0) {
+    throw new FoodAiError('bad_image', 'Выбран пустой файл — попробуй другое фото.', {
+      retryable: false,
     });
+  }
+  if (file.size > 35 * 1024 * 1024) {
+    throw new FoodAiError('bad_image', 'Файл слишком большой (> 35 МБ). Выбери обычное фото.', {
+      retryable: false,
+    });
+  }
+  if (file.type && !file.type.startsWith('image/')) {
+    throw new FoodAiError('bad_image', 'Нужно изображение (JPEG, PNG или WebP).', {
+      retryable: false,
+    });
+  }
 
-    const srcW = img.naturalWidth || img.width || 800;
-    const srcH = img.naturalHeight || img.height || 600;
+  let bitmap: ImageBitmap | null = null;
+  let objectUrl: string | null = null;
+
+  try {
+    let source: CanvasImageSource | null = null;
+    let srcW = 0;
+    let srcH = 0;
+
+    if (typeof createImageBitmap === 'function') {
+      try {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        source = bitmap;
+        srcW = bitmap.width;
+        srcH = bitmap.height;
+      } catch {
+        bitmap = null;
+      }
+    }
+
+    if (!bitmap) {
+      objectUrl = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () =>
+          reject(
+            new FoodAiError(
+              'bad_image',
+              'Формат фото не поддерживается браузером. Попробуй JPEG/PNG или сними камерой.',
+              { retryable: false },
+            ),
+          );
+        el.src = objectUrl as string;
+      });
+      source = img;
+      srcW = img.naturalWidth || img.width;
+      srcH = img.naturalHeight || img.height;
+    }
+
+    if (!source || srcW < 8 || srcH < 8) {
+      throw new FoodAiError('bad_image', 'Изображение слишком маленькое или повреждено.', {
+        retryable: false,
+      });
+    }
+
     const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
     const width = Math.max(1, Math.round(srcW * scale));
     const height = Math.max(1, Math.round(srcH * scale));
@@ -252,13 +385,16 @@ export async function compressImageForVision(
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      throw new Error('Canvas 2D недоступен для сжатия фото.');
+      throw new FoodAiError('bad_image', 'Не удалось сжать фото на устройстве.');
     }
-    ctx.drawImage(img, 0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
 
     const previewDataUrl = canvas.toDataURL('image/jpeg', quality);
     const commaIdx = previewDataUrl.indexOf(',');
-    const base64 = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : previewDataUrl;
+    const base64 = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : '';
+    if (!base64 || base64.length < 120) {
+      throw new FoodAiError('bad_image', 'Не удалось подготовить снимок к отправке.');
+    }
     const sizeKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
 
     return {
@@ -270,25 +406,48 @@ export async function compressImageForVision(
       sizeKb,
     };
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    bitmap?.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
 
 function parseJsonLoose(rawText: string): Record<string, unknown> {
   const trimmed = rawText.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const candidate = (fenced ? fenced[1] : trimmed).trim();
 
-  try {
-    return JSON.parse(candidate) as Record<string, unknown>;
-  } catch {
-    const firstBrace = candidate.indexOf('{');
-    const lastBrace = candidate.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as Record<string, unknown>;
+  const tryParse = (str: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(str);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+      return null;
+    } catch {
+      return null;
     }
-    throw new Error('Ответ пришёл в неожиданном формате. Попробуй ещё раз.');
+  };
+
+  const direct = tryParse(candidate);
+  if (direct) return direct;
+
+  const firstBrace = candidate.indexOf('{');
+  const lastBrace = candidate.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    const sliced = candidate.slice(firstBrace, lastBrace + 1);
+    const fromSlice = tryParse(sliced);
+    if (fromSlice) return fromSlice;
+    // Убираем случайные висячие запятые перед } или ]
+    const noTrailingComma = sliced.replace(/,\s*([}\]])/g, '$1');
+    const repaired = tryParse(noTrailingComma);
+    if (repaired) return repaired;
   }
+
+  throw new FoodAiError(
+    'parse',
+    'Получен неполный ответ от ИИ. Нажми «Повторить» — фото уже сохранено.',
+    { retryable: true },
+  );
 }
 
 function extractGeminiText(data: {
@@ -532,30 +691,110 @@ function sanitizeGeneratedDish(raw: Record<string, unknown>): GeneratedDishResul
   };
 }
 
-async function callSystemGemini(
+interface GeminiCallOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  model?: string;
+  allowFallbackModel?: boolean;
+}
+
+function classifyHttpError(status: number, apiMessage?: string): FoodAiError {
+  if (status === 429) {
+    return new FoodAiError(
+      'quota',
+      'Превышен лимит запросов ИИ. Подожди 15–20 секунд и нажми «Повторить».',
+      { httpStatus: 429, retryable: true },
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new FoodAiError(
+      'auth',
+      'Сервис распознавания отклонил ключ доступа. Попробуй позже или проверь обновления.',
+      { httpStatus: status, retryable: false },
+    );
+  }
+  if (status >= 500) {
+    return new FoodAiError(
+      'server',
+      'Сервер распознавания временно перегружен. Нажми «Повторить» — фото уже готово.',
+      { httpStatus: status, retryable: true },
+    );
+  }
+  if (status === 400) {
+    const low = (apiMessage ?? '').toLowerCase();
+    if (low.includes('image') || low.includes('mime') || low.includes('base64')) {
+      return new FoodAiError(
+        'bad_image',
+        'Не удалось обработать снимок. Попробуй переснять или выбрать другое фото.',
+        { httpStatus: 400, retryable: false },
+      );
+    }
+    return new FoodAiError('server', 'Сервер отклонил формат запроса. Нажми «Повторить».', {
+      httpStatus: 400,
+      retryable: true,
+    });
+  }
+  return new FoodAiError(
+    'server',
+    `Сервис распознавания ответил ошибкой (${status}). Нажми «Повторить».`,
+    { httpStatus: status, retryable: true },
+  );
+}
+
+async function callSingleGeminiRequest(
+  model: string,
   body: Record<string, unknown>,
-  timeoutMs = 30000,
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    throw new Error('Для распознавания нужен интернет.');
+    throw new FoodAiError(
+      'offline',
+      'Нет подключения к интернету. Проверь сеть и нажми «Повторить».',
+    );
   }
 
   const apiKey = getSystemGeminiKey();
   if (!apiKey) {
-    throw new Error('Сервис распознавания временно недоступен в этой сборке.');
+    throw new FoodAiError('no_key', 'Сервис ИИ временно недоступен в этой сборке приложения.', {
+      retryable: false,
+    });
+  }
+
+  if (externalSignal?.aborted) {
+    throw new FoodAiError('aborted', 'Запрос отменён.', { retryable: false });
   }
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+  const timeout = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  // Гарантируем минимальный thinkingLevel для скорости 1–2с на всех Gemini 3.x моделях
+  const rawGenCfg =
+    body.generationConfig && typeof body.generationConfig === 'object'
+      ? (body.generationConfig as Record<string, unknown>)
+      : {};
+  const optimizedBody: Record<string, unknown> = {
+    ...body,
+    generationConfig: {
+      thinkingConfig: { thinkingLevel: 'minimal' },
+      ...rawGenCfg,
+    },
+  };
 
   try {
-    const resp = await fetch(GEMINI_ENDPOINT, {
+    const resp = await fetch(buildGeminiEndpoint(model), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(optimizedBody),
       signal: controller.signal,
     });
 
@@ -563,25 +802,103 @@ async function callSystemGemini(
       const errJson = (await resp.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      const msg = errJson?.error?.message || `HTTP ${resp.status}`;
-      throw new Error(`Ошибка сервиса распознавания: ${msg}`);
+      throw classifyHttpError(resp.status, errJson?.error?.message);
     }
 
     const data = (await resp.json()) as {
-      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      candidates?: {
+        finishReason?: string;
+        content?: { parts?: { text?: string; thought?: boolean }[] };
+      }[];
+      promptFeedback?: { blockReason?: string };
     };
+
+    const finishReason = data.candidates?.[0]?.finishReason;
+    if (
+      data.promptFeedback?.blockReason ||
+      finishReason === 'SAFETY' ||
+      finishReason === 'PROHIBITED_CONTENT' ||
+      finishReason === 'RECITATION'
+    ) {
+      throw new FoodAiError(
+        'blocked',
+        'Не удалось разобрать кадр — сними блюдо ближе при хорошем освещении.',
+        { retryable: true },
+      );
+    }
+
     const rawText = extractGeminiText(data);
     if (!rawText) {
-      throw new Error('Не удалось распознать — попробуй снять ближе и при лучшем свете.');
+      throw new FoodAiError(
+        'blocked',
+        'ИИ не смог распознать снимок. Попробуй снять ближе и при лучшем свете.',
+        { retryable: true },
+      );
     }
     return parseJsonLoose(rawText);
   } catch (err) {
+    if (err instanceof FoodAiError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Превышено время ожидания (30 сек). Проверь интернет и попробуй снова.');
+      if (externalSignal?.aborted && !timedOut) {
+        throw new FoodAiError('aborted', 'Запрос отменён.', { retryable: false });
+      }
+      throw new FoodAiError(
+        'timeout',
+        'Ответ занял слишком много времени. Нажми «Повторить» — фото уже сохранено.',
+        { retryable: true },
+      );
     }
-    throw err;
+    throw new FoodAiError(
+      'network',
+      'Не удалось связаться с сервером. Проверь интернет и нажми «Повторить».',
+      { retryable: true },
+    );
   } finally {
     window.clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function callSystemGemini(
+  body: Record<string, unknown>,
+  timeoutOrOpts: number | GeminiCallOptions = 22000,
+): Promise<Record<string, unknown>> {
+  const opts: GeminiCallOptions =
+    typeof timeoutOrOpts === 'number' ? { timeoutMs: timeoutOrOpts } : timeoutOrOpts;
+  const timeoutMs = opts.timeoutMs ?? 22000;
+  const primaryModel = opts.model ?? SYSTEM_GEMINI_MODEL;
+  const allowFallback = opts.allowFallbackModel !== false;
+
+  try {
+    return await callSingleGeminiRequest(primaryModel, body, timeoutMs, opts.signal);
+  } catch (err) {
+    if (
+      err instanceof FoodAiError &&
+      err.code !== 'aborted' &&
+      err.code !== 'offline' &&
+      err.code !== 'no_key' &&
+      err.code !== 'auth' &&
+      err.code !== 'bad_image'
+    ) {
+      // При квоте 429, перегрузке 5xx или сбое парсинга тихо пробуем 1 быстрый ретрай
+      // (при 429 / 5xx переключаемся на резервную модель gemini-3.1-flash-lite!)
+      const shouldFailover =
+        allowFallback &&
+        primaryModel !== FALLBACK_GEMINI_MODEL &&
+        (err.code === 'quota' || err.code === 'server' || err.code === 'timeout');
+      const retryModel = shouldFailover ? FALLBACK_GEMINI_MODEL : primaryModel;
+      const shouldRetry = shouldFailover || err.code === 'network' || err.code === 'parse';
+
+      if (shouldRetry && !opts.signal?.aborted) {
+        return await callSingleGeminiRequest(
+          retryModel,
+          body,
+          Math.min(timeoutMs, 18000),
+          opts.signal,
+        );
+      }
+    }
+    throw err;
   }
 }
 
@@ -897,59 +1214,72 @@ function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisRes
 /**
  * OCR-распознавание состава и таблицы КБЖУ с фотографии этикетки упаковки.
  */
-export async function analyzeFoodLabel(photo: CompressedPhoto): Promise<FoodLabelAnalysisResult> {
-  const raw = await callSystemGemini({
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          { text: LABEL_OCR_PROMPT },
-          {
-            inline_data: {
-              mime_type: photo.mimeType,
-              data: photo.base64,
+export async function analyzeFoodLabel(
+  photo: CompressedPhoto,
+  signal?: AbortSignal,
+): Promise<FoodLabelAnalysisResult> {
+  const startedAt = performance.now();
+  const raw = await callSystemGemini(
+    {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: LABEL_OCR_PROMPT },
+            {
+              inline_data: {
+                mime_type: photo.mimeType,
+                data: photo.base64,
+              },
             },
-          },
-        ],
-      },
-    ],
-    generationConfig: {
-      temperature: 0.15,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'OBJECT',
-        properties: {
-          isLabel: { type: 'BOOLEAN' },
-          rejectionReason: { type: 'STRING' },
-          productName: { type: 'STRING' },
-          brand: { type: 'STRING' },
-          unit: { type: 'STRING', enum: ['g', 'ml'] },
-          kcalPer100: { type: 'NUMBER' },
-          proteinPer100: { type: 'NUMBER' },
-          fatPer100: { type: 'NUMBER' },
-          carbsPer100: { type: 'NUMBER' },
-          packageAmount: { type: 'INTEGER' },
-          servingAmount: { type: 'INTEGER' },
-          ingredientsText: { type: 'STRING' },
-          compositionSummary: { type: 'STRING' },
+          ],
         },
-        required: [
-          'isLabel',
-          'rejectionReason',
-          'productName',
-          'unit',
-          'kcalPer100',
-          'proteinPer100',
-          'fatPer100',
-          'carbsPer100',
-          'ingredientsText',
-          'compositionSummary',
-        ],
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 1200,
+        mediaResolution: 'MEDIA_RESOLUTION_HIGH',
+        thinkingConfig: { thinkingLevel: 'minimal' },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            isLabel: { type: 'BOOLEAN' },
+            rejectionReason: { type: 'STRING' },
+            productName: { type: 'STRING' },
+            brand: { type: 'STRING' },
+            unit: { type: 'STRING', enum: ['g', 'ml'] },
+            kcalPer100: { type: 'NUMBER' },
+            proteinPer100: { type: 'NUMBER' },
+            fatPer100: { type: 'NUMBER' },
+            carbsPer100: { type: 'NUMBER' },
+            packageAmount: { type: 'INTEGER' },
+            servingAmount: { type: 'INTEGER' },
+            ingredientsText: { type: 'STRING' },
+            compositionSummary: { type: 'STRING' },
+          },
+          required: [
+            'isLabel',
+            'rejectionReason',
+            'productName',
+            'unit',
+            'kcalPer100',
+            'proteinPer100',
+            'fatPer100',
+            'carbsPer100',
+            'ingredientsText',
+            'compositionSummary',
+          ],
+        },
       },
     },
-  });
+    { timeoutMs: 22000, signal },
+  );
 
-  return sanitizeLabelResult(raw);
+  return {
+    ...sanitizeLabelResult(raw),
+    elapsedMs: Math.round(performance.now() - startedAt),
+  };
 }
 
 /* ==================== ДВУХШАГОВЫЙ ИИ-РАЗБОР БЛЮДА (v6.0) ==================== */
@@ -1149,34 +1479,50 @@ function sanitizeQuestions(rawQuestions: unknown): FoodClarificationQuestion[] {
 async function callGeminiWithSchemaFallback(
   contents: Record<string, unknown>[],
   responseSchema: Record<string, unknown>,
-  temperature = 0.2,
-  timeoutMs = 28000,
+  options: {
+    temperature?: number;
+    timeoutMs?: number;
+    maxOutputTokens?: number;
+    mediaResolution?: 'MEDIA_RESOLUTION_LOW' | 'MEDIA_RESOLUTION_MEDIUM' | 'MEDIA_RESOLUTION_HIGH';
+    signal?: AbortSignal;
+  } = {},
 ): Promise<Record<string, unknown>> {
+  const {
+    temperature = 0.15,
+    timeoutMs = 22000,
+    maxOutputTokens = 1400,
+    mediaResolution,
+    signal,
+  } = options;
+
+  const baseGenCfg: Record<string, unknown> = {
+    temperature,
+    maxOutputTokens,
+    thinkingConfig: { thinkingLevel: 'minimal' },
+    responseMimeType: 'application/json',
+    ...(mediaResolution ? { mediaResolution } : {}),
+  };
+
   try {
     return await callSystemGemini(
       {
         contents,
         generationConfig: {
-          temperature,
-          responseMimeType: 'application/json',
+          ...baseGenCfg,
           responseSchema,
         },
       },
-      timeoutMs,
+      { timeoutMs, signal },
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '';
-    // Если Gemini отклонил глубокую вложенную схему (HTTP 400), повторяем без responseSchema
-    if (msg.includes('HTTP 400') || msg.toLowerCase().includes('schema')) {
+    // Если сервер отклонил вложенную схему (структурный HTTP 400), повторяем чистый JSON без responseSchema
+    if (err instanceof FoodAiError && err.httpStatus === 400 && !signal?.aborted) {
       return await callSystemGemini(
         {
           contents,
-          generationConfig: {
-            temperature,
-            responseMimeType: 'application/json',
-          },
+          generationConfig: baseGenCfg,
         },
-        timeoutMs,
+        { timeoutMs, signal },
       );
     }
     throw err;
@@ -1230,7 +1576,9 @@ const BREAKDOWN_ITEMS_SCHEMA = {
 export async function analyzeFoodPhotoInitial(
   photo: CompressedPhoto,
   compositionHint?: string,
+  signal?: AbortSignal,
 ): Promise<FoodInitialAnalysisResult> {
+  const startedAt = performance.now();
   const hint = compositionHint?.trim();
   const promptText = hint
     ? `${TWO_STEP_PHOTO_PROMPT}\n\nПодсказка пользователя: «${hint.slice(0, 320)}».`
@@ -1297,15 +1645,23 @@ export async function analyzeFoodPhotoInitial(
         'confidence',
       ],
     },
-    0.15,
+    {
+      temperature: 0.15,
+      timeoutMs: 22000,
+      maxOutputTokens: 1500,
+      mediaResolution: 'MEDIA_RESOLUTION_MEDIUM',
+      signal,
+    },
   );
 
+  const elapsedMs = Math.round(performance.now() - startedAt);
   const base = sanitizePhotoResult(raw);
   if (!base.isEdible) {
     return {
       ...base,
       ingredientsBreakdown: [],
       questions: [],
+      elapsedMs,
     };
   }
 
@@ -1329,6 +1685,7 @@ export async function analyzeFoodPhotoInitial(
       carbs: sumC,
       ingredientsBreakdown: [],
       questions: [],
+      elapsedMs: Math.round(performance.now() - startedAt),
     };
   }
 
@@ -1352,11 +1709,15 @@ export async function analyzeFoodPhotoInitial(
     protein: sums.protein,
     fat: sums.fat,
     carbs: sums.carbs,
+    elapsedMs,
   };
 }
 
 /** Шаг 1 (Текст): предварительный разбор текстового описания блюда + 2–4 уточняющих вопроса */
-export async function analyzeFoodTextInitial(dishText: string): Promise<FoodInitialAnalysisResult> {
+export async function analyzeFoodTextInitial(
+  dishText: string,
+  signal?: AbortSignal,
+): Promise<FoodInitialAnalysisResult> {
   const clean = dishText.trim().slice(0, 260);
   if (!clean) {
     throw new Error('Напиши название блюда или его состав.');
@@ -1382,7 +1743,7 @@ export async function analyzeFoodTextInitial(dishText: string): Promise<FoodInit
       },
       required: ['isEdible', 'dishName', 'confidence', 'ingredients', 'questions'],
     },
-    0.2,
+    { temperature: 0.2, timeoutMs: 18000, maxOutputTokens: 1100, signal },
   );
 
   const isEdible = raw.isEdible !== false;
@@ -1602,7 +1963,12 @@ ${answersText || '- Без дополнительных ответов'}${noteLi
       },
       required: ['dishName', 'confidence', 'ingredients'],
     },
-    0.15,
+    {
+      temperature: 0.15,
+      timeoutMs: 18000,
+      maxOutputTokens: 1100,
+      ...(params.photo ? { mediaResolution: 'MEDIA_RESOLUTION_LOW' } : {}),
+    },
   );
 
   const dishName =

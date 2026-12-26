@@ -249,8 +249,8 @@ function AppShell() {
   return (
     <TimerProvider soundEnabled={state.soundEnabled} vibrationEnabled={state.vibrationEnabled}>
       <div className="min-h-dvh bg-canvas text-ink">
-        {/* Чистая минималистичная шапка без лишних подписей */}
-        <header className="safe-top-header sticky top-0 z-30 border-b border-line bg-canvas">
+        {/* Чистая минималистичная шапка без лишних рамок */}
+        <header className="safe-top-header sticky top-0 z-30 bg-canvas">
           <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-2 px-4">
             <button
               type="button"
@@ -258,7 +258,7 @@ function AppShell() {
               className="pressable flex min-w-0 items-center gap-2.5 text-left"
             >
               <BrandMark className="h-8 w-8 shrink-0 rounded-[10px]" />
-              <span className="font-display truncate text-[18px] leading-none font-bold tracking-[-0.025em] text-ink">
+              <span className="font-display truncate text-[19px] leading-none font-bold tracking-[-0.03em] text-ink">
                 Форма
               </span>
             </button>
@@ -268,7 +268,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => setUpdateSheetOpen(true)}
-                  className="btn-secondary inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-semibold text-accent-bright"
+                  className="pressable inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-semibold text-accent-bright"
                 >
                   <ArrowUpCircle className="h-3.5 w-3.5" />v{availableUpdate.version}
                 </button>
@@ -277,10 +277,10 @@ function AppShell() {
               <button
                 type="button"
                 onClick={() => handleOpenBodyProfile('body')}
-                className="btn-secondary flex h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-ink hover:text-accent-bright"
+                className="pressable flex h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-ink hover:bg-surface-raised"
                 aria-label="Профиль тела и спортивный опыт"
               >
-                <User className="h-3.5 w-3.5 text-ink-muted" />
+                <User className="h-3.5 w-3.5 text-accent-bright" />
                 <span className="metric-inline text-[12.5px] font-semibold">
                   {currentWeightKg.toFixed(1).replace('.', ',')} кг
                 </span>
@@ -288,7 +288,7 @@ function AppShell() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="btn-secondary relative flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink-muted hover:text-ink"
+                className="pressable relative flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink-muted hover:bg-surface-raised hover:text-ink"
                 aria-label="Настройки и оформление"
               >
                 <Settings className="h-[17px] w-[17px]" />
