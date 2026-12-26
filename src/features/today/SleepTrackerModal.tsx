@@ -75,10 +75,10 @@ function normalizeInitialPair(sleep?: SleepLog | null): { bedTime: string; wakeT
 }
 
 /**
- * Трекер сна v6.2 — без круглой диаграммы и без системных <input type="time">:
- * — быстрый 120 Гц барабан-пикер «Лёг / Встал» + точные степперы ±5м / ±15м / «Сейчас»;
- * — полноценный режим «Поспал ещё» (дневной сон / досып) с быстрыми чипами,
- *   точным вводом часов/минут, редактированием, удалением и честным суммированием за день.
+ * Трекер сна v6.2 — гибридный стиль Концепта B без нативного системного time-пикера:
+ * — выразительная editorial-шапка с крупной Oswald-метрикой и разбивкой ночь + досып;
+ * — 120 Гц барабан-пикер «Лёг / Встал» с фокусной полосой и степперами ±5м / ±15м / «Сейчас»;
+ * — режим «Поспал ещё» с быстрыми чипами, точным выбором часов/минут и списком досыпов дня.
  */
 export function SleepTrackerModal({
   open,
@@ -248,12 +248,17 @@ export function SleepTrackerModal({
   return (
     <ModalDialog open={open} onClose={onClose} title="Сон">
       {() => (
-        <div className="space-y-4 pb-1">
-          {/* Открытая сводка суммарного сна за день + тонкая шкала цели */}
-          <div className="border-b border-line pb-4">
-            <div className="flex items-baseline justify-between gap-2">
+        <div className="space-y-3.5 pb-1">
+          {/* ==================== ВЫРАЗИТЕЛЬНАЯ EDITORIAL-ШАПКА СНА ==================== */}
+          <div className="border-b border-line pb-3.5">
+            <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="metric-display text-[40px] leading-none font-bold text-ink">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
+                  <Moon className="h-3.5 w-3.5 text-sleep-bright" />
+                  {isNapOnlyView ? 'Дневной досып' : 'Итого за сутки'}
+                </p>
+
+                <p className="metric-display mt-1 text-[44px] leading-[0.94] font-bold text-ink">
                   {isNapOnlyView
                     ? existingNapsTotal > 0
                       ? `+${formatSleepDuration(existingNapsTotal, true)}`
@@ -263,30 +268,39 @@ export function SleepTrackerModal({
                         true,
                       )}
                 </p>
-                {!isNapOnlyView && existingNapsTotal > 0 && (
-                  <p className="mt-1.5 metric-inline text-xs font-medium text-ink-muted">
-                    Ночь {formatSleepDuration(mainMinutes, true)} + досып{' '}
-                    <span className="font-semibold text-sleep-bright">
-                      {formatSleepDuration(existingNapsTotal, true)}
-                    </span>
+
+                {!isNapOnlyView && existingNapsTotal > 0 ? (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-sleep-soft px-2.5 py-0.5 metric-inline text-[11.5px] font-semibold text-sleep-bright">
+                    <span>{formatSleepDuration(mainMinutes, true)}</span>
+                    <span className="opacity-70">+</span>
+                    <span>{formatSleepDuration(existingNapsTotal, true)}</span>
                   </p>
-                )}
-                {isNapOnlyView && (
+                ) : isNapOnlyView ? (
                   <p className="mt-1.5 text-xs font-medium text-ink-muted">
                     {existingNapsTotal > 0
                       ? 'Сложится с ночным сном, когда запишешь его'
-                      : 'Дневной сон суммируется к ночному'}
+                      : 'Дневной сон прибавляется к ночному'}
+                  </p>
+                ) : (
+                  <p className="mt-1.5 metric-inline text-xs font-medium text-ink-muted">
+                    {bedTime} — {wakeTime}
                   </p>
                 )}
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${qualityMeta.badgeClass}`}
-              >
-                {qualityMeta.label}
-              </span>
+
+              <div className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
+                <span
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold ${qualityMeta.badgeClass}`}
+                >
+                  {qualityMeta.label}
+                </span>
+                <span className="metric-inline text-[11px] font-medium text-ink-subtle">
+                  Цель {formatSleepDuration(targetMinutes, true)}
+                </span>
+              </div>
             </div>
 
-            <div className="mt-3.5 h-[3px] overflow-hidden rounded-full bg-line">
+            <div className="mt-4 h-[3.5px] overflow-hidden rounded-full bg-line">
               <div
                 className="bar-scale-smooth h-full w-full rounded-full bg-sleep"
                 style={{ transform: `scaleX(${progressRatio})` }}
@@ -307,8 +321,8 @@ export function SleepTrackerModal({
 
           {/* ==================== РЕЖИМ 1: НОЧНОЙ СОН (120 Гц БАРАБАН + СТЕППЕРЫ) ==================== */}
           {mode === 'main' && (
-            <div key="sleep-main" className="animate-reveal space-y-3.5">
-              {/* Две крупные тактильные карточки выбора края: Лёг | Встал */}
+            <div key="sleep-main" className="animate-reveal space-y-3">
+              {/* Две тактильные карточки выбора границы: Лёг | Встал */}
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -317,22 +331,25 @@ export function SleepTrackerModal({
                     setClampedHint(false);
                   }}
                   aria-pressed={activeEdge === 'bed'}
-                  className={`pressable rounded-[18px] p-3.5 text-left ${
+                  className={`pressable rounded-[18px] border px-3.5 py-3 text-left transition-colors duration-150 ${
                     activeEdge === 'bed'
-                      ? 'bg-sleep-soft ring-1 ring-sleep'
-                      : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      ? 'border-sleep/55 bg-sleep-soft'
+                      : 'surface-card border-line text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
                       <Moon className="h-3.5 w-3.5 text-sleep-bright" />
                       Лёг
                     </span>
-                    {activeEdge === 'bed' && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-sleep" aria-hidden="true" />
-                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        activeEdge === 'bed' ? 'bg-sleep' : 'bg-line-strong'
+                      }`}
+                    />
                   </div>
-                  <p className="mt-1.5 metric-display text-[26px] leading-none font-bold text-ink">
+                  <p className="mt-1.5 metric-display text-[30px] leading-none font-bold text-ink">
                     {bedTime}
                   </p>
                 </button>
@@ -344,48 +361,51 @@ export function SleepTrackerModal({
                     setClampedHint(false);
                   }}
                   aria-pressed={activeEdge === 'wake'}
-                  className={`pressable rounded-[18px] p-3.5 text-left ${
+                  className={`pressable rounded-[18px] border px-3.5 py-3 text-left transition-colors duration-150 ${
                     activeEdge === 'wake'
-                      ? 'bg-accent-soft ring-1 ring-accent'
-                      : 'bg-surface-raised text-ink-muted hover:text-ink'
+                      ? 'border-accent/55 bg-accent-soft'
+                      : 'surface-card border-line text-ink-muted hover:text-ink'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
                       <Sun className="h-3.5 w-3.5 text-accent-bright" />
                       Встал
                     </span>
-                    {activeEdge === 'wake' && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        activeEdge === 'wake' ? 'bg-accent' : 'bg-line-strong'
+                      }`}
+                    />
                   </div>
-                  <p className="mt-1.5 metric-display text-[26px] leading-none font-bold text-ink">
+                  <p className="mt-1.5 metric-display text-[30px] leading-none font-bold text-ink">
                     {wakeTime}
                   </p>
                 </button>
               </div>
 
-              {/* Встроенный плавный 120 Гц барабан-пикер (всегда под пальцем) */}
-              <div className="rounded-[22px] bg-canvas px-3 py-2.5">
+              {/* Обрамлённый 120 Гц барабан-пикер + ровная линейка степперов */}
+              <div className="rounded-[22px] border border-line bg-canvas px-2.5 pt-2.5 pb-2.5">
                 <SleepTimeWheelPicker
                   value={activeEdge === 'bed' ? bedTime : wakeTime}
+                  accentTone={activeEdge === 'bed' ? 'sleep' : 'accent'}
                   vibrationEnabled={state.vibrationEnabled}
                   onChange={handleWheelChange}
                 />
 
                 {clampedHint && (
-                  <p className="mt-1 text-center text-[11px] font-medium text-ink-muted">
+                  <p className="mt-1.5 text-center text-[11px] font-medium text-ink-muted">
                     Диапазон ночного сна: 30 мин – 16 ч
                   </p>
                 )}
 
-                {/* Быстрая точная подстройка: −15м · −5м · Сейчас · +5м · +15м */}
-                <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+                <div className="mt-2.5 grid grid-cols-[1fr_1fr_1.45fr_1fr_1fr] gap-1.5 border-t border-line pt-2.5">
                   <button
                     type="button"
                     disabled={!canMinus}
                     onClick={() => handleStep(-15)}
-                    className="btn-secondary min-h-9 rounded-xl metric-inline text-[11.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                    className="pressable min-h-9 rounded-xl border border-line bg-surface metric-inline text-[11.5px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-35"
                   >
                     −15м
                   </button>
@@ -393,24 +413,28 @@ export function SleepTrackerModal({
                     type="button"
                     disabled={!canMinus}
                     onClick={() => handleStep(-5)}
-                    className="btn-secondary min-h-9 rounded-xl metric-inline text-[11.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                    className="pressable min-h-9 rounded-xl border border-line bg-surface metric-inline text-[11.5px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-35"
                   >
                     −5м
                   </button>
                   <button
                     type="button"
                     onClick={handleSetNow}
-                    className="btn-secondary inline-flex min-h-9 items-center justify-center gap-1 rounded-xl text-[11px] font-semibold text-accent-bright"
+                    className={`pressable inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border bg-surface px-1.5 text-[11.5px] font-semibold ${
+                      activeEdge === 'bed'
+                        ? 'border-sleep/40 text-sleep-bright'
+                        : 'border-accent/40 text-accent-bright'
+                    }`}
                     title="Поставить текущее время"
                   >
-                    <Clock className="h-3 w-3 shrink-0" />
-                    <span className="truncate">Сейчас</span>
+                    <Clock className="hidden h-3 w-3 shrink-0 min-[380px]:inline" />
+                    <span className="whitespace-nowrap">Сейчас</span>
                   </button>
                   <button
                     type="button"
                     disabled={!canPlus}
                     onClick={() => handleStep(5)}
-                    className="btn-secondary min-h-9 rounded-xl metric-inline text-[11.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                    className="pressable min-h-9 rounded-xl border border-line bg-surface metric-inline text-[11.5px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-35"
                   >
                     +5м
                   </button>
@@ -418,7 +442,7 @@ export function SleepTrackerModal({
                     type="button"
                     disabled={!canPlus}
                     onClick={() => handleStep(15)}
-                    className="btn-secondary min-h-9 rounded-xl metric-inline text-[11.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-35"
+                    className="pressable min-h-9 rounded-xl border border-line bg-surface metric-inline text-[11.5px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-35"
                   >
                     +15м
                   </button>
@@ -426,22 +450,29 @@ export function SleepTrackerModal({
               </div>
 
               {/* Быстрые контурные пресеты длительности */}
-              <div className="grid grid-cols-4 gap-1.5">
-                {DURATION_QUICK_PRESETS.map((preset) => {
-                  const active = mainMinutes === preset.minutes;
-                  return (
-                    <button
-                      key={preset.minutes}
-                      type="button"
-                      onClick={() => handleApplyDurationPreset(preset.minutes)}
-                      className={`pressable min-h-9 rounded-full font-display text-[13.5px] font-semibold tabular-nums ${
-                        active ? 'btn-primary bg-sleep text-sleep-on' : 'btn-outline text-ink-muted'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold tracking-[0.06em] text-ink-subtle uppercase">
+                  Быстрая длительность
+                </p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {DURATION_QUICK_PRESETS.map((preset) => {
+                    const active = mainMinutes === preset.minutes;
+                    return (
+                      <button
+                        key={preset.minutes}
+                        type="button"
+                        onClick={() => handleApplyDurationPreset(preset.minutes)}
+                        className={`pressable min-h-10 rounded-full font-display text-[14px] font-semibold tabular-nums ${
+                          active
+                            ? 'btn-primary bg-sleep text-sleep-on'
+                            : 'btn-outline text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Капсульные кнопки сохранения и сброса */}
@@ -473,11 +504,11 @@ export function SleepTrackerModal({
 
           {/* ==================== РЕЖИМ 2: ПОСПАЛ ЕЩЁ (ДНЕВНОЙ СОН / ДОСЫП) ==================== */}
           {mode === 'nap' && (
-            <div key="sleep-nap" className="animate-reveal space-y-3.5">
+            <div key="sleep-nap" className="animate-reveal space-y-4">
               {/* Быстрые чипы длительности */}
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-ink-muted">
-                  {editingNapId ? 'Изменить длительность досыпа' : 'Сколько ещё поспал?'}
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
+                  {editingNapId ? 'Изменить длительность досыпа' : 'Быстрый выбор'}
                 </p>
                 <div className="grid grid-cols-5 gap-1.5">
                   {NAP_QUICK_PRESETS.map((presetMin) => {
@@ -490,7 +521,7 @@ export function SleepTrackerModal({
                         className={`pressable min-h-10 rounded-full font-display text-[13.5px] font-semibold tabular-nums ${
                           active
                             ? 'btn-primary bg-sleep text-sleep-on'
-                            : 'btn-outline text-ink-muted'
+                            : 'btn-outline text-ink-muted hover:text-ink'
                         }`}
                       >
                         {formatSleepDuration(presetMin, true)}
@@ -500,21 +531,23 @@ export function SleepTrackerModal({
                 </div>
               </div>
 
-              {/* Точный выбор часов и минут (без нативного пикера) */}
-              <div className="grid grid-cols-2 gap-2.5 rounded-[20px] bg-surface-raised p-3.5">
-                <div className="space-y-2 text-center">
-                  <span className="text-[11px] font-medium text-ink-muted">Часы</span>
-                  <div className="flex items-center justify-between gap-1.5">
+              {/* Точный выбор часов и минут в редакционной рамке */}
+              <div className="grid grid-cols-2 divide-x divide-line rounded-[22px] border border-line bg-canvas py-4">
+                <div className="space-y-2.5 px-3 text-center">
+                  <span className="text-[10.5px] font-semibold tracking-[0.08em] text-ink-subtle uppercase">
+                    Часы
+                  </span>
+                  <div className="flex items-center justify-between gap-1">
                     <button
                       type="button"
                       disabled={napHours <= 0}
                       onClick={() => setNapHours(napHours - 1)}
                       aria-label="Уменьшить часы досыпа"
-                      className="pressable flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
+                      className="btn-outline flex h-10 w-10 items-center justify-center rounded-full text-ink disabled:opacity-35"
                     >
                       <Minus className="h-4 w-4" />
                     </button>
-                    <span className="metric-display text-[22px] font-bold text-ink">
+                    <span className="metric-display text-[28px] leading-none font-bold text-ink">
                       {napHours}ч
                     </span>
                     <button
@@ -522,26 +555,28 @@ export function SleepTrackerModal({
                       disabled={napHours >= 6}
                       onClick={() => setNapHours(napHours + 1)}
                       aria-label="Увеличить часы досыпа"
-                      className="pressable flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
+                      className="btn-outline flex h-10 w-10 items-center justify-center rounded-full text-ink disabled:opacity-35"
                     >
                       <Plus className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
 
-                <div className="space-y-2 text-center">
-                  <span className="text-[11px] font-medium text-ink-muted">Минуты</span>
-                  <div className="flex items-center justify-between gap-1.5">
+                <div className="space-y-2.5 px-3 text-center">
+                  <span className="text-[10.5px] font-semibold tracking-[0.08em] text-ink-subtle uppercase">
+                    Минуты
+                  </span>
+                  <div className="flex items-center justify-between gap-1">
                     <button
                       type="button"
                       disabled={napMinutes <= MIN_NAP_MINUTES}
                       onClick={() => setNapMins(napMins - 5)}
                       aria-label="Уменьшить минуты досыпа"
-                      className="pressable flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
+                      className="btn-outline flex h-10 w-10 items-center justify-center rounded-full text-ink disabled:opacity-35"
                     >
                       <Minus className="h-4 w-4" />
                     </button>
-                    <span className="metric-display text-[22px] font-bold text-ink">
+                    <span className="metric-display text-[28px] leading-none font-bold text-ink">
                       {String(napMins).padStart(2, '0')}м
                     </span>
                     <button
@@ -549,7 +584,7 @@ export function SleepTrackerModal({
                       disabled={napMinutes >= MAX_NAP_MINUTES}
                       onClick={() => setNapMins(napMins + 5)}
                       aria-label="Увеличить минуты досыпа"
-                      className="pressable flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
+                      className="btn-outline flex h-10 w-10 items-center justify-center rounded-full text-ink disabled:opacity-35"
                     >
                       <Plus className="h-4 w-4" />
                     </button>
@@ -589,37 +624,37 @@ export function SleepTrackerModal({
                 </button>
               </div>
 
-              {/* Список всех добавленных сегодня досыпов с редактированием и удалением */}
+              {/* Список всех добавленных сегодня досыпов с мягким редактированием и удалением */}
               {existingNaps.length > 0 && (
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between px-0.5 text-xs font-medium text-ink-muted">
-                    <span>Досыпы сегодня</span>
-                    <span className="metric-inline font-semibold text-sleep-bright">
+                <div className="space-y-2 border-t border-line pt-3.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
+                      Досыпы сегодня
+                    </span>
+                    <span className="metric-inline rounded-full bg-sleep-soft px-2.5 py-0.5 text-[11.5px] font-semibold text-sleep-bright">
                       +{formatSleepDuration(existingNapsTotal, true)}
                     </span>
                   </div>
-                  <div className="divide-y divide-line rounded-[18px] bg-surface-raised px-3.5">
+
+                  <div className="divide-y divide-line rounded-[20px] border border-line bg-surface-raised/55 px-3.5">
                     {existingNaps.map((nap, idx) => {
                       const isEditing = editingNapId === nap.id;
                       return (
-                        <div
-                          key={nap.id}
-                          className="flex items-center justify-between gap-2 py-2.5"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sleep-soft text-sleep-bright">
+                        <div key={nap.id} className="flex items-center justify-between gap-2 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sleep-soft text-sleep-bright">
                               <BedDouble className="h-4 w-4" />
                             </span>
                             <div className="min-w-0">
-                              <p className="metric-inline text-sm font-semibold text-ink">
+                              <p className="metric-display text-[20px] leading-none font-bold text-ink">
                                 +{formatSleepDuration(nap.durationMinutes, true)}
                               </p>
-                              <p className="metric-inline text-[11px] text-ink-subtle">
+                              <p className="mt-1 metric-inline text-[11px] text-ink-subtle">
                                 {nap.addedAt ? `добавлен в ${nap.addedAt}` : `Досып #${idx + 1}`}
                               </p>
                             </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-1">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => {
@@ -630,7 +665,7 @@ export function SleepTrackerModal({
                               className={`pressable flex h-8 w-8 items-center justify-center rounded-full ${
                                 isEditing
                                   ? 'bg-sleep text-sleep-on'
-                                  : 'bg-surface text-ink-muted hover:text-ink'
+                                  : 'border border-line bg-surface text-ink-muted hover:text-ink'
                               }`}
                             >
                               <Pencil className="h-3.5 w-3.5" />
@@ -642,7 +677,7 @@ export function SleepTrackerModal({
                                 onRemoveNap(nap.id);
                               }}
                               aria-label={`Удалить досып ${formatSleepDuration(nap.durationMinutes, true)}`}
-                              className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink-subtle hover:text-terracotta-bright"
+                              className="pressable flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-subtle hover:text-terracotta-bright"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>

@@ -79,6 +79,7 @@ import {
 } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
 import { computeFoodMacros } from '../utils/foodParser';
+import { rollbackWaterMl } from '../utils/hydration';
 import {
   computeAdaptationStatus,
   computeExerciseProgression,
@@ -115,6 +116,7 @@ interface AppContextValue {
   }) => SupplementItem | null;
   removeCustomSupplement: (supplementId: string) => void;
   addWater: (ml: number) => void;
+  setWater: (ml: number) => void;
   resetWater: () => void;
   toggleSleep: () => void;
   setTodaySleep: (
@@ -533,6 +535,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [updateTodayLog],
   );
 
+  const setWater = useCallback(
+    (ml: number) => {
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
+      const safeMl = Number.isFinite(ml) ? Math.max(0, Math.min(4500, Math.round(ml))) : 0;
+      updateTodayLog((log) => ({
+        ...log,
+        waterMl: safeMl,
+      }));
+    },
+    [updateTodayLog],
+  );
+
   const resetWater = useCallback(() => {
     updateTodayLog((log) => ({ ...log, waterMl: 0 }));
   }, [updateTodayLog]);
@@ -718,10 +733,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       playSoftTick(soundEnabled, vibrationEnabled);
       const stamped: FreeFoodEntry[] = entries.map((entry, idx) => ({
         ...entry,
+        hydrationMl:
+          typeof entry.hydrationMl === 'number' &&
+          Number.isFinite(entry.hydrationMl) &&
+          entry.hydrationMl > 0
+            ? Math.max(0, Math.min(3000, Math.round(entry.hydrationMl)))
+            : undefined,
         id: `ff-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       }));
+      const addedHydrationMl = stamped.reduce((sum, item) => sum + (item.hydrationMl ?? 0), 0);
       updateTodayLog((log) => ({
         ...log,
+        waterMl:
+          addedHydrationMl > 0
+            ? Math.max(0, Math.min(4500, log.waterMl + addedHydrationMl))
+            : log.waterMl,
         freeFoodEntries: [...stamped, ...log.freeFoodEntries],
       }));
     },
@@ -731,12 +757,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateFreeFoodEntryGrams = useCallback(
     (entryId: string, grams: number) => {
       const safeGrams = Math.max(5, Math.min(2500, Math.round(grams)));
-      updateTodayLog((log) => ({
-        ...log,
-        freeFoodEntries: log.freeFoodEntries.map((item) => {
+      updateTodayLog((log) => {
+        let waterDelta = 0;
+        const nextEntries = log.freeFoodEntries.map((item) => {
           if (item.id !== entryId) return item;
           const dbItem = item.foodId ? getFoodById(item.foodId) : undefined;
           const suffix = item.isLiquid ? 'мл' : 'г';
+          const ratio = safeGrams / Math.max(1, item.grams);
+          const nextHydration =
+            item.hydrationMl && item.hydrationMl > 0
+              ? Math.max(0, Math.min(3000, Math.round(item.hydrationMl * ratio)))
+              : undefined;
+          if (item.hydrationMl && item.hydrationMl > 0) {
+            waterDelta += (nextHydration ?? 0) - item.hydrationMl;
+          }
           if (dbItem) {
             const m = computeFoodMacros(dbItem, safeGrams);
             return {
@@ -747,9 +781,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
               protein: m.protein,
               fat: m.fat,
               carbs: m.carbs,
+              hydrationMl: nextHydration && nextHydration > 0 ? nextHydration : undefined,
             };
           }
-          const ratio = safeGrams / Math.max(1, item.grams);
           return {
             ...item,
             grams: safeGrams,
@@ -758,25 +792,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
             protein: Math.round(item.protein * ratio),
             fat: Math.round(item.fat * ratio),
             carbs: Math.round(item.carbs * ratio),
+            hydrationMl: nextHydration && nextHydration > 0 ? nextHydration : undefined,
           };
-        }),
-      }));
+        });
+        return {
+          ...log,
+          waterMl:
+            waterDelta !== 0 ? Math.max(0, Math.min(4500, log.waterMl + waterDelta)) : log.waterMl,
+          freeFoodEntries: nextEntries,
+        };
+      });
     },
     [updateTodayLog],
   );
 
   const removeFreeFoodEntry = useCallback(
     (entryId: string) => {
-      updateTodayLog((log) => ({
-        ...log,
-        freeFoodEntries: log.freeFoodEntries.filter((item) => item.id !== entryId),
-      }));
+      updateTodayLog((log) => {
+        const target = log.freeFoodEntries.find((item) => item.id === entryId);
+        const nextWaterMl = target?.hydrationMl
+          ? rollbackWaterMl(log.waterMl, target.hydrationMl)
+          : log.waterMl;
+        return {
+          ...log,
+          waterMl: nextWaterMl,
+          freeFoodEntries: log.freeFoodEntries.filter((item) => item.id !== entryId),
+        };
+      });
     },
     [updateTodayLog],
   );
 
   const clearTodayFreeFood = useCallback(() => {
-    updateTodayLog((log) => ({ ...log, freeFoodEntries: [] }));
+    updateTodayLog((log) => {
+      const totalHydrationMl = log.freeFoodEntries.reduce(
+        (sum, item) => sum + (item.hydrationMl ?? 0),
+        0,
+      );
+      return {
+        ...log,
+        waterMl:
+          totalHydrationMl > 0 ? rollbackWaterMl(log.waterMl, totalHydrationMl) : log.waterMl,
+        freeFoodEntries: [],
+      };
+    });
   }, [updateTodayLog]);
 
   const toggleFavoriteRecipe = useCallback((recipeId: string) => {
@@ -2253,6 +2312,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addCustomSupplement,
       removeCustomSupplement,
       addWater,
+      setWater,
       resetWater,
       toggleSleep,
       setTodaySleep,
@@ -2342,6 +2402,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addCustomSupplement,
       removeCustomSupplement,
       addWater,
+      setWater,
       resetWater,
       toggleSleep,
       setTodaySleep,

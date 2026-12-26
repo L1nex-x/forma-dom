@@ -7,6 +7,12 @@
  */
 
 import type { DishClarificationRecord, DishIngredientBreakdownItem } from '../types/app';
+import {
+  computeLiquidEntryHydration,
+  type DrinkCategory,
+  isValidDrinkCategory,
+  resolveHydrationInfo,
+} from './hydration';
 
 export const SYSTEM_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
@@ -85,6 +91,8 @@ export interface RecognizedOrderItem {
   protein: number;
   fat: number;
   carbs: number;
+  drinkCategory?: DrinkCategory;
+  hydrationMl?: number;
 }
 
 export interface FoodPhotoAnalysisResult {
@@ -102,6 +110,11 @@ export interface FoodPhotoAnalysisResult {
   confidence: 'high' | 'medium' | 'low';
   note?: string;
   orderItems?: RecognizedOrderItem[];
+  drinkVolumeMl?: number;
+  drinkName?: string;
+  drinkCategory?: DrinkCategory;
+  hydrationMl?: number;
+  isPureWater?: boolean;
   elapsedMs?: number;
 }
 
@@ -168,6 +181,11 @@ export interface FoodInitialAnalysisResult {
   confidence: 'high' | 'medium' | 'low';
   note?: string;
   orderItems?: RecognizedOrderItem[];
+  drinkVolumeMl?: number;
+  drinkName?: string;
+  drinkCategory?: DrinkCategory;
+  hydrationMl?: number;
+  isPureWater?: boolean;
   elapsedMs?: number;
 }
 
@@ -181,6 +199,11 @@ export interface FoodRefinedBreakdownResult {
   protein: number;
   fat: number;
   carbs: number;
+  drinkVolumeMl?: number;
+  drinkName?: string;
+  drinkCategory?: DrinkCategory;
+  hydrationMl?: number;
+  isPureWater?: boolean;
   usedFallback?: boolean;
 }
 
@@ -212,9 +235,20 @@ const PHOTO_SYSTEM_PROMPT = `Ты — строгий и точный нутри�
    - "isEdible": false, "inputKind": "dish_photo"
    - "rejectionReason": короткое понятное объяснение на русском (до 90 символов, например: "На фото клавиатура, а не блюдо или заказ" или "В кадре пустая тарелка").
    - числовые поля поставь 0, dishName: "", merchantName: "", orderItems: [].
-3. Если это "dish_photo" (фото блюда на тарелке / в руке):
+3. Если это "dish_photo" (фото блюда на тарелке / в руке / стакана или бутылки напитка):
    - верни "isEdible": true, "inputKind": "dish_photo", "rejectionReason": "", "merchantName": "", "orderItems": [];
-   - оцени реалистичный вес всей видимой порции в граммах и суммарные КБЖУ с учётом масла, соусов, сыра и панировки;
+   - ВАЖНО: чистая вода, минералка, чай, кофе, молоко, протеин в стакане/кружке/бутылке — это ВАЛИДНЫЙ напиток ("isEdible": true; для чистой воды kcal=0, protein=0, fat=0, carbs=0);
+   - оцени реалистичный вес всей видимой порции в граммах/мл и суммарные КБЖУ с учётом масла, соусов, сыра и панировки;
+   - если на фото есть напиток (отдельно или рядом с едой) — ОБЯЗАТЕЛЬНО оцени его и заполни:
+     * "drinkVolumeMl": объём напитка в мл (целое число, 0 если напитка нет),
+     * "drinkName": короткое название напитка на русском (пустая строка если напитка нет),
+     * "drinkCategory": строго одно из:
+       - "water" (чистая/минеральная вода — 100% в воду),
+       - "hydrating_100" (молоко, кефир, протеин, гейнер, травяной чай, изотоник — 100% в воду),
+       - "moderate_80" (кофе, чёрный/зелёный чай, сок, морс, газировка, энергетик — 80% в воду),
+       - "alcohol_0" (алкоголь — 0% в воду),
+       - "none" (напитка нет),
+     * "hydrationMl": целое число вклада в воду (100% / 80% / 0% от drinkVolumeMl);
    - если пользователь приложил текстовое уточнение состава — ОБЯЗАТЕЛЬНО учти его.
 4. Если это "order_screenshot" (скриншот заказа, корзины или чека):
    - верни "isEdible": true, "inputKind": "order_screenshot", "rejectionReason": "";
@@ -501,6 +535,14 @@ function sanitizeOrderItems(rawItems: unknown): RecognizedOrderItem[] {
         ? rec.portionLabel.trim().slice(0, 40)
         : undefined;
 
+    const itemHydration = computeLiquidEntryHydration({
+      name,
+      unit,
+      amount: grams,
+      kcal,
+      explicitCategory: isValidDrinkCategory(rec.drinkCategory) ? rec.drinkCategory : undefined,
+    });
+
     out.push({
       id: `ord-${i}-${Date.now().toString(36)}`,
       name,
@@ -512,6 +554,9 @@ function sanitizeOrderItems(rawItems: unknown): RecognizedOrderItem[] {
       protein,
       fat,
       carbs,
+      drinkCategory:
+        itemHydration.drinkCategory !== 'none' ? itemHydration.drinkCategory : undefined,
+      hydrationMl: itemHydration.hydrationMl > 0 ? itemHydration.hydrationMl : undefined,
     });
     if (out.length >= 20) break;
   }
@@ -601,11 +646,24 @@ function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisRes
   }
 
   const grams = clampInt(raw.grams, 250, 10, 2500);
-  const protein = clampInt(raw.protein, 15, 0, 250);
-  const fat = clampInt(raw.fat, 12, 0, 250);
-  const carbs = clampInt(raw.carbs, 35, 0, 500);
+  const protein = clampInt(raw.protein, 0, 0, 250);
+  const fat = clampInt(raw.fat, 0, 0, 250);
+  const carbs = clampInt(raw.carbs, 0, 0, 500);
   const fallbackKcal = Math.round(protein * 4 + fat * 9 + carbs * 4);
   const kcal = clampInt(raw.kcal, fallbackKcal, 0, 4500);
+
+  const rawDrinkVol = clampInt(raw.drinkVolumeMl, 0, 0, 3000);
+  const rawDrinkName =
+    typeof raw.drinkName === 'string' && raw.drinkName.trim()
+      ? raw.drinkName.trim().slice(0, 64)
+      : undefined;
+  const hydration = resolveHydrationInfo({
+    dishName,
+    drinkVolumeMl: rawDrinkVol,
+    drinkName: rawDrinkName,
+    drinkCategory: raw.drinkCategory,
+    kcal,
+  });
 
   return {
     isEdible: true,
@@ -621,6 +679,11 @@ function sanitizePhotoResult(raw: Record<string, unknown>): FoodPhotoAnalysisRes
     confidence,
     note:
       typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
+    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+    drinkName: hydration.drinkName,
+    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+    isPureWater: hydration.isPureWater || undefined,
   };
 }
 
@@ -1002,6 +1065,13 @@ export async function analyzeFoodPhoto(
           carbs: { type: 'INTEGER' },
           confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
           note: { type: 'STRING' },
+          drinkVolumeMl: { type: 'INTEGER' },
+          drinkName: { type: 'STRING' },
+          drinkCategory: {
+            type: 'STRING',
+            enum: ['water', 'hydrating_100', 'moderate_80', 'alcohol_0', 'none'],
+          },
+          hydrationMl: { type: 'INTEGER' },
           orderItems: {
             type: 'ARRAY',
             items: {
@@ -1292,11 +1362,12 @@ const TWO_STEP_PHOTO_PROMPT = `${PHOTO_SYSTEM_PROMPT}
   * У каждого вопроса: id (латиницей), question (сверхкороткий русский вопрос 2–5 слов, до 38 символов, напр. «Как готовили?»), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 коротких чипа по 1–2 слова, до 22 символов, напр. «Чуть масла», isDefault: boolean).
   * Для "order_screenshot" верни "questions": [] и "ingredients": [].`;
 
-const TWO_STEP_TEXT_PROMPT = `Ты — точный нутрициолог. Пользователь вписал название блюда или короткое описание приёма пищи.
-1. Проверь съедобность: если это не еда, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 70 символов).
-2. Если это еда — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (пустая строка или сверхкороткая пометка до 60 символов).
-3. Разбери блюдо на 2–8 базовых ингредиентов в "ingredients" (name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной стандартной порции).
-4. Сформулируй 2–4 сжатых вопроса именно про это блюдо в "questions" (мясо/начинка, масло/готовка, соус/сахар, порция).
+const TWO_STEP_TEXT_PROMPT = `Ты — точный нутрициолог. Пользователь вписал название блюда, напитка или короткое описание приёма пищи.
+1. Проверь съедобность: если это не еда/напиток, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 70 символов). Чистая вода / чай / кофе — это валидный напиток ("isEdible": true).
+2. Если это еда или напиток — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (пустая строка или сверхкороткая пометка до 60 символов).
+3. Если есть напиток — заполни "drinkVolumeMl" (мл, 0 если нет), "drinkName", "drinkCategory" ("water" | "hydrating_100" | "moderate_80" | "alcohol_0" | "none") и "hydrationMl" (100% вода/молоко/кефир/протеин/гейнер/травяной чай/изотоник; 80% кофе/чёрный и зелёный чай/сок/морс/газировка/энергетик; 0% алкоголь).
+4. Разбери на 1–8 базовых ингредиентов в "ingredients" (name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной порции; для напитков ставь isLiquid: true и объём в мл в grams).
+5. Сформулируй 2–4 сжатых вопроса именно про это блюдо/напиток в "questions" (мясо/начинка, масло/готовка, соус/сахар, объём кружки/бутылки, порция).
    У каждого вопроса: id, question (2–5 слов, до 38 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 чипа по 1–2 слова, до 22 символов, isDefault: boolean).
 Верни СТРОГО валидный JSON без markdown-обёрток.`;
 
@@ -1612,6 +1683,13 @@ export async function analyzeFoodPhotoInitial(
         carbs: { type: 'INTEGER' },
         confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
         note: { type: 'STRING' },
+        drinkVolumeMl: { type: 'INTEGER' },
+        drinkName: { type: 'STRING' },
+        drinkCategory: {
+          type: 'STRING',
+          enum: ['water', 'hydrating_100', 'moderate_80', 'alcohol_0', 'none'],
+        },
+        hydrationMl: { type: 'INTEGER' },
         orderItems: {
           type: 'ARRAY',
           items: {
@@ -1698,6 +1776,14 @@ export async function analyzeFoodPhotoInitial(
   });
   const sums = sumIngredientsBreakdown(ingredientsBreakdown);
   const questions = sanitizeQuestions(raw.questions);
+  const hydration = resolveHydrationInfo({
+    dishName: base.dishName,
+    drinkVolumeMl: base.drinkVolumeMl,
+    drinkName: base.drinkName,
+    drinkCategory: base.drinkCategory,
+    kcal: sums.kcal,
+    ingredients: ingredientsBreakdown,
+  });
 
   return {
     ...base,
@@ -1709,6 +1795,11 @@ export async function analyzeFoodPhotoInitial(
     protein: sums.protein,
     fat: sums.fat,
     carbs: sums.carbs,
+    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+    drinkName: hydration.drinkName,
+    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+    isPureWater: hydration.isPureWater || undefined,
     elapsedMs,
   };
 }
@@ -1738,6 +1829,13 @@ export async function analyzeFoodTextInitial(
         dishName: { type: 'STRING' },
         confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
         note: { type: 'STRING' },
+        drinkVolumeMl: { type: 'INTEGER' },
+        drinkName: { type: 'STRING' },
+        drinkCategory: {
+          type: 'STRING',
+          enum: ['water', 'hydrating_100', 'moderate_80', 'alcohol_0', 'none'],
+        },
+        hydrationMl: { type: 'INTEGER' },
         ingredients: BREAKDOWN_ITEMS_SCHEMA,
         questions: INITIAL_QUESTIONS_SCHEMA,
       },
@@ -1777,6 +1875,17 @@ export async function analyzeFoodTextInitial(
   const confRaw = String(raw.confidence ?? '').toLowerCase();
   const confidence: 'high' | 'medium' | 'low' =
     confRaw === 'high' || confRaw === 'low' ? confRaw : 'medium';
+  const hydration = resolveHydrationInfo({
+    dishName,
+    drinkVolumeMl: clampInt(raw.drinkVolumeMl, 0, 0, 3000),
+    drinkName:
+      typeof raw.drinkName === 'string' && raw.drinkName.trim()
+        ? raw.drinkName.trim().slice(0, 64)
+        : undefined,
+    drinkCategory: raw.drinkCategory,
+    kcal: sums.kcal,
+    ingredients: ingredientsBreakdown,
+  });
 
   return {
     isEdible: true,
@@ -1793,6 +1902,11 @@ export async function analyzeFoodTextInitial(
     confidence,
     note:
       typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
+    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+    drinkName: hydration.drinkName,
+    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+    isPureWater: hydration.isPureWater || undefined,
   };
 }
 
@@ -1900,14 +2014,55 @@ export function buildLocalFallbackBreakdown(params: {
     );
   }
 
+  // Если пользователь уточнил конкретный объём напитка (например «400 мл» или «0,5 л») — пересчитываем жидкий компонент
+  const mlMatch = answersText.match(/(?<![а-яёa-z0-9])(\d{2,4})\s*(?:мл|ml)(?![а-яёa-z0-9])/i);
+  const literMatch = answersText.match(
+    /(?<![а-яёa-z0-9])([0-2][.,]\d{1,2})\s*(?:л|l)(?![а-яёa-z0-9])/i,
+  );
+  const explicitVolumeMl = mlMatch
+    ? Math.max(30, Math.min(2500, Number.parseInt(mlMatch[1], 10)))
+    : literMatch
+      ? Math.max(
+          50,
+          Math.min(2500, Math.round(Number.parseFloat(literMatch[1].replace(',', '.')) * 1000)),
+        )
+      : null;
+
+  if (explicitVolumeMl !== null) {
+    const liquidIdx = items.findIndex((it) => it.isLiquid);
+    if (liquidIdx >= 0) {
+      const target = items[liquidIdx];
+      const mult = explicitVolumeMl / Math.max(1, target.grams);
+      items[liquidIdx] = withPer100({
+        ...target,
+        grams: explicitVolumeMl,
+        kcal: Math.round(target.kcal * mult),
+        protein: Math.round(target.protein * mult * 10) / 10,
+        fat: Math.round(target.fat * mult * 10) / 10,
+        carbs: Math.round(target.carbs * mult * 10) / 10,
+      });
+    }
+  }
+
   const safeItems = items.length > 0 ? items : params.baseIngredients;
   const sums = sumIngredientsBreakdown(safeItems);
+  const hydration = resolveHydrationInfo({
+    dishName: params.dishName,
+    drinkVolumeMl: explicitVolumeMl ?? undefined,
+    kcal: sums.kcal,
+    ingredients: safeItems,
+  });
   return {
     dishName: params.dishName,
     note: undefined,
     confidence: 'medium',
     ingredientsBreakdown: safeItems,
     ...sums,
+    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+    drinkName: hydration.drinkName,
+    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+    isPureWater: hydration.isPureWater || undefined,
     usedFallback: true,
   };
 }
@@ -1943,7 +2098,8 @@ ${answersText || '- Без дополнительных ответов'}${noteLi
 
 Правила:
 - Скорректируй граммы и КБЖУ существующих строк, добавь скрытое масло, соусы, сыр или сахар, если пользователь их отметил, и убери то, чего нет.
-- Верни итоговое аккуратное название "dishName", короткий "note" (до 100 символов), "confidence" ("high" | "medium" | "low") и точный массив "ingredients" (2–12 строк: name, grams, isLiquid, kcal, protein, fat, carbs).
+- Если в блюде есть напиток и пользователь уточнил объём кружки/бутылки/стакана — обязательно пересчитай его объём (grams с isLiquid: true) и обнови "drinkVolumeMl", "drinkName", "drinkCategory" ("water" | "hydrating_100" | "moderate_80" | "alcohol_0" | "none") и "hydrationMl" (100% вода/молоко/кефир/протеин/гейнер/травяной чай/изотоник; 80% кофе/чёрный и зелёный чай/сок/морс/газировка/энергетик; 0% алкоголь).
+- Верни итоговое аккуратное название "dishName", короткий "note" (до 100 символов), "confidence" ("high" | "medium" | "low") и точный массив "ingredients" (1–12 строк: name, grams, isLiquid, kcal, protein, fat, carbs).
 - Верни СТРОГО валидный JSON без markdown.`;
 
   const parts: Record<string, unknown>[] = [{ text: prompt }];
@@ -1959,6 +2115,13 @@ ${answersText || '- Без дополнительных ответов'}${noteLi
         dishName: { type: 'STRING' },
         note: { type: 'STRING' },
         confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+        drinkVolumeMl: { type: 'INTEGER' },
+        drinkName: { type: 'STRING' },
+        drinkCategory: {
+          type: 'STRING',
+          enum: ['water', 'hydrating_100', 'moderate_80', 'alcohol_0', 'none'],
+        },
+        hydrationMl: { type: 'INTEGER' },
         ingredients: BREAKDOWN_ITEMS_SCHEMA,
       },
       required: ['dishName', 'confidence', 'ingredients'],
@@ -1980,6 +2143,17 @@ ${answersText || '- Без дополнительных ответов'}${noteLi
   const confRaw = String(raw.confidence ?? '').toLowerCase();
   const confidence: 'high' | 'medium' | 'low' =
     confRaw === 'high' || confRaw === 'low' ? confRaw : 'high';
+  const hydration = resolveHydrationInfo({
+    dishName,
+    drinkVolumeMl: clampInt(raw.drinkVolumeMl, 0, 0, 3000),
+    drinkName:
+      typeof raw.drinkName === 'string' && raw.drinkName.trim()
+        ? raw.drinkName.trim().slice(0, 64)
+        : undefined,
+    drinkCategory: raw.drinkCategory,
+    kcal: sums.kcal,
+    ingredients: ingredientsBreakdown,
+  });
 
   return {
     dishName,
@@ -1988,6 +2162,11 @@ ${answersText || '- Без дополнительных ответов'}${noteLi
     confidence,
     ingredientsBreakdown,
     ...sums,
+    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+    drinkName: hydration.drinkName,
+    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+    isPureWater: hydration.isPureWater || undefined,
     usedFallback: false,
   };
 }

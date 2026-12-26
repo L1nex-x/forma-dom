@@ -696,6 +696,12 @@ function normalizeFreeFoodEntries(raw: unknown): FreeFoodEntry[] {
         obj.confidence === 'high' || obj.confidence === 'medium' || obj.confidence === 'low'
           ? obj.confidence
           : undefined,
+      hydrationMl:
+        typeof obj.hydrationMl === 'number' &&
+        Number.isFinite(obj.hydrationMl) &&
+        obj.hydrationMl > 0
+          ? Math.max(0, Math.min(3000, Math.round(obj.hydrationMl)))
+          : undefined,
     });
   }
   return entries;

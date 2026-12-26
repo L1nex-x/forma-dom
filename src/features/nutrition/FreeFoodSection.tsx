@@ -23,6 +23,7 @@ import { useApp } from '../../context/AppContext';
 import type { FoodDbItem } from '../../data/foodDatabase';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type { FreeFoodEntry } from '../../types/app';
 import {
   computeFoodMacros,
@@ -173,6 +174,11 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
                 Этикетка
               </span>
             )}
+            {entry.hydrationMl && entry.hydrationMl > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-water-soft px-2 py-0.5 metric-inline text-[10px] font-bold text-water-bright">
+                <WaterDropIcon className="h-2.5 w-2.5 text-water" />+{entry.hydrationMl} мл
+              </span>
+            )}
           </div>
           <p className="mt-0.5 metric-inline text-[11px] text-ink-muted">
             {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
@@ -273,6 +279,7 @@ export function FreeFoodSection({
   const {
     state,
     todayLog,
+    addWater,
     addFreeFoodEntries,
     updateFreeFoodEntryGrams,
     removeFreeFoodEntry,
@@ -1349,6 +1356,17 @@ export function FreeFoodSection({
             onSaved={(entry, e) => {
               addFreeFoodEntries([entry]);
               emitParticlesFromEvent(e, 'meal');
+              if (entry.hydrationMl && entry.hydrationMl > 0) {
+                emitParticlesFromEvent(e, 'water');
+              }
+              setClarifyOpen(false);
+              setClarifyInitial(null);
+              setRawInput('');
+              setDrafts([]);
+            }}
+            onAddWaterOnly={(ml, e) => {
+              addWater(ml);
+              emitParticlesFromEvent(e, 'water');
               setClarifyOpen(false);
               setClarifyInitial(null);
               setRawInput('');

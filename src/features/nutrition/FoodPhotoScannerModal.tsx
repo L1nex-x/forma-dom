@@ -21,6 +21,7 @@ import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { SegmentedControl } from '../../design-system/SegmentedControl';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type { FreeFoodEntry } from '../../types/app';
 import { findDislikedFoodHitsInText } from '../../utils/dislikedFoodsMatcher';
 import {
@@ -35,7 +36,13 @@ import {
   isAbortError,
   type RecognizedOrderItem,
 } from '../../utils/foodVision';
+import {
+  computeLiquidEntryHydration,
+  type DrinkCategory,
+  getDrinkCategoryShortLabel,
+} from '../../utils/hydration';
 import { saveProductsToCache } from '../../utils/onlineFoodSearch';
+import { DrinkHydrationPill } from './DrinkHydrationPill';
 import { FoodClarificationSheet } from './FoodClarificationSheet';
 
 interface OrderDraftItem {
@@ -48,6 +55,7 @@ interface OrderDraftItem {
   baseProtein: number;
   baseFat: number;
   baseCarbs: number;
+  drinkCategory?: DrinkCategory;
   selected: boolean;
   multiplier: number;
   gramsOverride: number | null;
@@ -85,6 +93,7 @@ function buildOrderDrafts(items: RecognizedOrderItem[]): OrderDraftItem[] {
       baseProtein: it.protein,
       baseFat: it.fat,
       baseCarbs: it.carbs,
+      drinkCategory: it.drinkCategory,
       selected: true,
       multiplier: it.qty,
       gramsOverride: null,
@@ -123,7 +132,7 @@ export function FoodPhotoScannerModal({
   onClose,
   onSaved,
 }: FoodPhotoScannerModalProps) {
-  const { state, addFreeFoodEntries } = useApp();
+  const { state, addFreeFoodEntries, addWater } = useApp();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -161,6 +170,10 @@ export function FoodPhotoScannerModal({
   const [dishName, setDishName] = useState('');
   const [labelAmount, setLabelAmount] = useState(100);
   const [labelAmountText, setLabelAmountText] = useState('100');
+  const [orderIncludeWater, setOrderIncludeWater] = useState(true);
+  const [orderWaterOverrideMl, setOrderWaterOverrideMl] = useState<number | null>(null);
+  const [labelIncludeWater, setLabelIncludeWater] = useState(true);
+  const [labelWaterOverrideMl, setLabelWaterOverrideMl] = useState<number | null>(null);
 
   const stopCameraStream = useCallback(() => {
     const activeStream = streamRef.current;
@@ -269,6 +282,8 @@ export function FoodPhotoScannerModal({
             const safeAmt = Math.max(10, Math.min(2000, initialAmt));
             setLabelAmount(safeAmt);
             setLabelAmountText(String(safeAmt));
+            setLabelIncludeWater(true);
+            setLabelWaterOverrideMl(null);
           }
           setStatus('ready');
         } else {
@@ -283,6 +298,8 @@ export function FoodPhotoScannerModal({
               analyzed.orderItems.length > 0
             ) {
               setOrderDrafts(buildOrderDrafts(analyzed.orderItems));
+              setOrderIncludeWater(true);
+              setOrderWaterOverrideMl(null);
             }
           }
           setStatus('ready');
@@ -482,7 +499,46 @@ export function FoodPhotoScannerModal({
     const parsed = Number.parseInt(digits, 10);
     if (Number.isFinite(parsed) && parsed > 0) {
       setLabelAmount(Math.max(5, Math.min(3000, parsed)));
+      setLabelWaterOverrideMl(null);
     }
+  };
+
+  const labelHydration = useMemo(() => {
+    if (!labelResult?.isLabel || labelResult.unit !== 'ml') {
+      return {
+        drinkVolumeMl: 0,
+        drinkCategory: 'none' as const,
+        hydrationMl: 0,
+        isPureWater: false,
+      };
+    }
+    return computeLiquidEntryHydration({
+      name: dishName.trim() || labelResult.productName,
+      unit: 'ml',
+      amount: labelAmount,
+      kcal: labelScaled.kcal,
+    });
+  }, [dishName, labelAmount, labelResult, labelScaled.kcal]);
+
+  const activeLabelWaterMl =
+    labelIncludeWater && labelHydration.hydrationMl > 0
+      ? (labelWaterOverrideMl ?? labelHydration.hydrationMl)
+      : 0;
+
+  const handleSaveWaterOnly = (ml: number, e: React.MouseEvent<HTMLButtonElement>) => {
+    const safeMl = Math.max(10, Math.min(3000, Math.round(ml)));
+    addWater(safeMl);
+    emitParticlesFromEvent(e, 'water');
+    stopCameraStream();
+    setPhoto(null);
+    setResult(null);
+    setOrderDrafts([]);
+    setCompositionText('');
+    setCompositionOpen(false);
+    setLabelResult(null);
+    setStatus('camera');
+    onSaved?.();
+    onClose();
   };
 
   const handleConfirmAddLabel = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -494,12 +550,14 @@ export function FoodPhotoScannerModal({
       {
         name: finalName,
         grams: labelAmount,
+        isLiquid: labelResult.unit === 'ml',
         unitSummary: `${labelAmount} ${unitLabel}`,
         kcal: labelScaled.kcal,
         protein: labelScaled.protein,
         fat: labelScaled.fat,
         carbs: labelScaled.carbs,
         source: 'label',
+        hydrationMl: activeLabelWaterMl > 0 ? activeLabelWaterMl : undefined,
       },
     ]);
 
@@ -525,7 +583,7 @@ export function FoodPhotoScannerModal({
       },
     ]);
 
-    emitParticlesFromEvent(e, 'meal');
+    emitParticlesFromEvent(e, activeLabelWaterMl > 0 ? 'water' : 'meal');
     stopCameraStream();
     setPhoto(null);
     setLabelResult(null);
@@ -540,6 +598,9 @@ export function FoodPhotoScannerModal({
   ) => {
     addFreeFoodEntries([entry]);
     emitParticlesFromEvent(e, 'meal');
+    if (entry.hydrationMl && entry.hydrationMl > 0) {
+      emitParticlesFromEvent(e, 'water');
+    }
     stopCameraStream();
     setPhoto(null);
     setResult(null);
@@ -565,25 +626,45 @@ export function FoodPhotoScannerModal({
     let protein = 0;
     let fat = 0;
     let carbs = 0;
+    let hydrationMl = 0;
+    const drinkNames: string[] = [];
     for (const d of orderDrafts) {
       if (!d.selected) continue;
       const m = computeOrderDraftMetrics(d);
+      const h = computeLiquidEntryHydration({
+        name: d.name,
+        unit: d.unit,
+        amount: m.grams,
+        kcal: m.kcal,
+        explicitCategory: d.drinkCategory,
+      });
       selectedCount += 1;
       kcal += m.kcal;
       protein += m.protein;
       fat += m.fat;
       carbs += m.carbs;
+      if (h.hydrationMl > 0) {
+        hydrationMl += h.hydrationMl;
+        drinkNames.push(d.name);
+      }
     }
-    return { selectedCount, kcal, protein, fat, carbs };
+    return { selectedCount, kcal, protein, fat, carbs, hydrationMl, drinkNames };
   }, [orderDrafts]);
 
+  const activeOrderWaterMl =
+    orderIncludeWater && orderTotals.hydrationMl > 0
+      ? (orderWaterOverrideMl ?? orderTotals.hydrationMl)
+      : 0;
+
   const toggleOrderItemSelected = (id: string) => {
+    setOrderWaterOverrideMl(null);
     setOrderDrafts((prev) =>
       prev.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item)),
     );
   };
 
   const setOrderItemMultiplier = (id: string, mult: number) => {
+    setOrderWaterOverrideMl(null);
     setOrderDrafts((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
@@ -609,6 +690,7 @@ export function FoodPhotoScannerModal({
 
   const updateOrderItemGrams = (id: string, rawStr: string) => {
     const digits = rawStr.replace(/[^\d]/g, '').slice(0, 4);
+    setOrderWaterOverrideMl(null);
     setOrderDrafts((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
@@ -629,10 +711,23 @@ export function FoodPhotoScannerModal({
   const handleConfirmAddOrder = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!result?.isEdible || orderTotals.selectedCount === 0) return;
     const merchantPrefix = result.merchantName ? `${result.merchantName}: ` : '';
+    const waterScale =
+      activeOrderWaterMl > 0 && orderTotals.hydrationMl > 0
+        ? activeOrderWaterMl / orderTotals.hydrationMl
+        : 0;
     const entries = orderDrafts
       .filter((d) => d.selected)
       .map((d) => {
         const m = computeOrderDraftMetrics(d);
+        const h = computeLiquidEntryHydration({
+          name: d.name,
+          unit: d.unit,
+          amount: m.grams,
+          kcal: m.kcal,
+          explicitCategory: d.drinkCategory,
+        });
+        const entryHydrationMl =
+          waterScale > 0 && h.hydrationMl > 0 ? Math.round(h.hydrationMl * waterScale) : undefined;
         const unitLabel = d.unit === 'ml' ? 'мл' : 'г';
         const multLabel =
           d.gramsOverride === null && d.multiplier !== 1
@@ -641,6 +736,7 @@ export function FoodPhotoScannerModal({
         return {
           name: `${merchantPrefix}${d.name}${multLabel}`,
           grams: m.grams,
+          isLiquid: d.unit === 'ml',
           unitSummary: `${m.grams} ${unitLabel}`,
           kcal: m.kcal,
           protein: m.protein,
@@ -648,12 +744,16 @@ export function FoodPhotoScannerModal({
           carbs: m.carbs,
           source: 'photo' as const,
           confidence: result.confidence,
+          hydrationMl: entryHydrationMl && entryHydrationMl > 0 ? entryHydrationMl : undefined,
         };
       });
 
     if (entries.length === 0) return;
     addFreeFoodEntries(entries);
     emitParticlesFromEvent(e, 'meal');
+    if (activeOrderWaterMl > 0) {
+      emitParticlesFromEvent(e, 'water');
+    }
     stopCameraStream();
     setPhoto(null);
     setResult(null);
@@ -1270,14 +1370,29 @@ export function FoodPhotoScannerModal({
 
               {result.note && <p className="text-[11px] text-ink-subtle">{result.note}</p>}
 
+              {orderTotals.hydrationMl > 0 && (
+                <DrinkHydrationPill
+                  enabled={orderIncludeWater}
+                  hydrationMl={orderWaterOverrideMl ?? orderTotals.hydrationMl}
+                  detailLabel={
+                    orderTotals.drinkNames.length > 0
+                      ? orderTotals.drinkNames.slice(0, 2).join(', ')
+                      : 'Напитки из заказа'
+                  }
+                  onToggle={() => setOrderIncludeWater((v) => !v)}
+                  onChangeMl={(nextMl) => setOrderWaterOverrideMl(nextMl)}
+                />
+              )}
+
               <button
                 type="button"
                 disabled={orderTotals.selectedCount === 0}
                 onClick={handleConfirmAddOrder}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold disabled:opacity-45"
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-display text-[16.5px] font-bold tracking-[0.02em] uppercase disabled:opacity-45"
               >
                 <Check className="h-4 w-4 stroke-[2.6]" />
                 Записать ({orderTotals.selectedCount}) · +{orderTotals.kcal} ккал
+                {activeOrderWaterMl > 0 ? ` · +${activeOrderWaterMl} мл` : ''}
               </button>
             </div>
           )}
@@ -1289,6 +1404,7 @@ export function FoodPhotoScannerModal({
               photo={photo}
               source="photo"
               onSaved={handleSavedClarifiedDish}
+              onAddWaterOnly={handleSaveWaterOnly}
               onRetake={handleRetake}
               onGallery={() => galleryInputRef.current?.click()}
             />
@@ -1450,6 +1566,7 @@ export function FoodPhotoScannerModal({
                           onClick={() => {
                             setLabelAmount(preset.amount);
                             setLabelAmountText(String(preset.amount));
+                            setLabelWaterOverrideMl(null);
                           }}
                           className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition-transform duration-100 active:scale-[0.95] ${
                             active
@@ -1465,14 +1582,47 @@ export function FoodPhotoScannerModal({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={handleConfirmAddLabel}
-                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold"
-              >
-                <Check className="h-4 w-4 stroke-[2.6]" />
-                Записать · +{labelScaled.kcal} ккал
-              </button>
+              {labelHydration.hydrationMl > 0 && (
+                <DrinkHydrationPill
+                  enabled={labelIncludeWater}
+                  hydrationMl={labelWaterOverrideMl ?? labelHydration.hydrationMl}
+                  detailLabel={`${getDrinkCategoryShortLabel(labelHydration.drinkCategory)} от ${labelAmount} мл`}
+                  onToggle={() => setLabelIncludeWater((v) => !v)}
+                  onChangeMl={(nextMl) => setLabelWaterOverrideMl(nextMl)}
+                />
+              )}
+
+              {labelHydration.isPureWater && labelScaled.kcal <= 5 ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={(e) =>
+                      handleSaveWaterOnly(labelWaterOverrideMl ?? labelHydration.hydrationMl, e)
+                    }
+                    className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-water px-5 font-display text-[16.5px] font-bold tracking-[0.02em] text-water-on uppercase"
+                  >
+                    <WaterDropIcon className="h-4.5 w-4.5" />
+                    Добавить +{labelWaterOverrideMl ?? labelHydration.hydrationMl} мл в воду
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmAddLabel}
+                    className="btn-outline flex min-h-10 w-full items-center justify-center rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
+                  >
+                    Также записать в дневник питания (0 ккал)
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleConfirmAddLabel}
+                  className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-display text-[16.5px] font-bold tracking-[0.02em] uppercase"
+                >
+                  <Check className="h-4 w-4 stroke-[2.6]" />
+                  Записать · +{labelScaled.kcal} ккал
+                  {activeLabelWaterMl > 0 ? ` · +${activeLabelWaterMl} мл` : ''}
+                </button>
+              )}
             </div>
           )}
         </div>

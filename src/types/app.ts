@@ -534,6 +534,8 @@ export interface FreeFoodEntry {
   clarificationNote?: string;
   /** Уровень уверенности модели */
   confidence?: 'high' | 'medium' | 'low';
+  /** Вклад напитка из этой записи в дневную воду в мл (v18+, опционально, откатывается при удалении) */
+  hydrationMl?: number;
 }
 
 export type SleepInputMethod = 'arc' | 'wheel' | 'quick';

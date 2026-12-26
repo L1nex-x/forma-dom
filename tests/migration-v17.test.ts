@@ -6,6 +6,13 @@ import {
   parseBackupJson,
 } from '../src/storage/storage';
 import {
+  classifyDrinkCategory,
+  computeDrinkHydrationMl,
+  computeLiquidEntryHydration,
+  resolveHydrationInfo,
+  rollbackWaterMl,
+} from '../src/utils/hydration';
+import {
   addNapToSleepLog,
   adjustSleepBoundary,
   buildSleepLog,
@@ -350,5 +357,158 @@ assert.equal(
   parsedV18.state?.supplements.find((s) => s.id === 'supp-custom-collagen')?.color,
   'plum',
 );
+
+// 9. Автоучёт напитков в воду (100% / 80% / 0%), опциональное поле hydrationMl и безопасный откат
+assert.equal(classifyDrinkCategory('Чистая вода'), 'water');
+assert.equal(classifyDrinkCategory('Минеральная вода Боржоми'), 'water');
+assert.equal(classifyDrinkCategory('Молоко 2,5%'), 'hydrating_100');
+assert.equal(classifyDrinkCategory('Кефир 1%'), 'hydrating_100');
+assert.equal(classifyDrinkCategory('Протеиновый коктейль'), 'hydrating_100');
+assert.equal(classifyDrinkCategory('Травяной чай с ромашкой'), 'hydrating_100');
+assert.equal(classifyDrinkCategory('Изотоник'), 'hydrating_100');
+
+assert.equal(classifyDrinkCategory('Капучино'), 'moderate_80');
+assert.equal(classifyDrinkCategory('Чёрный чай'), 'moderate_80');
+assert.equal(classifyDrinkCategory('Зелёный чай'), 'moderate_80');
+assert.equal(classifyDrinkCategory('Апельсиновый сок'), 'moderate_80');
+assert.equal(classifyDrinkCategory('Клюквенный морс'), 'moderate_80');
+assert.equal(classifyDrinkCategory('Добрый Кола'), 'moderate_80');
+assert.equal(classifyDrinkCategory('Энергетик'), 'moderate_80');
+
+assert.equal(classifyDrinkCategory('Пиво светлое'), 'alcohol_0');
+assert.equal(classifyDrinkCategory('Красное вино'), 'alcohol_0');
+assert.equal(classifyDrinkCategory('Оливковое масло'), 'none');
+assert.equal(classifyDrinkCategory('Сырный соус'), 'none');
+assert.equal(classifyDrinkCategory('Борщ со сметаной'), 'none');
+
+assert.equal(computeDrinkHydrationMl(300, 'water'), 300);
+assert.equal(computeDrinkHydrationMl(300, 'hydrating_100'), 300);
+assert.equal(computeDrinkHydrationMl(300, 'moderate_80'), 240);
+assert.equal(computeDrinkHydrationMl(500, 'alcohol_0'), 0);
+
+// Чистая вода 0 ккал распознаётся для прямого сохранения в воду
+const pureWaterInfo = resolveHydrationInfo({
+  dishName: 'Стакан воды',
+  drinkVolumeMl: 250,
+  drinkCategory: 'water',
+  kcal: 0,
+  ingredients: [
+    {
+      id: 'w1',
+      name: 'Вода питьевая',
+      grams: 250,
+      isLiquid: true,
+      kcal: 0,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+    },
+  ],
+});
+assert.equal(pureWaterInfo.isPureWater, true);
+assert.equal(pureWaterInfo.hydrationMl, 250);
+
+// Обед + напиток: гидратация считается по напитку и пересчитывается при изменении объёма
+const mealWithDrink = resolveHydrationInfo({
+  dishName: 'Сырники и латте',
+  kcal: 540,
+  ingredients: [
+    { id: 'f1', name: 'Сырники', grams: 200, kcal: 380, protein: 24, fat: 14, carbs: 36 },
+    {
+      id: 'd1',
+      name: 'Латте',
+      grams: 300,
+      isLiquid: true,
+      kcal: 160,
+      protein: 8,
+      fat: 6,
+      carbs: 18,
+    },
+  ],
+});
+assert.equal(mealWithDrink.isPureWater, false);
+assert.equal(mealWithDrink.hydrationMl, 240);
+
+// Защита от галлюцинации: алкоголь всегда даёт 0 мл, даже если модель прислала иную категорию
+const alcoholGuard = resolveHydrationInfo({
+  dishName: 'Пиво 0.5',
+  drinkVolumeMl: 500,
+  drinkCategory: 'hydrating_100',
+  kcal: 220,
+});
+assert.equal(alcoholGuard.drinkCategory, 'alcohol_0');
+assert.equal(alcoholGuard.hydrationMl, 0);
+
+// Позиция из чека / этикетки в мл
+const orderCola = computeLiquidEntryHydration({
+  name: 'Добрый Кола 0,4',
+  unit: 'ml',
+  amount: 400,
+  kcal: 168,
+});
+assert.equal(orderCola.hydrationMl, 320);
+
+// Безопасный откат воды при удалении записи питания (никогда не уходит в минус)
+assert.equal(rollbackWaterMl(1200, 240), 960);
+assert.equal(rollbackWaterMl(150, 300), 0);
+assert.equal(rollbackWaterMl(500, undefined), 500);
+
+// Обратная совместимость опционального поля hydrationMl в схеме v18
+const v18WithHydrationRaw = {
+  ...v18Raw,
+  dailyLogs: {
+    ...v18Raw.dailyLogs,
+    '2026-12-24': {
+      ...v18Raw.dailyLogs['2026-12-20']!,
+      waterMl: 1240,
+      freeFoodEntries: [
+        {
+          id: 'legacy-no-hydration',
+          name: 'Гречка с курицей',
+          grams: 350,
+          kcal: 490,
+          protein: 42,
+          fat: 11,
+          carbs: 54,
+          source: 'text' as const,
+        },
+        {
+          id: 'drink-with-hydration',
+          name: 'Капучино 300 мл',
+          grams: 300,
+          isLiquid: true,
+          kcal: 150,
+          protein: 7,
+          fat: 6,
+          carbs: 15,
+          source: 'photo' as const,
+          hydrationMl: 240,
+        },
+        {
+          id: 'invalid-negative-hydration',
+          name: 'Тестовый напиток',
+          grams: 200,
+          isLiquid: true,
+          kcal: 80,
+          protein: 1,
+          fat: 0,
+          carbs: 18,
+          source: 'photo' as const,
+          hydrationMl: -50,
+        },
+      ],
+    },
+  },
+};
+const parsedHydrationBackup = parseBackupJson(JSON.stringify(v18WithHydrationRaw));
+assert.equal(parsedHydrationBackup.error, undefined);
+assert.equal(parsedHydrationBackup.state?.schemaVersion, 18);
+const day24 = parsedHydrationBackup.state?.dailyLogs['2026-12-24'];
+assert.ok(day24);
+assert.equal(day24.freeFoodEntries.length, 3);
+assert.equal(day24.freeFoodEntries[0]?.hydrationMl, undefined);
+assert.equal(day24.freeFoodEntries[1]?.hydrationMl, 240);
+assert.equal(day24.freeFoodEntries[2]?.hydrationMl, undefined);
+assert.equal(rollbackWaterMl(day24.waterMl, day24.freeFoodEntries[1]?.hydrationMl), 1000);
 
 console.log('ALL_MIGRATION_V18_AND_SLEEP_MATH_TESTS_PASSED');

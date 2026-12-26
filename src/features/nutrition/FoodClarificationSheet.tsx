@@ -1,5 +1,6 @@
 import { AlertCircle, ArrowLeft, Check, Minus, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type {
   DishClarificationRecord,
   DishIngredientBreakdownItem,
@@ -13,17 +14,25 @@ import {
   refineFoodWithClarifications,
   sumIngredientsBreakdown,
 } from '../../utils/foodVision';
+import {
+  type DrinkCategory,
+  getDrinkCategoryShortLabel,
+  resolveHydrationInfo,
+} from '../../utils/hydration';
+import { DrinkHydrationPill } from './DrinkHydrationPill';
 
 interface FoodClarificationSheetProps {
   initialResult: FoodInitialAnalysisResult;
   photo?: CompressedPhoto | null;
   source: 'photo' | 'text';
   onSaved: (entry: Omit<FreeFoodEntry, 'id'>, e: React.MouseEvent<HTMLButtonElement>) => void;
+  onAddWaterOnly?: (ml: number, e: React.MouseEvent<HTMLButtonElement>) => void;
   onRetake?: () => void;
   onGallery?: () => void;
 }
 
 const PORTION_MULTIPLIERS = [0.75, 1, 1.25, 1.5] as const;
+const WATER_ONLY_PRESETS = [200, 250, 330, 500] as const;
 
 function rescaleIngredient(
   item: DishIngredientBreakdownItem,
@@ -60,10 +69,33 @@ export function FoodClarificationSheet({
   photo,
   source,
   onSaved,
+  onAddWaterOnly,
   onRetake,
   onGallery,
 }: FoodClarificationSheetProps) {
-  const [step, setStep] = useState<'questions' | 'refining' | 'breakdown'>('questions');
+  const initialPureWater = Boolean(
+    initialResult.isPureWater && initialResult.kcal <= 5 && (initialResult.drinkVolumeMl ?? 0) > 0,
+  );
+  const [step, setStep] = useState<'pure_water' | 'questions' | 'refining' | 'breakdown'>(
+    initialPureWater && onAddWaterOnly ? 'pure_water' : 'questions',
+  );
+  const [pureWaterMl, setPureWaterMl] = useState<number>(() =>
+    Math.max(50, Math.min(2500, initialResult.drinkVolumeMl ?? initialResult.grams ?? 250)),
+  );
+  const [pureWaterText, setPureWaterText] = useState<string>(() =>
+    String(Math.max(50, Math.min(2500, initialResult.drinkVolumeMl ?? initialResult.grams ?? 250))),
+  );
+  const [modelDrinkMeta, setModelDrinkMeta] = useState<{
+    drinkVolumeMl?: number;
+    drinkName?: string;
+    drinkCategory?: DrinkCategory;
+  }>(() => ({
+    drinkVolumeMl: initialResult.drinkVolumeMl,
+    drinkName: initialResult.drinkName,
+    drinkCategory: initialResult.drinkCategory,
+  }));
+  const [includeWater, setIncludeWater] = useState(true);
+  const [waterOverrideMl, setWaterOverrideMl] = useState<number | null>(null);
 
   // Предвыбираем варианты, отмеченные моделью как default (isDefault: true)
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string[]>>(() => {
@@ -151,6 +183,12 @@ export function FoodClarificationSheet({
       setNote(refined.note ?? '');
       setConfidence(refined.confidence);
       setItems(refined.ingredientsBreakdown);
+      setModelDrinkMeta({
+        drinkVolumeMl: refined.drinkVolumeMl,
+        drinkName: refined.drinkName,
+        drinkCategory: refined.drinkCategory,
+      });
+      setWaterOverrideMl(null);
       setStep('breakdown');
     } catch (err) {
       const fallback = buildLocalFallbackBreakdown({
@@ -163,6 +201,12 @@ export function FoodClarificationSheet({
       setNote(fallback.note ?? '');
       setConfidence('medium');
       setItems(fallback.ingredientsBreakdown);
+      setModelDrinkMeta({
+        drinkVolumeMl: fallback.drinkVolumeMl,
+        drinkName: fallback.drinkName,
+        drinkCategory: fallback.drinkCategory,
+      });
+      setWaterOverrideMl(null);
       setUsedFallback(true);
       setRefineError(formatFoodAiError(err, 'Нет связи с ИИ — посчитано локально.'));
       setStep('breakdown');
@@ -180,10 +224,43 @@ export function FoodClarificationSheet({
     };
   }, [items, scale]);
 
+  const liveHydration = useMemo(() => {
+    const scaledItems = items.map((it) =>
+      scale === 1 ? it : rescaleIngredient(it, it.grams * scale),
+    );
+    return resolveHydrationInfo({
+      dishName,
+      drinkVolumeMl: modelDrinkMeta.drinkVolumeMl
+        ? Math.round(modelDrinkMeta.drinkVolumeMl * scale)
+        : undefined,
+      drinkName: modelDrinkMeta.drinkName,
+      drinkCategory: modelDrinkMeta.drinkCategory,
+      kcal: totals.kcal,
+      ingredients: scaledItems,
+    });
+  }, [dishName, items, modelDrinkMeta, scale, totals.kcal]);
+
+  const activeWaterMl =
+    includeWater && liveHydration.hydrationMl > 0
+      ? (waterOverrideMl ?? liveHydration.hydrationMl)
+      : 0;
+
+  const hydrationDetailLabel = useMemo(() => {
+    if (liveHydration.hydrationMl <= 0) return undefined;
+    const pct = getDrinkCategoryShortLabel(liveHydration.drinkCategory);
+    const namePart = liveHydration.drinkName ? `${liveHydration.drinkName} · ` : '';
+    const volPart =
+      liveHydration.drinkVolumeMl > 0 && waterOverrideMl === null
+        ? `${pct} от ${liveHydration.drinkVolumeMl} мл`
+        : 'Свой объём в воду';
+    return `${namePart}${volPart}`;
+  }, [liveHydration, waterOverrideMl]);
+
   const handleNudgeRow = (id: string, delta: number) => {
     setItems((prev) =>
       prev.map((it) => (it.id === id ? rescaleIngredient(it, it.grams + delta) : it)),
     );
+    setWaterOverrideMl(null);
     setDraftTexts((prev) => {
       const next = { ...prev };
       delete next[id];
@@ -197,6 +274,7 @@ export function FoodClarificationSheet({
     const parsed = Number.parseInt(digits, 10);
     if (Number.isFinite(parsed) && parsed >= 1) {
       setItems((prev) => prev.map((it) => (it.id === id ? rescaleIngredient(it, parsed) : it)));
+      setWaterOverrideMl(null);
     }
   };
 
@@ -254,7 +332,8 @@ export function FoodClarificationSheet({
       {
         name: dishName.trim() || initialResult.dishName,
         grams: finalSums.grams,
-        unitSummary: `${finalSums.grams} г`,
+        isLiquid: scaledBreakdown.length === 1 && Boolean(scaledBreakdown[0]?.isLiquid),
+        unitSummary: `${finalSums.grams} ${scaledBreakdown.length === 1 && scaledBreakdown[0]?.isLiquid ? 'мл' : 'г'}`,
         kcal: finalSums.kcal,
         protein: finalSums.protein,
         fat: finalSums.fat,
@@ -265,10 +344,138 @@ export function FoodClarificationSheet({
         ingredientsBreakdown: scaledBreakdown,
         clarifications: clarifications.length > 0 ? clarifications : undefined,
         clarificationNote: noteTrimmed,
+        hydrationMl: activeWaterMl > 0 ? activeWaterMl : undefined,
       },
       e,
     );
   };
+
+  /* ==================== БЫСТРЫЙ СЦЕНАРИЙ: ЧИСТАЯ ВОДА (0 ККАЛ → СРАЗУ В ВОДУ) ==================== */
+  if (step === 'pure_water' && onAddWaterOnly) {
+    const setSafePureWater = (val: number) => {
+      const clamped = Math.max(25, Math.min(2500, Math.round(val)));
+      setPureWaterMl(clamped);
+      setPureWaterText(String(clamped));
+    };
+
+    const handlePureWaterTyping = (raw: string) => {
+      const digits = raw.replace(/[^\d]/g, '').slice(0, 4);
+      setPureWaterText(digits);
+      const parsed = Number.parseInt(digits, 10);
+      if (Number.isFinite(parsed) && parsed >= 10) {
+        setPureWaterMl(Math.min(2500, parsed));
+      }
+    };
+
+    return (
+      <div className="animate-reveal space-y-4">
+        <div className="surface-card flex items-center gap-3 rounded-[20px] p-3">
+          {photo ? (
+            <img
+              src={photo.previewDataUrl}
+              alt={dishName}
+              className="h-14 w-14 shrink-0 rounded-xl object-cover"
+            />
+          ) : (
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-water-soft text-water">
+              <WaterDropIcon className="h-6 w-6" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-[17px] font-bold text-ink">
+              {dishName || 'Чистая вода'}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-water-bright">
+              0 ккал · запишется прямо в воду
+            </p>
+          </div>
+          {(onRetake || onGallery) && (
+            <div className="flex shrink-0 flex-col items-end gap-1 text-[11px] font-semibold text-ink-muted">
+              {onRetake && (
+                <button type="button" onClick={onRetake} className="hover:text-ink">
+                  Переснять
+                </button>
+              )}
+              {onGallery && (
+                <button type="button" onClick={onGallery} className="hover:text-ink">
+                  Галерея
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-[22px] border border-water/35 bg-canvas p-4 text-center">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-water-bright uppercase">
+            <WaterDropIcon className="h-4 w-4 text-water" />
+            Объём воды
+          </div>
+          <label className="mt-2 flex items-baseline justify-center gap-1.5">
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={pureWaterText}
+              onChange={(e) => handlePureWaterTyping(e.target.value)}
+              onBlur={() => setPureWaterText(String(pureWaterMl))}
+              aria-label="Объём воды в миллилитрах"
+              className="metric-display w-28 border-b border-line-strong bg-transparent pb-1 text-center text-[42px] leading-none font-bold text-ink focus:border-water focus:outline-none"
+            />
+            <span className="metric-display text-[20px] font-semibold text-ink-muted">мл</span>
+          </label>
+
+          <div className="mt-4 grid grid-cols-4 gap-1.5">
+            {([-100, -50, 50, 100] as const).map((delta) => (
+              <button
+                key={delta}
+                type="button"
+                onClick={() => setSafePureWater(pureWaterMl + delta)}
+                className="btn-secondary min-h-9 rounded-xl metric-inline text-xs font-semibold"
+              >
+                {delta > 0 ? `+${delta}` : `−${Math.abs(delta)}`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5">
+          {WATER_ONLY_PRESETS.map((preset) => {
+            const active = pureWaterMl === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setSafePureWater(preset)}
+                className={`pressable min-h-9 rounded-full font-display text-[13.5px] font-semibold tabular-nums ${
+                  active ? 'btn-primary bg-water text-water-on' : 'btn-outline text-ink-muted'
+                }`}
+              >
+                {preset} мл
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="space-y-2 pt-1">
+          <button
+            type="button"
+            onClick={(e) => onAddWaterOnly(pureWaterMl, e)}
+            className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-water px-5 font-display text-[17px] font-bold tracking-[0.02em] text-water-on uppercase"
+          >
+            <Check className="h-4.5 w-4.5 stroke-[2.75]" />
+            Добавить +{pureWaterMl} мл в воду
+          </button>
+          <button
+            type="button"
+            onClick={() => setStep('breakdown')}
+            className="btn-outline flex min-h-10 w-full items-center justify-center rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
+          >
+            Открыть разбор и дневник питания
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   /* ==================== ШАГ 1: АВТОМАТИЧЕСКИЕ УТОЧНЯЮЩИЕ ВОПРОСЫ ==================== */
   if (step === 'questions') {
@@ -287,6 +494,12 @@ export function FoodClarificationSheet({
             <p className="mt-0.5 metric-inline text-xs text-ink-muted">
               ~{totals.kcal} ккал · Б {totals.protein} · Ж {totals.fat} · У {totals.carbs}
             </p>
+            {liveHydration.hydrationMl > 0 && (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-water-soft px-2 py-0.5 metric-inline text-[10.5px] font-semibold text-water-bright">
+                <WaterDropIcon className="h-3 w-3 text-water" />+{liveHydration.hydrationMl} мл в
+                воду
+              </span>
+            )}
           </div>
           {(onRetake || onGallery) && (
             <div className="flex shrink-0 flex-col items-end gap-1 text-[11px] font-semibold text-ink-muted">
@@ -481,7 +694,10 @@ export function FoodClarificationSheet({
             <button
               key={m}
               type="button"
-              onClick={() => setScale(m)}
+              onClick={() => {
+                setScale(m);
+                setWaterOverrideMl(null);
+              }}
               className={`min-h-9 rounded-full font-display text-[13.5px] font-semibold tabular-nums ${
                 active ? 'btn-primary bg-accent text-accent-on' : 'btn-outline text-ink-muted'
               }`}
@@ -654,14 +870,45 @@ export function FoodClarificationSheet({
 
       {note && <p className="text-[11px] text-ink-subtle">{note}</p>}
 
-      <button
-        type="button"
-        onClick={handleSaveEntry}
-        className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
-      >
-        <Check className="h-4 w-4 stroke-[2.6]" />
-        Записать · +{totals.kcal} ккал
-      </button>
+      {liveHydration.hydrationMl > 0 && (
+        <DrinkHydrationPill
+          enabled={includeWater}
+          hydrationMl={waterOverrideMl ?? liveHydration.hydrationMl}
+          detailLabel={hydrationDetailLabel}
+          onToggle={() => setIncludeWater((v) => !v)}
+          onChangeMl={(nextMl) => setWaterOverrideMl(nextMl)}
+        />
+      )}
+
+      {liveHydration.isPureWater && totals.kcal <= 5 && onAddWaterOnly ? (
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={(e) => onAddWaterOnly(waterOverrideMl ?? liveHydration.hydrationMl, e)}
+            className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-water px-4 font-display text-[16.5px] font-bold tracking-[0.02em] text-water-on uppercase"
+          >
+            <WaterDropIcon className="h-4 w-4" />
+            Добавить +{waterOverrideMl ?? liveHydration.hydrationMl} мл в воду
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveEntry}
+            className="btn-outline flex min-h-10 w-full items-center justify-center rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
+          >
+            Также записать в дневник питания (0 ккал)
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={handleSaveEntry}
+          className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 font-display text-[16.5px] font-bold tracking-[0.02em] uppercase"
+        >
+          <Check className="h-4 w-4 stroke-[2.6]" />
+          Записать · +{totals.kcal} ккал
+          {activeWaterMl > 0 ? ` · +${activeWaterMl} мл` : ''}
+        </button>
+      )}
     </div>
   );
 }

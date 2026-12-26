@@ -114,7 +114,7 @@ function WheelColumn({ items, selected, ariaLabel, vibrationEnabled, onSelect }:
     <fieldset
       ref={scrollerRef}
       aria-label={ariaLabel}
-      className="no-scrollbar m-0 h-[156px] min-w-0 overflow-y-auto border-0 px-0 py-[58px]"
+      className="no-scrollbar m-0 h-[148px] min-w-0 overflow-y-auto border-0 px-0 py-[54px]"
       style={{ scrollSnapType: 'y mandatory', overscrollBehavior: 'contain' }}
     >
       {items.map((val) => {
@@ -127,8 +127,8 @@ function WheelColumn({ items, selected, ariaLabel, vibrationEnabled, onSelect }:
             onClick={() => handleRowTap(val)}
             className={`flex h-[40px] w-full items-center justify-center metric-display transition-opacity duration-100 ${
               active
-                ? 'text-[24px] font-bold text-ink opacity-100'
-                : 'text-[17px] text-ink-subtle opacity-50'
+                ? 'text-[26px] font-bold text-ink opacity-100'
+                : 'text-[17px] font-medium text-ink-muted opacity-40'
             }`}
             style={{ scrollSnapAlign: 'center' }}
           >
@@ -143,18 +143,21 @@ function WheelColumn({ items, selected, ariaLabel, vibrationEnabled, onSelect }:
 interface SleepTimeWheelPickerProps {
   /** Текущее время в формате HH:MM */
   value: string;
+  /** Цветовой акцент центральной фокусной полосы (Лёг = sleep, Встал = accent) */
+  accentTone?: 'sleep' | 'accent';
   vibrationEnabled?: boolean;
   onChange: (hhmm: string) => void;
 }
 
 /**
  * Плавный 120 Гц встроенный барабан выбора времени (часы 00–23, минуты 00–55 с шагом 5):
- * — нулевой системный <input type="time">;
+ * — без нативного системного time-пикера;
  * — мгновенная фиксация через CSS scroll-snap + scrollsnapchange с rAF-фоллбэком;
- * — 0 blur, 0 layout-анимаций, мягкие маски краёв градиентом.
+ * — 0 blur, 0 layout-анимаций, чистое затухание кромок градиентом под активную тему.
  */
 export function SleepTimeWheelPicker({
   value,
+  accentTone = 'sleep',
   vibrationEnabled = true,
   onChange,
 }: SleepTimeWheelPickerProps) {
@@ -169,47 +172,66 @@ export function SleepTimeWheelPicker({
     onChange(`${hh}:${mm}`);
   };
 
-  return (
-    <div className="relative mx-auto max-w-[236px] overflow-hidden">
-      {/* Центральная полоса активного значения (чистая поверхность, без blur) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-1/2 h-[42px] -translate-y-1/2 rounded-2xl bg-surface-raised"
-      />
+  const focusBandBorder = accentTone === 'accent' ? 'border-accent/45' : 'border-sleep/45';
+  const focusStripeColor = accentTone === 'accent' ? 'bg-accent' : 'bg-sleep';
+  const colonColor = accentTone === 'accent' ? 'text-accent-bright' : 'text-sleep-bright';
 
-      <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center">
-        <WheelColumn
-          items={HOURS}
-          selected={rawH}
-          ariaLabel="Часы"
-          vibrationEnabled={vibrationEnabled}
-          onSelect={(h) => emitTime(h, snappedM)}
-        />
-        <span className="metric-display px-1 text-[22px] font-bold text-ink-muted">:</span>
-        <WheelColumn
-          items={MINUTES}
-          selected={snappedM}
-          ariaLabel="Минуты"
-          vibrationEnabled={vibrationEnabled}
-          onSelect={(m) => emitTime(rawH, m)}
-        />
+  return (
+    <div className="mx-auto max-w-[260px]">
+      <div className="mb-1 grid grid-cols-[1fr_16px_1fr] text-center text-[10px] font-semibold tracking-[0.12em] text-ink-subtle uppercase">
+        <span>Часы</span>
+        <span aria-hidden="true" />
+        <span>Минуты</span>
       </div>
 
-      {/* Плавное затухание верхней и нижней кромок барабана (чистый градиент, 0 blur) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-20 h-11"
-        style={{
-          background: 'linear-gradient(to bottom, var(--bg-canvas) 14%, transparent 100%)',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-11"
-        style={{
-          background: 'linear-gradient(to top, var(--bg-canvas) 14%, transparent 100%)',
-        }}
-      />
+      <div className="relative overflow-hidden">
+        {/* Центральная фокусная полоса активного значения (чистая поверхность, 0 blur) */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 top-1/2 h-[40px] -translate-y-1/2 overflow-hidden rounded-[14px] border bg-surface ${focusBandBorder}`}
+        >
+          <span
+            className={`absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full ${focusStripeColor}`}
+          />
+          <span
+            className={`absolute top-2 right-0 bottom-2 w-[3px] rounded-l-full ${focusStripeColor}`}
+          />
+        </div>
+
+        <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center">
+          <WheelColumn
+            items={HOURS}
+            selected={rawH}
+            ariaLabel="Часы"
+            vibrationEnabled={vibrationEnabled}
+            onSelect={(h) => emitTime(h, snappedM)}
+          />
+          <span className={`metric-display px-1.5 text-[24px] font-bold ${colonColor}`}>:</span>
+          <WheelColumn
+            items={MINUTES}
+            selected={snappedM}
+            ariaLabel="Минуты"
+            vibrationEnabled={vibrationEnabled}
+            onSelect={(m) => emitTime(rawH, m)}
+          />
+        </div>
+
+        {/* Плавное затухание верхней и нижней кромок барабана (чистый градиент, 0 blur) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 h-11"
+          style={{
+            background: 'linear-gradient(to bottom, var(--bg-canvas) 16%, transparent 100%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-11"
+          style={{
+            background: 'linear-gradient(to top, var(--bg-canvas) 16%, transparent 100%)',
+          }}
+        />
+      </div>
     </div>
   );
 }

@@ -5,15 +5,15 @@ import {
   Camera,
   Check,
   Clock,
-  Droplets,
   Flame,
   HeartPulse,
   Info,
   Leaf,
   Minus,
+  Moon,
+  Pencil,
   Pill,
   Plus,
-  RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   X,
@@ -34,6 +34,7 @@ import { ActivityRings } from '../../design-system/ActivityRings';
 import { emitCelebrationBurst, emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { RollingNumber } from '../../design-system/RollingNumber';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type { SupplementItem, TabId, WorkoutId } from '../../types/app';
 import { getLatestWeightKg, getTodayAutoWaterNorm } from '../../utils/autoNorms';
 import {
@@ -46,6 +47,7 @@ import {
 } from '../../utils/dates';
 import { computeDailyReadiness } from '../../utils/readinessEngine';
 import {
+  DEFAULT_SLEEP_TARGET_MINUTES,
   formatSleepDuration,
   formatSleepFormula,
   formatSleepIntervalLabel,
@@ -59,6 +61,7 @@ import { SickModeSheet } from './SickModeSheet';
 import { type SleepModalMode, SleepTrackerModal } from './SleepTrackerModal';
 import { SupplementProtocolSheet } from './SupplementProtocolSheet';
 import { SupplementsCatalogModal } from './SupplementsCatalogModal';
+import { WaterInputModal } from './WaterInputModal';
 
 interface TodayPageProps {
   onGoToWorkout: (workoutId: WorkoutId) => void;
@@ -83,6 +86,7 @@ export function TodayPage({
     todayLog,
     toggleSupplementDone,
     addWater,
+    setWater,
     resetWater,
     setTodaySleep,
     addTodaySleepNap,
@@ -99,6 +103,7 @@ export function TodayPage({
 
   const [waterBounceKey, setWaterBounceKey] = useState(0);
   const [waterInfoOpen, setWaterInfoOpen] = useState(false);
+  const [waterModalOpen, setWaterModalOpen] = useState(false);
   const [suppAnimKey, setSuppAnimKey] = useState<Record<string, number>>({});
   const [sickSheetOpen, setSickSheetOpen] = useState(false);
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
@@ -217,6 +222,10 @@ export function TodayPage({
   const sleepLog = todayLog.sleep ?? null;
   const sleepNapsMin = getNapsMinutes(sleepLog);
   const sleepQuality = sleepLog ? getSleepQualityMeta(sleepLog.durationMinutes) : null;
+  const sleepTargetMinutes = sleepLog?.targetMinutes ?? DEFAULT_SLEEP_TARGET_MINUTES;
+  const sleepProgress = sleepLog
+    ? Math.min(1, sleepLog.durationMinutes / Math.max(1, sleepTargetMinutes))
+    : 0;
   const openSleepModal = (nextMode: SleepModalMode) => {
     setSleepModalMode(nextMode);
     setSleepModalOpen(true);
@@ -266,6 +275,21 @@ export function TodayPage({
     const nextMl = Math.max(0, Math.min(4500, prevMl + ml));
     addWater(ml);
     if (ml > 0) {
+      setWaterBounceKey((k) => k + 1);
+      if (prevMl < waterTargetMl && nextMl >= waterTargetMl) {
+        emitParticlesFromEvent(e, 'waterGoal');
+        emitCelebrationBurst('waterGoal');
+      } else {
+        emitParticlesFromEvent(e, 'water');
+      }
+    }
+  };
+
+  const handleSetExactWater = (totalMl: number, e: React.MouseEvent<HTMLButtonElement>) => {
+    const prevMl = todayLog.waterMl;
+    const nextMl = Math.max(0, Math.min(4500, Math.round(totalMl)));
+    setWater(nextMl);
+    if (nextMl > prevMl) {
       setWaterBounceKey((k) => k + 1);
       if (prevMl < waterTargetMl && nextMl >= waterTargetMl) {
         emitParticlesFromEvent(e, 'waterGoal');
@@ -658,14 +682,17 @@ export function TodayPage({
       {/* ==================== 3. ОТКРЫТАЯ СЕКЦИЯ СНА (+ ДОСПАЛ) ==================== */}
       {state.tips.showSleepHint && (
         <section className="card-contain border-b border-line py-5">
-          <div className="flex items-end justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <button
               type="button"
               onClick={() => openSleepModal('main')}
               className="pressable min-w-0 flex-1 text-left"
             >
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-medium text-ink-muted">
-                <span>Сон</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-ink-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <Moon className="h-3.5 w-3.5 text-sleep-bright" />
+                  <span>Сон</span>
+                </span>
                 {sleepLog && (
                   <>
                     <span className="text-ink-subtle">·</span>
@@ -673,42 +700,55 @@ export function TodayPage({
                   </>
                 )}
                 {sleepQuality && (
-                  <>
-                    <span className="text-ink-subtle">·</span>
-                    <span className={`font-semibold ${sleepQuality.textClass}`}>
-                      {sleepQuality.label}
-                    </span>
-                  </>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${sleepQuality.badgeClass}`}
+                  >
+                    {sleepQuality.label}
+                  </span>
                 )}
               </div>
+
               {sleepLog ? (
-                <p className="metric-display mt-1.5 text-[40px] leading-none font-bold text-ink">
-                  {formatSleepDuration(sleepLog.durationMinutes, true)}
-                </p>
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <p className="metric-display text-[42px] leading-none font-bold text-ink">
+                    {formatSleepDuration(sleepLog.durationMinutes, true)}
+                  </p>
+                  {sleepNapsMin > 0 && (
+                    <span className="metric-inline rounded-full bg-sleep-soft px-2.5 py-0.5 text-[11.5px] font-semibold text-sleep-bright">
+                      {formatSleepFormula(sleepLog)}
+                    </span>
+                  )}
+                </div>
               ) : (
                 <>
-                  <p className="font-display mt-1.5 text-[24px] leading-none font-bold text-ink uppercase">
+                  <p className="font-display mt-2 text-[24px] leading-none font-bold text-ink uppercase">
                     Записать сон
                   </p>
-                  <p className="mt-1 text-[12px] text-ink-muted">Указать время или досып</p>
+                  <p className="mt-1 text-[12px] text-ink-muted">Лёг / встал или дневной досып</p>
                 </>
-              )}
-              {sleepLog && sleepNapsMin > 0 && (
-                <p className="mt-1.5 metric-inline text-[12.5px] font-semibold text-sleep-bright">
-                  {formatSleepFormula(sleepLog)}
-                </p>
               )}
             </button>
 
             <button
               type="button"
               onClick={() => openSleepModal('nap')}
-              className="btn-outline flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-ink"
+              className="btn-outline mt-0.5 flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-ink"
               aria-label="Добавить дневной сон или досып"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5] text-sleep-bright" />
               Доспал
             </button>
+          </div>
+
+          <div
+            className="mt-3.5 h-[3.5px] w-full overflow-hidden rounded-full bg-line"
+            role="img"
+            aria-label={`Сон: ${Math.round(sleepProgress * 100)}% от цели`}
+          >
+            <div
+              className="bar-scale-smooth h-full w-full rounded-full bg-sleep"
+              style={{ transform: `scaleX(${sleepProgress})` }}
+            />
           </div>
         </section>
       )}
@@ -722,7 +762,7 @@ export function TodayPage({
                 key={`drop-${waterBounceKey}`}
                 className={`inline-flex ${waterBounceKey > 0 ? 'animate-droplet-bounce' : ''}`}
               >
-                <Droplets className="h-4 w-4 text-water" />
+                <WaterDropIcon className="h-[18px] w-[18px] text-water" />
               </span>
               <span>Вода за день</span>
               <span className="text-ink-subtle">·</span>
@@ -738,11 +778,18 @@ export function TodayPage({
             </div>
 
             <div className="mt-1.5 flex items-baseline gap-1.5">
-              <RollingNumber
-                value={todayLog.waterMl / 1000}
-                decimals={2}
-                className="metric-display text-[38px] leading-none font-bold text-ink"
-              />
+              <button
+                type="button"
+                onClick={() => setWaterModalOpen(true)}
+                aria-label="Ввести точный объём воды в миллилитрах"
+                className="pressable inline-flex items-baseline"
+              >
+                <RollingNumber
+                  value={todayLog.waterMl / 1000}
+                  decimals={2}
+                  className="metric-display text-[38px] leading-none font-bold text-ink"
+                />
+              </button>
               <button
                 type="button"
                 onClick={() => setWaterInfoOpen((v) => !v)}
@@ -761,8 +808,8 @@ export function TodayPage({
             )}
           </div>
 
-          {todayLog.waterMl > 0 && (
-            <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+            {todayLog.waterMl > 0 && (
               <button
                 type="button"
                 onClick={(e) => handleAddWaterAmount(-250, e)}
@@ -772,16 +819,17 @@ export function TodayPage({
                 <Minus className="h-3 w-3" />
                 250
               </button>
-              <button
-                type="button"
-                onClick={resetWater}
-                className="btn-outline flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:text-ink"
-                aria-label="Сбросить воду"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={() => setWaterModalOpen(true)}
+              className="btn-outline inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11.5px] font-semibold text-ink"
+              aria-label="Добавить свой объём воды в миллилитрах"
+            >
+              <Pencil className="h-3 w-3 text-water" />
+              Свой
+            </button>
+          </div>
         </div>
 
         {/* Тонкая сплошная editorial-полоса прогресса воды (120 Гц scaleX) */}
@@ -1093,6 +1141,17 @@ export function TodayPage({
           <SupplementsCatalogModal
             open={supplementsModalOpen}
             onClose={() => setSupplementsModalOpen(false)}
+          />
+
+          {/* Шторка точного ввода воды (мл) */}
+          <WaterInputModal
+            open={waterModalOpen}
+            currentMl={todayLog.waterMl}
+            targetMl={waterTargetMl}
+            onAddDelta={handleAddWaterAmount}
+            onSetTotal={handleSetExactWater}
+            onReset={resetWater}
+            onClose={() => setWaterModalOpen(false)}
           />
         </>
       )}

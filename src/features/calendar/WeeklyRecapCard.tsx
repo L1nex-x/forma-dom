@@ -1,5 +1,6 @@
-import { BedDouble, Droplets, Dumbbell, Flame, Pill, TrendingUp, Utensils } from 'lucide-react';
+import { BedDouble, Dumbbell, Flame, Pill, TrendingUp, Utensils } from 'lucide-react';
 import { memo } from 'react';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import { formatSleepDuration, getSleepQualityMeta } from '../../utils/sleep';
 import type { WeeklyRecapStats } from '../../utils/weeklyAnalytics';
 
@@ -77,7 +78,7 @@ export const WeeklyRecapCard = memo(function WeeklyRecapCard({
           <div className="flex items-center justify-between">
             <span className="text-[12px] font-medium text-ink-muted">Режим</span>
             <div className="flex items-center gap-1">
-              <Droplets className="h-3.5 w-3.5 text-water" />
+              <WaterDropIcon className="h-3.5 w-3.5 text-water" />
               <Pill className="h-3.5 w-3.5 text-creatine-bright" />
             </div>
           </div>

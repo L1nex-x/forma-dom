@@ -3,7 +3,6 @@ import {
   Camera,
   Check,
   Clock,
-  Droplets,
   Dumbbell,
   HeartPulse,
   Moon,
@@ -19,6 +18,7 @@ import { calculateDailyNutritionTotals, MEAL_PLANS } from '../../data/nutrition'
 import { getSupplementColorMeta } from '../../data/supplements';
 import { WORKOUT_PLANS } from '../../data/workouts';
 import { ModalDialog } from '../../design-system/ModalDialog';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type { CalendarDayStatus, CompletedWorkoutLog } from '../../types/app';
 import { formatDateKeyLong } from '../../utils/dates';
 import {
@@ -249,7 +249,7 @@ export function DayDetailModal({ dateKey, status, workouts, onClose }: DayDetail
           <section className="space-y-2.5 rounded-2xl bg-surface-raised/65 p-3.5">
             <div className="grid grid-cols-3 divide-x divide-line text-center">
               <div className="px-1">
-                <Droplets className="mx-auto h-4 w-4 text-water" />
+                <WaterDropIcon className="mx-auto h-4 w-4 text-water" />
                 <p className="mt-1 metric-inline text-xs font-semibold text-ink">
                   {dailyLog ? `${(dailyLog.waterMl / 1000).toFixed(2).replace('.', ',')} л` : '0 л'}
                 </p>

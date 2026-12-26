@@ -1,5 +1,6 @@
-import { AlertTriangle, Clock, Droplets, Pill, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Clock, Pill, ShieldCheck } from 'lucide-react';
 import { ModalDialog } from '../../design-system/ModalDialog';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type { SupplementItem } from '../../types/app';
 import { getSupplementProtocol } from '../../utils/supplementAdvisor';
 
@@ -50,7 +51,7 @@ export function SupplementProtocolSheet({
 
             <div className="border-t border-line pt-2">
               <p className="inline-flex items-center gap-1.5 font-semibold text-ink">
-                <Droplets className="h-3.5 w-3.5 text-water" />С чем и как усваивается
+                <WaterDropIcon className="h-3.5 w-3.5 text-water" />С чем и как усваивается
               </p>
               <p className="mt-0.5 leading-snug text-ink-muted">{protocol.howToTake}</p>
             </div>

@@ -1,6 +1,8 @@
-import { Activity, Droplets, Dumbbell, Moon, ShieldCheck } from 'lucide-react';
+import { Activity, Dumbbell, Moon, ShieldCheck } from 'lucide-react';
+import type { ComponentType } from 'react';
 import { ActivityRings } from '../../design-system/ActivityRings';
 import { ModalDialog } from '../../design-system/ModalDialog';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type { DailyReadinessReport, ReadinessFactor } from '../../utils/readinessEngine';
 
 interface ReadinessSheetProps {
@@ -9,11 +11,11 @@ interface ReadinessSheetProps {
   onClose: () => void;
 }
 
-const FACTOR_ICONS: Record<ReadinessFactor['id'], typeof Moon> = {
+const FACTOR_ICONS: Record<ReadinessFactor['id'], ComponentType<{ className?: string }>> = {
   sleep: Moon,
   load: Dumbbell,
   mode: ShieldCheck,
-  hydration: Droplets,
+  hydration: WaterDropIcon,
 };
 
 const TIER_RING_COLOR: Record<DailyReadinessReport['tier'], string> = {
