@@ -7,6 +7,12 @@
  */
 
 import { SYSTEM_GEMINI_MODEL } from './foodVision';
+import {
+  classifyDrinkCategory,
+  computeLiquidEntryHydration,
+  type DrinkHydrationSummary,
+  extractDrinkVolumeFromText,
+} from './hydration';
 
 const CACHE_KEY = 'forma_online_food_cache_v1';
 const CACHE_LIMIT = 250;
@@ -96,17 +102,18 @@ function clampNum(v: unknown, fallback: number, min: number, max: number): numbe
 }
 
 function isLikelyLiquidName(text: string): boolean {
+  if (classifyDrinkCategory(text) !== 'none') return true;
   const norm = normalizeQuery(text);
   return /(сок|нектар|морс|напиток|вода|кола|cola|пепси|лимонад|квас|чай|кофе|молоко|кефир|ряженк|айран|тан|компот|энергетик|смузи|питьев|молочный коктейл|милкшейк|сок-|фреш|тархун|байкал|ситро|sprite|fanta|lipton|rich|добрый|любимый|сады придонья|j7|фруктовый сад)/i.test(
     norm,
   );
 }
 
-/** Извлекает объём/массу и единицу измерения из строки упаковки вроде "950 мл", "0,95 л", "130 g" */
+/** Извлекает объём/массу и единицу измерения из строки упаковки вроде "950 мл", "0,45 л", "130 g" */
 function parsePackageQuantity(raw?: string | null): { amount?: number; unit?: 'g' | 'ml' } {
   if (!raw || typeof raw !== 'string') return {};
   const clean = raw.toLowerCase().replace(',', '.');
-  const match = clean.match(/(\d+(?:\.\d+)?)\s*(мл|ml|л|l|г|гр|g|кг|kg)\b/i);
+  const match = clean.match(/(\d+(?:\.\d+)?)\s*(мл|ml|л|l|г|гр|g|кг|kg)(?![а-яёa-z0-9])/i);
   if (!match) return {};
   const val = Number.parseFloat(match[1]);
   if (!Number.isFinite(val) || val <= 0) return {};
@@ -140,6 +147,37 @@ export function computeOnlineProductMacros(product: OnlineFoodProduct, amount: n
     fat: Math.round(product.fatPer100 * k),
     carbs: Math.round(product.carbsPer100 * k),
   };
+}
+
+/**
+ * Определяет вклад продукта из онлайн-поиска в дневную норму воды (100% / 80% / 0%):
+ * — распознаёт напитки через `hydration.ts`, даже если источник указал вес в г (для напитков 1 г ≈ 1 мл);
+ * — при отсутствии явного объёма берёт объём из названия («450 мл», «0.45 л») или упаковки/порции.
+ */
+export function computeOnlineProductHydration(
+  product: OnlineFoodProduct,
+  amount?: number,
+  kcal?: number,
+): DrinkHydrationSummary {
+  const fullName = `${product.brand ?? ''} ${product.name}`.trim();
+  const explicitAmount =
+    typeof amount === 'number' && Number.isFinite(amount) && amount > 0 ? amount : undefined;
+  const resolvedAmount =
+    explicitAmount ??
+    extractDrinkVolumeFromText(product.name) ??
+    product.packageAmount ??
+    product.servingAmount;
+  const computedKcal =
+    typeof kcal === 'number' && Number.isFinite(kcal)
+      ? kcal
+      : Math.round((product.kcalPer100 * resolvedAmount) / 100);
+
+  return computeLiquidEntryHydration({
+    name: fullName,
+    unit: product.unit,
+    amount: resolvedAmount,
+    kcal: computedKcal,
+  });
 }
 
 /**
@@ -360,13 +398,17 @@ function mapOffProduct(raw: OffRawProduct): OnlineFoodProduct | null {
       : rawName;
 
   const pkgParsed = parsePackageQuantity(raw.quantity);
+  const nameParsed = parsePackageQuantity(rawName);
   const srvParsed = parsePackageQuantity(raw.serving_size);
-  const unit: 'g' | 'ml' =
-    pkgParsed.unit ??
-    srvParsed.unit ??
-    (isLikelyLiquidName(`${brand ?? ''} ${rawName}`) ? 'ml' : 'g');
+  const detectedDrink = classifyDrinkCategory(`${brand ?? ''} ${rawName}`) !== 'none';
+  const unit: 'g' | 'ml' = detectedDrink
+    ? 'ml'
+    : (pkgParsed.unit ??
+      nameParsed.unit ??
+      srvParsed.unit ??
+      (isLikelyLiquidName(`${brand ?? ''} ${rawName}`) ? 'ml' : 'g'));
 
-  const packageAmount = pkgParsed.amount;
+  const packageAmount = pkgParsed.amount ?? nameParsed.amount;
   const servingAmount =
     srvParsed.amount ??
     (unit === 'ml'
@@ -528,14 +570,16 @@ function sanitizeGeminiProduct(
   const rawUnit = String(raw.unit ?? '')
     .toLowerCase()
     .trim();
-  const unit: 'g' | 'ml' =
-    rawUnit === 'ml' || rawUnit === 'мл'
+  const fullLabel = `${brand ?? ''} ${name}`;
+  const nameParsed = parsePackageQuantity(name);
+  const detectedDrink = classifyDrinkCategory(fullLabel) !== 'none';
+  const unit: 'g' | 'ml' = detectedDrink
+    ? 'ml'
+    : rawUnit === 'ml' || rawUnit === 'мл'
       ? 'ml'
       : rawUnit === 'g' || rawUnit === 'г'
         ? 'g'
-        : isLikelyLiquidName(`${brand ?? ''} ${name}`)
-          ? 'ml'
-          : 'g';
+        : (nameParsed.unit ?? (isLikelyLiquidName(fullLabel) ? 'ml' : 'g'));
 
   const kcalPer100 = Math.round(clampNum(raw.kcalPer100, -1, 0, 950));
   if (kcalPer100 < 0) return null;
@@ -545,7 +589,7 @@ function sanitizeGeminiProduct(
   const carbsPer100 = roundOneDecimal(clampNum(raw.carbsPer100, 0, 0, 100));
 
   const pkgRaw = clampNum(raw.packageAmount, 0, 0, 5000);
-  const packageAmount = pkgRaw >= 15 ? Math.round(pkgRaw) : undefined;
+  const packageAmount = pkgRaw >= 15 ? Math.round(pkgRaw) : nameParsed.amount;
   const servingRaw = clampNum(raw.servingAmount, 0, 0, 2000);
   const servingAmount =
     servingRaw >= 15
@@ -584,7 +628,7 @@ function buildGeminiSearchPrompt(query: string): string {
 Правила:
 1. Если запрос — несъедобный предмет или мусор, верни пустой массив [].
 2. Верни 1–4 наиболее точных реальных варианта (с брендом, точным вкусом, процентом жирности или позицией из сети).
-3. Для напитков (соки, нектары, йогурты питьевые, молоко, газировка, кофе) ОБЯЗАТЕЛЬНО ставь "unit": "ml", для твёрдой еды — "unit": "g".
+3. Для напитков (вода, минералка, энергетики, газировка, лимонады, соки, нектары, морсы, чай, кофе, молоко, кефир, питьевые йогурты, изотоники, протеиновые коктейли) ОБЯЗАТЕЛЬНО ставь "unit": "ml", для твёрдой еды — "unit": "g".
 4. КБЖУ указывай строго на 100 г или 100 мл. packageAmount — реальный вес/объём стандартной упаковки (напр. 950 для сока, 130 для йогурта Epica, 180 для творога). servingAmount — удобная порция (напр. 250 для стакана сока или вес 1 упаковки/бургера).
 Верни ТОЛЬКО чистый JSON-массив без markdown и пояснений строго вида:
 [{"name":"Точное название с брендом и вкусом","brand":"Бренд","unit":"ml","kcalPer100":48,"proteinPer100":0.5,"fatPer100":0,"carbsPer100":11.5,"packageAmount":950,"servingAmount":250,"servingLabel":"Стакан 250 мл"}]`;

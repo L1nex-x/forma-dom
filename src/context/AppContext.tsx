@@ -79,7 +79,7 @@ import {
 } from '../utils/dates';
 import { playMilestoneFeedback, playSoftTick } from '../utils/feedback';
 import { computeFoodMacros } from '../utils/foodParser';
-import { rollbackWaterMl } from '../utils/hydration';
+import { computeFoodItemsHydration, rollbackWaterMl } from '../utils/hydration';
 import {
   computeAdaptationStatus,
   computeExerciseProgression,
@@ -148,7 +148,11 @@ interface AppContextValue {
     items: Omit<MealComboItem, 'id'>[];
   }) => MealCombo | null;
   deleteMealCombo: (comboId: string) => void;
-  logMealCombo: (comboId: string, targetTotalGrams?: number) => boolean;
+  logMealCombo: (
+    comboId: string,
+    targetTotalGrams?: number,
+    hydrationMlOverride?: number,
+  ) => boolean;
   addDislikedFood: (food: string) => void;
   removeDislikedFood: (food: string) => void;
   resetDislikedFoods: () => void;
@@ -948,56 +952,74 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const logMealCombo = useCallback((comboId: string, targetTotalGrams?: number): boolean => {
-    const combo = stateRef.current.mealCombos.find((c) => c.id === comboId);
-    if (!combo) return false;
-    const { soundEnabled, vibrationEnabled } = stateRef.current;
-    playSoftTick(soundEnabled, vibrationEnabled);
+  const logMealCombo = useCallback(
+    (comboId: string, targetTotalGrams?: number, hydrationMlOverride?: number): boolean => {
+      const combo = stateRef.current.mealCombos.find((c) => c.id === comboId);
+      if (!combo) return false;
+      const { soundEnabled, vibrationEnabled } = stateRef.current;
+      playSoftTick(soundEnabled, vibrationEnabled);
 
-    const safeTargetGrams =
-      typeof targetTotalGrams === 'number' &&
-      Number.isFinite(targetTotalGrams) &&
-      targetTotalGrams >= 10
-        ? Math.min(4000, Math.round(targetTotalGrams))
-        : combo.totalGrams;
-    const ratio = safeTargetGrams / Math.max(1, combo.totalGrams);
-    const nowIso = new Date().toISOString();
+      const safeTargetGrams =
+        typeof targetTotalGrams === 'number' &&
+        Number.isFinite(targetTotalGrams) &&
+        targetTotalGrams >= 10
+          ? Math.min(4000, Math.round(targetTotalGrams))
+          : combo.totalGrams;
+      const ratio = safeTargetGrams / Math.max(1, combo.totalGrams);
+      const nowIso = new Date().toISOString();
 
-    const entry: FreeFoodEntry = {
-      id: `ff-combo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: combo.name,
-      grams: safeTargetGrams,
-      unitSummary: `${safeTargetGrams} г`,
-      kcal: Math.round(combo.kcal * ratio),
-      protein: Math.round(combo.protein * ratio),
-      fat: Math.round(combo.fat * ratio),
-      carbs: Math.round(combo.carbs * ratio),
-      source: 'combo',
-      components: combo.items.map(
-        (it) =>
-          `${it.name} ${Math.max(1, Math.round(it.grams * ratio))}${it.isLiquid ? ' мл' : ' г'}`,
-      ),
-    };
+      const scaledItems = combo.items.map((it) => ({
+        name: it.name,
+        grams: Math.max(1, Math.round(it.grams * ratio)),
+        isLiquid: it.isLiquid,
+        kcal: Math.round(it.kcal * ratio),
+      }));
+      const autoHydrationMl = computeFoodItemsHydration(scaledItems).hydrationMl;
+      // Уважаем явное отключение DrinkHydrationPill (hydrationMlOverride === 0)
+      const resolvedHydrationMl =
+        typeof hydrationMlOverride === 'number' && Number.isFinite(hydrationMlOverride)
+          ? Math.max(0, Math.min(3000, Math.round(hydrationMlOverride)))
+          : autoHydrationMl;
 
-    const currentDayKey = toDateKey();
-    setState((prev) => {
-      const current = prev.dailyLogs[currentDayKey] ?? createEmptyDailyLog();
-      return {
-        ...prev,
-        mealCombos: prev.mealCombos.map((c) =>
-          c.id === comboId ? { ...c, lastUsedAt: nowIso } : c,
-        ),
-        dailyLogs: {
-          ...prev.dailyLogs,
-          [currentDayKey]: {
-            ...current,
-            freeFoodEntries: [...current.freeFoodEntries, entry],
-          },
-        },
+      const entry: FreeFoodEntry = {
+        id: `ff-combo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: combo.name,
+        grams: safeTargetGrams,
+        unitSummary: `${safeTargetGrams} г`,
+        kcal: Math.round(combo.kcal * ratio),
+        protein: Math.round(combo.protein * ratio),
+        fat: Math.round(combo.fat * ratio),
+        carbs: Math.round(combo.carbs * ratio),
+        hydrationMl: resolvedHydrationMl > 0 ? resolvedHydrationMl : undefined,
+        source: 'combo',
+        components: scaledItems.map((it) => `${it.name} ${it.grams}${it.isLiquid ? ' мл' : ' г'}`),
       };
-    });
-    return true;
-  }, []);
+
+      const currentDayKey = toDateKey();
+      setState((prev) => {
+        const current = prev.dailyLogs[currentDayKey] ?? createEmptyDailyLog();
+        return {
+          ...prev,
+          mealCombos: prev.mealCombos.map((c) =>
+            c.id === comboId ? { ...c, lastUsedAt: nowIso } : c,
+          ),
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [currentDayKey]: {
+              ...current,
+              waterMl:
+                resolvedHydrationMl > 0
+                  ? Math.max(0, Math.min(4500, current.waterMl + resolvedHydrationMl))
+                  : current.waterMl,
+              freeFoodEntries: [...current.freeFoodEntries, entry],
+            },
+          },
+        };
+      });
+      return true;
+    },
+    [],
+  );
 
   const addDislikedFood = useCallback((food: string) => {
     const normalized = food.trim().toLowerCase();

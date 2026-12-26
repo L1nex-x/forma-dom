@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import { formatShortDate } from '../../utils/dates';
+import { resolveRepeatedEntryHydrationMl } from '../../utils/hydration';
 import { getRecentAndFrequentFoods } from '../../utils/weeklyAnalytics';
 
 interface QuickRepeatFoodModalProps {
@@ -36,21 +38,24 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
 
   const handleRepeatAllYesterday = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (yesterdayEntries.length === 0) return;
-    addFreeFoodEntries(
-      yesterdayEntries.map((item) => ({
-        foodId: item.foodId,
-        name: item.name,
-        grams: item.grams,
-        isLiquid: item.isLiquid,
-        unitSummary: item.unitSummary,
-        kcal: item.kcal,
-        protein: item.protein,
-        fat: item.fat,
-        carbs: item.carbs,
-        source: 'favorite',
-      })),
-    );
+    const mapped = yesterdayEntries.map((item) => ({
+      foodId: item.foodId,
+      name: item.name,
+      grams: item.grams,
+      isLiquid: item.isLiquid,
+      unitSummary: item.unitSummary,
+      kcal: item.kcal,
+      protein: item.protein,
+      fat: item.fat,
+      carbs: item.carbs,
+      hydrationMl: resolveRepeatedEntryHydrationMl(item),
+      source: 'favorite' as const,
+    }));
+    addFreeFoodEntries(mapped);
     emitParticlesFromEvent(e, 'meal');
+    if (mapped.some((m) => (m.hydrationMl ?? 0) > 0)) {
+      emitParticlesFromEvent(e, 'water');
+    }
     onClose();
   };
 
@@ -64,22 +69,28 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
       protein: number;
       fat: number;
       carbs: number;
+      hydrationMl?: number;
     },
     e: React.MouseEvent<HTMLButtonElement>,
   ) => {
+    const hydrationMl = resolveRepeatedEntryHydrationMl(item);
     addFreeFoodEntries([
       {
         name: item.name,
         grams: item.grams,
-        isLiquid: item.isLiquid,
+        isLiquid: item.isLiquid || Boolean(hydrationMl),
         kcal: item.kcal,
         protein: item.protein,
         fat: item.fat,
         carbs: item.carbs,
+        hydrationMl,
         source: 'favorite',
       },
     ]);
     emitParticlesFromEvent(e, 'meal');
+    if (hydrationMl && hydrationMl > 0) {
+      emitParticlesFromEvent(e, 'water');
+    }
     flashAdded(key);
   };
 
@@ -130,13 +141,21 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
                 {yesterdayEntries.map((item) => {
                   const key = `yest-${item.id}`;
                   const justAdded = addedKey === key;
+                  const hydrationMl = resolveRepeatedEntryHydrationMl(item);
                   return (
                     <li key={item.id} className="flex items-center justify-between gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-bold text-ink">{item.name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-xs font-bold text-ink">{item.name}</p>
+                          {hydrationMl && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-water-soft px-1.5 py-0.5 metric-inline text-[9.5px] font-bold text-water-bright">
+                              <WaterDropIcon className="h-2.5 w-2.5 text-water" />+{hydrationMl} мл
+                            </span>
+                          )}
+                        </div>
                         <p className="metric-inline text-[10.5px] text-ink-muted">
-                          {item.grams} {item.isLiquid ? 'мл' : 'г'} · {item.kcal} ккал · Б{' '}
-                          {item.protein}
+                          {item.grams} {item.isLiquid || hydrationMl ? 'мл' : 'г'} · {item.kcal}{' '}
+                          ккал · Б {item.protein}
                         </p>
                       </div>
                       <button
@@ -176,13 +195,21 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
                 {favoriteItems.map((item) => {
                   const key = `fav-${item.id}`;
                   const justAdded = addedKey === key;
+                  const hydrationMl = resolveRepeatedEntryHydrationMl(item);
                   return (
                     <li key={item.id} className="flex items-center justify-between gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-bold text-ink">{item.name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-xs font-bold text-ink">{item.name}</p>
+                          {hydrationMl && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-water-soft px-1.5 py-0.5 metric-inline text-[9.5px] font-bold text-water-bright">
+                              <WaterDropIcon className="h-2.5 w-2.5 text-water" />+{hydrationMl} мл
+                            </span>
+                          )}
+                        </div>
                         <p className="metric-inline text-[10.5px] text-ink-muted">
-                          {item.grams} {item.isLiquid ? 'мл' : 'г'} · {item.kcal} ккал · Б{' '}
-                          {item.protein} · Ж {item.fat} · У {item.carbs}
+                          {item.grams} {item.isLiquid || hydrationMl ? 'мл' : 'г'} · {item.kcal}{' '}
+                          ккал · Б {item.protein} · Ж {item.fat} · У {item.carbs}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
@@ -231,6 +258,7 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
                   const key = `freq-${item.key}`;
                   const justAdded = addedKey === key;
                   const isFav = favNameSet.has(item.key);
+                  const hydrationMl = resolveRepeatedEntryHydrationMl(item);
                   return (
                     <li key={item.key} className="flex items-center justify-between gap-2 py-2.5">
                       <div className="min-w-0 flex-1">
@@ -241,10 +269,15 @@ export function QuickRepeatFoodModal({ open, onClose }: QuickRepeatFoodModalProp
                               ×{item.count}
                             </span>
                           )}
+                          {hydrationMl && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-water-soft px-1.5 py-0.5 metric-inline text-[9.5px] font-bold text-water-bright">
+                              <WaterDropIcon className="h-2.5 w-2.5 text-water" />+{hydrationMl} мл
+                            </span>
+                          )}
                         </div>
                         <p className="metric-inline text-[10.5px] text-ink-muted">
-                          {item.grams} {item.isLiquid ? 'мл' : 'г'} · {item.kcal} ккал · Б{' '}
-                          {item.protein}
+                          {item.grams} {item.isLiquid || hydrationMl ? 'мл' : 'г'} · {item.kcal}{' '}
+                          ккал · Б {item.protein}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">

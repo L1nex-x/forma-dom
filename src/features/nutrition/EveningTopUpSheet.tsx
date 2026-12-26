@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
+import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import { computeEveningTopUp, type TopUpSuggestion } from '../../utils/eveningTopUp';
+import { computeFoodItemsHydration } from '../../utils/hydration';
 
 interface EveningTopUpSheetProps {
   open: boolean;
@@ -28,15 +30,23 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
     sug: TopUpSuggestion,
     event: React.MouseEvent<HTMLButtonElement>,
   ) => {
+    const hydration = computeFoodItemsHydration(
+      sug.items.length > 0
+        ? sug.items
+        : [{ name: sug.title, grams: sug.totalGrams, kcal: sug.kcal }],
+    );
+    const singleLiquid = sug.items.length === 1 && Boolean(sug.items[0]?.isLiquid);
     addFreeFoodEntries([
       {
         name: sug.title,
         grams: sug.totalGrams,
-        unitSummary: `${sug.totalGrams} г`,
+        isLiquid: singleLiquid || (sug.items.length === 1 && hydration.hydrationMl > 0),
+        unitSummary: `${sug.totalGrams} ${singleLiquid ? 'мл' : 'г'}`,
         kcal: sug.kcal,
         protein: sug.protein,
         fat: sug.fat,
         carbs: sug.carbs,
+        hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
         source: 'topup',
         components:
           sug.items.length > 1
@@ -45,6 +55,9 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
       },
     ]);
     emitParticlesFromEvent(event, 'meal');
+    if (hydration.hydrationMl > 0) {
+      emitParticlesFromEvent(event, 'water');
+    }
     setAddedId(sug.id);
     window.setTimeout(() => setAddedId(null), 1600);
   };
@@ -67,6 +80,11 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
             <div className="space-y-3">
               {result.suggestions.map((sug) => {
                 const isAdded = addedId === sug.id;
+                const hydration = computeFoodItemsHydration(
+                  sug.items.length > 0
+                    ? sug.items
+                    : [{ name: sug.title, grams: sug.totalGrams, kcal: sug.kcal }],
+                );
                 return (
                   <article key={sug.id} className="rounded-3xl bg-surface-raised/75 p-4">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -80,9 +98,17 @@ export function EveningTopUpSheet({ open, onClose }: EveningTopUpSheetProps) {
                       </span>
                     </div>
 
-                    <h3 className="font-display mt-1.5 text-[18px] leading-snug font-bold text-ink uppercase">
-                      {sug.title}
-                    </h3>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <h3 className="font-display text-[18px] leading-snug font-bold text-ink uppercase">
+                        {sug.title}
+                      </h3>
+                      {hydration.hydrationMl > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-water-soft px-2 py-0.5 metric-inline text-[10.5px] font-bold text-water-bright">
+                          <WaterDropIcon className="h-2.5 w-2.5 text-water" />+
+                          {hydration.hydrationMl} мл
+                        </span>
+                      )}
+                    </div>
 
                     <p className="mt-1 metric-inline text-xs font-bold text-ink">
                       {sug.kcal} ккал · Б {sug.protein} г · Ж {sug.fat} · У {sug.carbs}

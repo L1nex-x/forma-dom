@@ -20,6 +20,7 @@ import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import { ToggleSwitch } from '../../design-system/ToggleSwitch';
 import type { Recipe } from '../../types/app';
 import { type GeneratedDishResult, generateDishFromIngredients } from '../../utils/foodVision';
+import { computeLiquidEntryHydration } from '../../utils/hydration';
 import { matchRecipesByIngredients, type RecipeMatchResult } from '../../utils/recipeMatcher';
 
 const PORTION_OPTIONS = [1, 1.5, 2] as const;
@@ -333,19 +334,31 @@ export function RecipeMatcherSection() {
     ratio: number,
     e: React.MouseEvent<HTMLButtonElement>,
   ) => {
+    const kcal = Math.round(recipe.kcal * ratio);
+    const hydration = computeLiquidEntryHydration({
+      name: recipe.title,
+      unit: 'g',
+      amount: grams,
+      kcal,
+    });
     addFreeFoodEntries([
       {
         name: recipe.title,
         grams,
-        unitSummary: `${grams} г`,
-        kcal: Math.round(recipe.kcal * ratio),
+        isLiquid: hydration.hydrationMl > 0,
+        unitSummary: `${grams} ${hydration.hydrationMl > 0 ? 'мл' : 'г'}`,
+        kcal,
         protein: Math.round(recipe.protein * ratio),
         fat: Math.round(recipe.fat * ratio),
         carbs: Math.round(recipe.carbs * ratio),
+        hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
         source: 'recipe',
       },
     ]);
     emitParticlesFromEvent(e, 'meal');
+    if (hydration.hydrationMl > 0) {
+      emitParticlesFromEvent(e, 'water');
+    }
   };
 
   const handleGenerateFromComposition = async (e?: React.FormEvent) => {
@@ -398,20 +411,31 @@ export function RecipeMatcherSection() {
 
   const handleLogAiDish = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!aiDish?.isEdible) return;
+    const hydration = computeLiquidEntryHydration({
+      name: aiDish.dishName,
+      unit: 'g',
+      amount: aiGrams,
+      kcal: aiKcal,
+    });
     addFreeFoodEntries([
       {
         name: aiDish.dishName,
         grams: aiGrams,
-        unitSummary: `${aiGrams} г`,
+        isLiquid: hydration.hydrationMl > 0,
+        unitSummary: `${aiGrams} ${hydration.hydrationMl > 0 ? 'мл' : 'г'}`,
         kcal: aiKcal,
         protein: aiProtein,
         fat: aiFat,
         carbs: aiCarbs,
+        hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
         source: 'recipe',
         components: aiDish.ingredients.slice(0, 6),
       },
     ]);
     emitParticlesFromEvent(e, 'meal');
+    if (hydration.hydrationMl > 0) {
+      emitParticlesFromEvent(e, 'water');
+    }
     setAiLoggedJustNow(true);
     window.setTimeout(() => setAiLoggedJustNow(false), 2000);
   };

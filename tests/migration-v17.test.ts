@@ -5,14 +5,20 @@ import {
   migrateState,
   parseBackupJson,
 } from '../src/storage/storage';
+import { parseFreeFoodInput, searchFoodDatabase } from '../src/utils/foodParser';
 import { computeGearRecommendations } from '../src/utils/gearAdvisor';
 import {
   classifyDrinkCategory,
   computeDrinkHydrationMl,
+  computeFoodItemsHydration,
   computeLiquidEntryHydration,
+  distributeHydrationOverride,
+  extractDrinkVolumeFromText,
   resolveHydrationInfo,
+  resolveRepeatedEntryHydrationMl,
   rollbackWaterMl,
 } from '../src/utils/hydration';
+import { computeOnlineProductHydration, type OnlineFoodProduct } from '../src/utils/onlineFoodSearch';
 import {
   addNapToSleepLog,
   adjustSleepBoundary,
@@ -574,5 +580,142 @@ assert.equal(
   false,
   'Upgraded 14 kg pair should immediately satisfy dumbbell weight target',
 );
+
+// 11. Автоучёт напитков из онлайн-поиска (брендовые энергетики, газировки, повторы)
+const bastaEnergy: OnlineFoodProduct = {
+  id: 'online-basta-cherry',
+  name: 'Энергетик Баста Спелая вишня',
+  brand: 'Баста',
+  unit: 'ml',
+  kcalPer100: 45,
+  proteinPer100: 0,
+  fatPer100: 0,
+  carbsPer100: 11,
+  packageAmount: 450,
+  servingAmount: 450,
+  servingLabel: 'Банка 450 мл',
+  source: 'gemini-web',
+  sourceBadge: 'Упаковка · интернет',
+};
+const bastaHydration450 = computeOnlineProductHydration(bastaEnergy, 450);
+assert.equal(bastaHydration450.drinkCategory, 'moderate_80');
+assert.equal(bastaHydration450.drinkVolumeMl, 450);
+assert.equal(bastaHydration450.hydrationMl, 360);
+assert.equal(bastaHydration450.isPureWater, false);
+
+// Пересчёт при изменении порции (250 мл -> 200 мл) и работа даже при unit === 'g' (1 г ≈ 1 мл)
+assert.equal(computeOnlineProductHydration(bastaEnergy, 250).hydrationMl, 200);
+assert.equal(
+  computeOnlineProductHydration({ ...bastaEnergy, unit: 'g' }, 450).hydrationMl,
+  360,
+);
+
+// Извлечение объёма из названия с кириллическими единицами («450 мл», «0.45 л», «0,5л»)
+assert.equal(extractDrinkVolumeFromText('Энергетик Баста Спелая вишня 450 мл'), 450);
+assert.equal(extractDrinkVolumeFromText('Энергетический напиток Volt Energy 0,45 л'), 450);
+assert.equal(extractDrinkVolumeFromText('Вода минеральная 0.5л'), 500);
+assert.equal(
+  computeOnlineProductHydration({
+    ...bastaEnergy,
+    name: 'Энергетик Баста Спелая вишня 0,45 л',
+    packageAmount: undefined,
+    servingAmount: 250,
+  }).hydrationMl,
+  360,
+);
+
+// Защита от ложных срабатываний на твёрдой еде (энергетический/протеиновый батончик)
+assert.equal(classifyDrinkCategory('Энергетический батончик с вишней'), 'none');
+assert.equal(classifyDrinkCategory('Протеиновый батончик Bombbar'), 'none');
+assert.equal(classifyDrinkCategory('Энергетический напиток Баста Спелая вишня'), 'moderate_80');
+assert.equal(classifyDrinkCategory('Basta Energy Спелая вишня'), 'moderate_80');
+
+// Повторное добавление: старая запись без hydrationMl пересчитывается через hydration.ts
+assert.equal(
+  resolveRepeatedEntryHydrationMl({
+    name: 'Энергетик Баста Спелая вишня',
+    grams: 450,
+    isLiquid: false,
+    kcal: 203,
+  }),
+  360,
+);
+assert.equal(
+  resolveRepeatedEntryHydrationMl({
+    name: 'Энергетик Баста Спелая вишня',
+    grams: 450,
+    isLiquid: true,
+    kcal: 203,
+    hydrationMl: 300,
+  }),
+  300,
+);
+
+// 12. Базовые офлайн-предложения (FOOD_DATABASE), текстовые черновики, комбо и откат воды
+const offlineMilk = searchFoodDatabase('молоко', 3).find((f) => f.id === 'milk');
+assert.ok(offlineMilk, 'Offline DB should contain milk');
+const milkDrafts = parseFreeFoodInput(`${offlineMilk.name.toLowerCase()} 300 мл`);
+assert.equal(milkDrafts.length, 1);
+const milkHydration = computeFoodItemsHydration(milkDrafts);
+assert.equal(milkHydration.drinkCategory, 'hydrating_100');
+assert.equal(milkHydration.hydrationMl, 300);
+
+const offlineGainer = searchFoodDatabase('гейнер', 3).find((f) => f.id === 'gainer-drink');
+assert.ok(offlineGainer, 'Offline DB should contain gainer drink');
+const gainerHydration = computeFoodItemsHydration([
+  { name: offlineGainer.name, grams: 350, isLiquid: offlineGainer.isLiquid, kcal: 403 },
+]);
+assert.equal(gainerHydration.drinkCategory, 'hydrating_100');
+assert.equal(gainerHydration.hydrationMl, 350);
+
+const offlineTea = searchFoodDatabase('чай сладкий', 3).find((f) => f.id === 'sweet-tea');
+assert.ok(offlineTea, 'Offline DB should contain sweet tea');
+assert.equal(
+  computeFoodItemsHydration([
+    { name: offlineTea.name, grams: 250, isLiquid: offlineTea.isLiquid, kcal: 55 },
+  ]).hydrationMl,
+  200,
+);
+
+const offlineEnergy = searchFoodDatabase('энергетик', 3).find((f) => f.id === 'energy-drink');
+assert.ok(offlineEnergy, 'Offline DB should contain energy drink');
+assert.equal(
+  computeFoodItemsHydration([
+    { name: offlineEnergy.name, grams: 450, isLiquid: offlineEnergy.isLiquid, kcal: 207 },
+  ]).hydrationMl,
+  360,
+);
+
+// Смешанный текстовый черновик (молоко + банан): вода считается только за напиток, явное отключение уважается
+const mixedDrafts = parseFreeFoodInput('молоко 300 мл и банан 1 шт');
+const mixedHydration = computeFoodItemsHydration(mixedDrafts);
+assert.equal(mixedHydration.hydrationMl, 300);
+assert.deepEqual(
+  distributeHydrationOverride(mixedHydration.perItemHydrationMl, null, true),
+  [300, undefined],
+);
+assert.deepEqual(
+  distributeHydrationOverride(mixedHydration.perItemHydrationMl, null, false),
+  [undefined, undefined],
+);
+assert.deepEqual(
+  distributeHydrationOverride(mixedHydration.perItemHydrationMl, 250, true),
+  [250, undefined],
+);
+
+// Защита от ложного зачёта сухих продуктов и каш на молоке
+assert.equal(classifyDrinkCategory('Протеиновый коктейль (порошок)'), 'none');
+assert.equal(classifyDrinkCategory('Овсянка на молоке с бананом и мёдом'), 'none');
+assert.equal(classifyDrinkCategory('Гречка на молоке с маслом и сыром'), 'none');
+assert.equal(classifyDrinkCategory('Омлет с молоком'), 'none');
+assert.equal(classifyDrinkCategory('Сгущёнка'), 'none');
+
+// Комбо-блюдо (сыр + кефир 2,5%) и откат воды при удалении
+const comboHydration = computeFoodItemsHydration([
+  { name: 'Сыр твёрдый', grams: 60, isLiquid: false, kcal: 210 },
+  { name: 'Кефир 2,5%', grams: 300, isLiquid: true, kcal: 159 },
+]);
+assert.equal(comboHydration.hydrationMl, 300);
+assert.equal(rollbackWaterMl(800, comboHydration.hydrationMl), 500);
 
 console.log('ALL_MIGRATION_V18_AND_SLEEP_MATH_TESTS_PASSED');

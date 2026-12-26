@@ -265,6 +265,8 @@ export interface SavedFoodTemplate {
   protein: number;
   fat: number;
   carbs: number;
+  /** Опциональный вклад напитка в воду (мл) для повторного добавления в 1 тап */
+  hydrationMl?: number;
 }
 
 export interface MealComboItem {

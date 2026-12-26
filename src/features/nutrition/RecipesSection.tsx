@@ -22,6 +22,7 @@ import {
 } from '../../data/recipes';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import type { Recipe, RecipeCategory } from '../../types/app';
+import { computeLiquidEntryHydration } from '../../utils/hydration';
 import { getRecipeDislikedHits } from '../../utils/recipeMatcher';
 
 type RecipeSmartFilter =
@@ -357,19 +358,31 @@ export function RecipesSection() {
 
   const handleLogRecipe = useCallback(
     (recipe: Recipe, grams: number, ratio: number, e: React.MouseEvent<HTMLButtonElement>) => {
+      const kcal = Math.round(recipe.kcal * ratio);
+      const hydration = computeLiquidEntryHydration({
+        name: recipe.title,
+        unit: 'g',
+        amount: grams,
+        kcal,
+      });
       addFreeFoodEntries([
         {
           name: recipe.title,
           grams,
-          unitSummary: `${grams} г`,
-          kcal: Math.round(recipe.kcal * ratio),
+          isLiquid: hydration.hydrationMl > 0,
+          unitSummary: `${grams} ${hydration.hydrationMl > 0 ? 'мл' : 'г'}`,
+          kcal,
           protein: Math.round(recipe.protein * ratio),
           fat: Math.round(recipe.fat * ratio),
           carbs: Math.round(recipe.carbs * ratio),
+          hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
           source: 'recipe',
         },
       ]);
       emitParticlesFromEvent(e, 'meal');
+      if (hydration.hydrationMl > 0) {
+        emitParticlesFromEvent(e, 'water');
+      }
     },
     [addFreeFoodEntries],
   );

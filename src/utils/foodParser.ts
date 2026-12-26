@@ -283,9 +283,9 @@ export function parseFreeFoodInput(rawInput: string): ParsedFoodDraft[] {
   const trimmed = rawInput.trim();
   if (!trimmed) return [];
 
-  // Разбиваем составной ввод по запятой, «+», «;», переносу строки или союзу « и »
+  // Разбиваем составной ввод по запятой (кроме десятичной 2,5% / 0,5л), «+», «;», переносу или « и »
   const fragments = trimmed
-    .split(/(?:[,;+\n]|\s+и\s+)/i)
+    .split(/(?:(?<!\d),|,(?!\d)|[;+\n]|\s+и\s+)/i)
     .map((f) => f.trim())
     .filter((f) => f.length > 0);
 

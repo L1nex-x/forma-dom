@@ -986,6 +986,12 @@ function normalizeFavoriteFoods(raw: unknown): SavedFoodTemplate[] {
         typeof obj.carbs === 'number' && Number.isFinite(obj.carbs)
           ? Math.max(0, Math.round(obj.carbs))
           : 0,
+      hydrationMl:
+        typeof obj.hydrationMl === 'number' &&
+        Number.isFinite(obj.hydrationMl) &&
+        obj.hydrationMl > 0
+          ? Math.max(0, Math.min(3000, Math.round(obj.hydrationMl)))
+          : undefined,
     });
   }
   return result;

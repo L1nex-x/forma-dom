@@ -6,7 +6,9 @@ import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
 import type { FreeFoodEntry, MealCombo, MealComboItem } from '../../types/app';
 import { computeFoodMacros, searchFoodDatabase } from '../../utils/foodParser';
+import { computeFoodItemsHydration, getDrinkCategoryShortLabel } from '../../utils/hydration';
 import { computeOnlineProductMacros, searchOnlineFoodCache } from '../../utils/onlineFoodSearch';
+import { DrinkHydrationPill } from './DrinkHydrationPill';
 
 type ComboPickerSource = 'foods' | 'recipes' | 'today';
 
@@ -83,12 +85,16 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
   const [grams, setGrams] = useState(shown?.totalGrams ?? 300);
   const [gramsText, setGramsText] = useState(String(shown?.totalGrams ?? 300));
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [hydrationEnabled, setHydrationEnabled] = useState(true);
+  const [hydrationOverrideMl, setHydrationOverrideMl] = useState<number | null>(null);
 
   useEffect(() => {
     if (combo) {
       setGrams(combo.totalGrams);
       setGramsText(String(combo.totalGrams));
       setConfirmDelete(false);
+      setHydrationEnabled(true);
+      setHydrationOverrideMl(null);
     }
   }, [combo]);
 
@@ -98,11 +104,33 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
   const scaledFat = shown ? Math.round(shown.fat * ratio) : 0;
   const scaledCarbs = shown ? Math.round(shown.carbs * ratio) : 0;
 
+  const comboHydration = useMemo(
+    () =>
+      shown
+        ? computeFoodItemsHydration(
+            shown.items.map((it) => ({
+              name: it.name,
+              grams: Math.max(1, Math.round(it.grams * ratio)),
+              isLiquid: it.isLiquid,
+              kcal: Math.round(it.kcal * ratio),
+            })),
+          )
+        : null,
+    [shown, ratio],
+  );
+  const hasComboDrinkHydration = Boolean(
+    comboHydration && comboHydration.drinkCategory !== 'none' && comboHydration.hydrationMl > 0,
+  );
+  const displayedComboHydrationMl = hydrationOverrideMl ?? comboHydration?.hydrationMl ?? 0;
+  const effectiveComboHydrationMl =
+    hasComboDrinkHydration && hydrationEnabled ? displayedComboHydrationMl : 0;
+
   const handleMultiplier = (mult: number) => {
     if (!shown) return;
     const next = Math.max(10, Math.round(shown.totalGrams * mult));
     setGrams(next);
     setGramsText(String(next));
+    setHydrationOverrideMl(null);
   };
 
   const handleGramsInput = (raw: string) => {
@@ -111,14 +139,23 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
     const parsed = Number.parseInt(digits, 10);
     if (Number.isFinite(parsed) && parsed >= 10) {
       setGrams(Math.min(4000, parsed));
+      setHydrationOverrideMl(null);
     }
   };
 
   const handleLog = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!shown) return;
-    const ok = logMealCombo(shown.id, grams);
+    // Передаём явный 0 при отключении DrinkHydrationPill, чтобы не перезаписывалось авторасчётом
+    const ok = logMealCombo(
+      shown.id,
+      grams,
+      hasComboDrinkHydration ? effectiveComboHydrationMl : undefined,
+    );
     if (ok) {
       emitParticlesFromEvent(e, 'meal');
+      if (effectiveComboHydrationMl > 0) {
+        emitParticlesFromEvent(e, 'water');
+      }
       onClose();
     }
   };
@@ -209,6 +246,16 @@ export function MealComboPreviewModal({ combo, onClose, onEdit }: MealComboPrevi
               );
             })}
           </ul>
+
+          {hasComboDrinkHydration && comboHydration && (
+            <DrinkHydrationPill
+              enabled={hydrationEnabled}
+              hydrationMl={displayedComboHydrationMl}
+              detailLabel={`${comboHydration.drinkVolumeMl} мл · ${getDrinkCategoryShortLabel(comboHydration.drinkCategory)} в воду`}
+              onToggle={() => setHydrationEnabled((prev) => !prev)}
+              onChangeMl={(nextMl) => setHydrationOverrideMl(nextMl)}
+            />
+          )}
 
           <button
             type="button"

@@ -37,13 +37,20 @@ import {
   generateDishFromIngredients,
 } from '../../utils/foodVision';
 import {
+  computeFoodItemsHydration,
+  distributeHydrationOverride,
+  getDrinkCategoryShortLabel,
+} from '../../utils/hydration';
+import {
   buildProductPresets,
+  computeOnlineProductHydration,
   computeOnlineProductMacros,
   type OnlineFoodProduct,
   saveProductsToCache,
   searchOnlineFoodCache,
   searchOnlineFoodProducts,
 } from '../../utils/onlineFoodSearch';
+import { DrinkHydrationPill } from './DrinkHydrationPill';
 import { FoodClarificationSheet } from './FoodClarificationSheet';
 
 interface EditableDraft {
@@ -300,6 +307,8 @@ export function FreeFoodSection({
 
   const [rawInput, setRawInput] = useState('');
   const [drafts, setDrafts] = useState<EditableDraft[]>([]);
+  const [draftHydrationEnabled, setDraftHydrationEnabled] = useState(true);
+  const [draftHydrationOverrideMl, setDraftHydrationOverrideMl] = useState<number | null>(null);
   const [aiParsingIdx, setAiParsingIdx] = useState<number | null>(null);
   const [aiParseError, setAiParseError] = useState<string | null>(null);
 
@@ -317,6 +326,8 @@ export function FreeFoodSection({
   const [selectedProduct, setSelectedProduct] = useState<OnlineFoodProduct | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<number>(250);
   const [selectedAmountText, setSelectedAmountText] = useState<string>('250');
+  const [onlineHydrationEnabled, setOnlineHydrationEnabled] = useState(true);
+  const [onlineHydrationOverrideMl, setOnlineHydrationOverrideMl] = useState<number | null>(null);
 
   useEffect(() => {
     if (autoFocus && focusKey > 0) {
@@ -337,6 +348,8 @@ export function FreeFoodSection({
     }
     const parsed = parseFreeFoodInput(rawInput);
     setDrafts(parsed.map(toEditableDraft));
+    setDraftHydrationEnabled(true);
+    setDraftHydrationOverrideMl(null);
     setAiParseError(null);
     // При новом тексте сбрасываем устаревший выбор/выдачу
     searchAbortRef.current?.abort();
@@ -352,7 +365,7 @@ export function FreeFoodSection({
   const activeFragment = useMemo(() => {
     const trimmed = rawInput.trim();
     if (!trimmed) return '';
-    const parts = trimmed.split(/(?:[,;+\n]|\s+и\s+)/i);
+    const parts = trimmed.split(/(?:(?<!\d),|,(?!\d)|[;+\n]|\s+и\s+)/i);
     return (parts[parts.length - 1] ?? '').trim();
   }, [rawInput]);
 
@@ -398,6 +411,24 @@ export function FreeFoodSection({
     );
   }, [drafts]);
 
+  const draftsHydration = useMemo(
+    () =>
+      computeFoodItemsHydration(
+        drafts.map((d) => ({
+          name: d.name,
+          grams: d.grams,
+          isLiquid: d.isLiquid,
+          kcal: d.kcal,
+        })),
+      ),
+    [drafts],
+  );
+  const hasDraftDrinkHydration =
+    draftsHydration.drinkCategory !== 'none' && draftsHydration.hydrationMl > 0;
+  const displayedDraftHydrationMl = draftHydrationOverrideMl ?? draftsHydration.hydrationMl;
+  const effectiveDraftHydrationMl =
+    hasDraftDrinkHydration && draftHydrationEnabled ? displayedDraftHydrationMl : 0;
+
   // Запрос выглядит как конкретный бренд/вкус/сеть, если ≥ 2 слов или не найден в офлайн-базе
   const isLikelyBrandedQuery = useMemo(() => {
     const { cleanQuery } = extractQueryAndAmount(rawInput);
@@ -414,6 +445,8 @@ export function FreeFoodSection({
       setSelectedProduct(product);
       setSelectedAmount(initial);
       setSelectedAmountText(String(initial));
+      setOnlineHydrationEnabled(true);
+      setOnlineHydrationOverrideMl(null);
     },
     [rawInput],
   );
@@ -463,10 +496,30 @@ export function FreeFoodSection({
     [selectedProduct, selectedAmount],
   );
 
+  const selectedProductHydration = useMemo(
+    () =>
+      selectedProduct && selectedProductMacros
+        ? computeOnlineProductHydration(selectedProduct, selectedAmount, selectedProductMacros.kcal)
+        : null,
+    [selectedProduct, selectedAmount, selectedProductMacros],
+  );
+
+  const hasOnlineDrinkHydration = Boolean(
+    selectedProductHydration &&
+      selectedProductHydration.drinkCategory !== 'none' &&
+      selectedProductHydration.hydrationMl > 0,
+  );
+
+  const displayedOnlineHydrationMl =
+    onlineHydrationOverrideMl ?? selectedProductHydration?.hydrationMl ?? 0;
+  const effectiveOnlineHydrationMl =
+    hasOnlineDrinkHydration && onlineHydrationEnabled ? displayedOnlineHydrationMl : 0;
+
   const setSelectedAmountSafe = (val: number, textOverride?: string) => {
     const clamped = Math.max(5, Math.min(3000, Math.round(val)));
     setSelectedAmount(clamped);
     setSelectedAmountText(textOverride ?? String(clamped));
+    setOnlineHydrationOverrideMl(null);
   };
 
   const handleSelectedAmountTyping = (raw: string) => {
@@ -475,29 +528,48 @@ export function FreeFoodSection({
     const parsed = Number.parseInt(digits, 10);
     if (Number.isFinite(parsed) && parsed >= 5) {
       setSelectedAmount(Math.min(3000, parsed));
+      setOnlineHydrationOverrideMl(null);
     }
   };
 
   const handleSaveSelectedProduct = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!selectedProduct || !selectedProductMacros) return;
-    const suffix = selectedProduct.unit === 'ml' ? 'мл' : 'г';
     saveProductsToCache([selectedProduct]);
-    addFreeFoodEntries([
-      {
-        foodId: selectedProduct.id,
-        name: selectedProduct.name,
-        brand: selectedProduct.brand,
-        grams: selectedProductMacros.amount,
-        isLiquid: selectedProduct.unit === 'ml',
-        unitSummary: `${selectedProductMacros.amount} ${suffix}`,
-        kcal: selectedProductMacros.kcal,
-        protein: selectedProductMacros.protein,
-        fat: selectedProductMacros.fat,
-        carbs: selectedProductMacros.carbs,
-        source: 'online',
-      },
-    ]);
-    emitParticlesFromEvent(e, 'meal');
+
+    if (
+      selectedProductHydration?.isPureWater &&
+      effectiveOnlineHydrationMl > 0 &&
+      selectedProductMacros.kcal <= 5
+    ) {
+      addWater(effectiveOnlineHydrationMl);
+      emitParticlesFromEvent(e, 'water');
+    } else {
+      const isDrink =
+        selectedProduct.unit === 'ml' ||
+        (selectedProductHydration != null && selectedProductHydration.drinkCategory !== 'none');
+      const suffix = isDrink ? 'мл' : 'г';
+      addFreeFoodEntries([
+        {
+          foodId: selectedProduct.id,
+          name: selectedProduct.name,
+          brand: selectedProduct.brand,
+          grams: selectedProductMacros.amount,
+          isLiquid: isDrink,
+          unitSummary: `${selectedProductMacros.amount} ${suffix}`,
+          kcal: selectedProductMacros.kcal,
+          protein: selectedProductMacros.protein,
+          fat: selectedProductMacros.fat,
+          carbs: selectedProductMacros.carbs,
+          hydrationMl: effectiveOnlineHydrationMl > 0 ? effectiveOnlineHydrationMl : undefined,
+          source: 'online',
+        },
+      ]);
+      emitParticlesFromEvent(e, 'meal');
+      if (effectiveOnlineHydrationMl > 0) {
+        emitParticlesFromEvent(e, 'water');
+      }
+    }
+
     setSelectedProduct(null);
     setOnlineResults([]);
     setOnlineSearchedQuery('');
@@ -520,7 +592,7 @@ export function FreeFoodSection({
       ? `${food.name.toLowerCase()} 1 ${piece.label}`
       : `${food.name.toLowerCase()} ${food.defaultGrams} ${suffix}`;
 
-    const match = rawInput.match(/^(.*(?:[,;+\n]|\s+и\s+))([^,;+\n]*)$/i);
+    const match = rawInput.match(/^(.*(?:(?<!\d),|,(?!\d)|[;+\n]|\s+и\s+))([^;+\n]*)$/i);
     if (match) {
       setRawInput(`${match[1]}${replacement}`);
     } else {
@@ -530,6 +602,7 @@ export function FreeFoodSection({
 
   const setDraftExactGrams = (idx: number, nextGramsRaw: number, nextText?: string) => {
     const nextGrams = Math.max(5, Math.min(3000, Math.round(nextGramsRaw)));
+    setDraftHydrationOverrideMl(null);
     setDrafts((prev) =>
       prev.map((d, i) => {
         if (i !== idx) return d;
@@ -574,6 +647,7 @@ export function FreeFoodSection({
   };
 
   const adjustDraftUnits = (idx: number, deltaUnits: number) => {
+    setDraftHydrationOverrideMl(null);
     setDrafts((prev) =>
       prev.map((d, i) => {
         if (i !== idx || !d.unitGrams || !d.unitCount) return d;
@@ -601,6 +675,7 @@ export function FreeFoodSection({
   };
 
   const replaceDraftWithItem = (idx: number, food: FoodDbItem) => {
+    setDraftHydrationOverrideMl(null);
     setDrafts((prev) =>
       prev.map((d, i) => {
         if (i !== idx) return d;
@@ -668,25 +743,48 @@ export function FreeFoodSection({
 
   const handleSaveDrafts = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (drafts.length === 0) return;
-    const entries: Omit<FreeFoodEntry, 'id'>[] = drafts.map((d) => ({
-      foodId: d.item?.id,
-      name: d.name,
-      grams: d.grams,
-      isLiquid: d.isLiquid,
-      unitSummary:
-        d.unitLabel && d.unitCount
-          ? `${d.unitCount} ${d.unitLabel}`
-          : `${d.grams} ${d.isLiquid ? 'мл' : 'г'}`,
-      kcal: d.kcal,
-      protein: d.protein,
-      fat: d.fat,
-      carbs: d.carbs,
-      source: 'text',
-    }));
+
+    if (draftsHydration.isPureWater && effectiveDraftHydrationMl > 0 && draftTotals.kcal <= 5) {
+      addWater(effectiveDraftHydrationMl);
+      emitParticlesFromEvent(e, 'water');
+      setRawInput('');
+      setDrafts([]);
+      return;
+    }
+
+    const perEntryHydration = distributeHydrationOverride(
+      draftsHydration.perItemHydrationMl,
+      draftHydrationOverrideMl,
+      draftHydrationEnabled,
+    );
+
+    const entries: Omit<FreeFoodEntry, 'id'>[] = drafts.map((d, idx) => {
+      const hydrationMl = perEntryHydration[idx];
+      const isDrink = d.isLiquid || Boolean(hydrationMl);
+      return {
+        foodId: d.item?.id,
+        name: d.name,
+        grams: d.grams,
+        isLiquid: isDrink,
+        unitSummary:
+          d.unitLabel && d.unitCount
+            ? `${d.unitCount} ${d.unitLabel}`
+            : `${d.grams} ${isDrink ? 'мл' : 'г'}`,
+        kcal: d.kcal,
+        protein: d.protein,
+        fat: d.fat,
+        carbs: d.carbs,
+        hydrationMl,
+        source: 'text',
+      };
+    });
     addFreeFoodEntries(entries);
     setRawInput('');
     setDrafts([]);
     emitParticlesFromEvent(e, 'meal');
+    if (effectiveDraftHydrationMl > 0) {
+      emitParticlesFromEvent(e, 'water');
+    }
   };
 
   return (
@@ -1039,13 +1137,27 @@ export function FreeFoodSection({
               </div>
             </div>
 
+            {hasOnlineDrinkHydration && selectedProductHydration && (
+              <DrinkHydrationPill
+                enabled={onlineHydrationEnabled}
+                hydrationMl={displayedOnlineHydrationMl}
+                detailLabel={`${selectedProductHydration.drinkVolumeMl} мл · ${getDrinkCategoryShortLabel(selectedProductHydration.drinkCategory)} в воду`}
+                onToggle={() => setOnlineHydrationEnabled((prev) => !prev)}
+                onChangeMl={(nextMl) => setOnlineHydrationOverrideMl(nextMl)}
+              />
+            )}
+
             <button
               type="button"
               onClick={handleSaveSelectedProduct}
               className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
             >
               <Check className="h-4 w-4 stroke-[2.6]" />
-              Записать · +{selectedProductMacros.kcal} ккал
+              {selectedProductHydration?.isPureWater &&
+              effectiveOnlineHydrationMl > 0 &&
+              selectedProductMacros.kcal <= 5
+                ? `Записать · +${effectiveOnlineHydrationMl} мл в воду`
+                : `Записать · +${selectedProductMacros.kcal} ккал`}
             </button>
           </div>
         )}
@@ -1220,13 +1332,25 @@ export function FreeFoodSection({
               ))}
             </div>
 
+            {hasDraftDrinkHydration && (
+              <DrinkHydrationPill
+                enabled={draftHydrationEnabled}
+                hydrationMl={displayedDraftHydrationMl}
+                detailLabel={`${draftsHydration.drinkVolumeMl} мл · ${getDrinkCategoryShortLabel(draftsHydration.drinkCategory)} в воду`}
+                onToggle={() => setDraftHydrationEnabled((prev) => !prev)}
+                onChangeMl={(nextMl) => setDraftHydrationOverrideMl(nextMl)}
+              />
+            )}
+
             <button
               type="button"
               onClick={handleSaveDrafts}
               className="btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold"
             >
               <Check className="h-4 w-4 stroke-[2.6]" />
-              Записать · +{draftTotals.kcal} ккал
+              {draftsHydration.isPureWater && effectiveDraftHydrationMl > 0 && draftTotals.kcal <= 5
+                ? `Записать · +${effectiveDraftHydrationMl} мл в воду`
+                : `Записать · +${draftTotals.kcal} ккал`}
             </button>
           </div>
         )}
@@ -1298,6 +1422,7 @@ export function FreeFoodSection({
                         protein: entry.protein,
                         fat: entry.fat,
                         carbs: entry.carbs,
+                        hydrationMl: entry.hydrationMl,
                       })
                     }
                     onRemove={() => removeFreeFoodEntry(entry.id)}

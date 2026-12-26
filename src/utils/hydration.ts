@@ -21,6 +21,9 @@ export interface DrinkHydrationSummary {
 const NON_DRINK_LIQUID_RE =
   /(?<![а-яёa-z0-9])(масл[оаеу]|оливков[а-яё]*|подсолнечн[а-яё]*|соус[а-яё]*|майонез[а-яё]*|кетчуп[а-яё]*|горчиц[а-яё]*|заправк[а-яё]*|уксус[а-яё]*|сироп[а-яё]*|мёд|мед|варень[а-яё]*|джем[а-яё]*|сметан[а-яё]*|сливк[иа]|суп[а-яё]*|борщ[а-яё]*|щи|солянк[а-яё]*|уха|окрошк[а-яё]*|рассольник[а-яё]*|харчо|крем-суп[а-яё]*|подлив[а-яё]*|oil|sauce|dressing|syrup|soup|gravy)(?![а-яёa-z0-9])/i;
 
+const NON_DRINK_SOLID_RE =
+  /(?<![а-яёa-z0-9])(батончик[а-яё]*|шоколадк[а-яё]*|печень[а-яё]*|вафл[а-яё]*|торт[а-яё]*|пирожн[а-яё]*|конфет[а-яё]*|мармелад[а-яё]*|морожен[а-яё]*|чипс[а-яё]*|хлопь[а-яё]*|мюсл[а-яё]*|каш[аиуе]|овсянк[а-яё]*|гречк[а-яё]*|омлет[а-яё]*|сгущён[а-яё]*|сгущен[а-яё]*|порош[оа]к|творог[а-яё]*|сырник[а-яё]*|bar|cookie|cake|candy|chocolate bar|powder)(?![а-яёa-z0-9])/i;
+
 const NON_ALCOHOLIC_RE =
   /(?<![а-яёa-z0-9])(безалкогольн[а-яё]*|non[- ]?alcoholic|alcohol[- ]?free|0[.,]0%?|б\/а)(?![а-яёa-z0-9])/i;
 
@@ -34,7 +37,7 @@ const HYDRATING_100_RE =
   /(?<![а-яёa-z0-9])(молок[оауе]|кефир[а-яё]*|ряженк[а-яё]*|айран[а-яё]*|тан|простокваш[а-яё]*|снежок|питьев[а-яё]*\s+йогурт[а-яё]*|йогурт[а-яё]*\s+питьев[а-яё]*|протеин[а-яё]*|гейнер[а-яё]*|изотоник[а-яё]*|электролит[а-яё]*|кокосов[а-яё]*\s+вод[а-яё]*|травян[а-яё]*\s+ча[йяю]|ромашк[а-яё]*|мятн[а-яё]*\s+ча[йяю]|ройбуш[а-яё]*|каркаде|иван-чай|шиповник[а-яё]*|milk|kefir|protein shake|whey|gainer|herbal tea|chamomile|rooibos|isotonic|electrolyte|coconut water)(?![а-яёa-z0-9])/i;
 
 const MODERATE_80_RE =
-  /(?<![а-яёa-z0-9])(кофе[а-яё]*|американо|эспрессо|капучино|латте|раф|флэт\s*уайт|мокко|макиато|фраппе|айс[- ]?кофе|ча[йяю]|зелён[а-яё]*\s+ча[йяю]|зелен[а-яё]*\s+ча[йяю]|чёрн[а-яё]*\s+ча[йяю]|черн[а-яё]*\s+ча[йяю]|улун[а-яё]*|пуэр[а-яё]*|матч[аи]|сок[а-яё]*|фреш[а-яё]*|морс[а-яё]*|компот[а-яё]*|кисел[а-яё]*|смузи|лимонад[а-яё]*|газировк[а-яё]*|кола|кока[- ]?кола|пепси|спрайт|фанта|швепс|тархун|байкал|дюшес|буратино|добрый|энергетик[а-яё]*|ред\s*булл|адреналин|бёрн|берн|монстр|квас[а-яё]*|какао|горяч[а-яё]*\s+шоколад[а-яё]*|молочн[а-яё]*\s+коктейл[а-яё]*|милкшейк[а-яё]*|coffee|espresso|americano|cappuccino|latte|tea|matcha|juice|smoothie|lemonade|soda|cola|coke|pepsi|sprite|fanta|energy drink|red bull|monster|kvass|cocoa|milkshake)(?![а-яёa-z0-9])/i;
+  /(?<![а-яёa-z0-9])(кофе[а-яё]*|кофейн[а-яё]*|американо|эспрессо|капучино|латте|раф|флэт\s*уайт|мокко|макиато|фраппе|айс[- ]?кофе|ча[йяю]|чайн[а-яё]*|зелён[а-яё]*\s+ча[йяю]|зелен[а-яё]*\s+ча[йяю]|чёрн[а-яё]*\s+ча[йяю]|черн[а-яё]*\s+ча[йяю]|улун[а-яё]*|пуэр[а-яё]*|матч[аи]|сок[а-яё]*|сокосодержащ[а-яё]*|нектар[а-яё]*|фреш[а-яё]*|морс[а-яё]*|компот[а-яё]*|кисел[а-яё]*|смузи|лимонад[а-яё]*|газировк[а-яё]*|газированн[а-яё]*|тоник[а-яё]*|ситро|барбарис|крем[- ]?сода|кола|кока[- ]?кола|пепси|спрайт|фанта|швепс|тархун|байкал|дюшес|буратино|добрый|энергетик[а-яё]*|энергетическ[а-яё]*|ред\s*булл|адреналин|бёрн|берн|монстр|квас[а-яё]*|какао|горяч[а-яё]*\s+шоколад[а-яё]*|молочн[а-яё]*\s+коктейл[а-яё]*|милкшейк[а-яё]*|coffee|espresso|americano|cappuccino|latte|tea|matcha|juice|nectar|smoothie|lemonade|soda|tonic|cola|coke|pepsi|sprite|fanta|energy(?:\s+drink)?|red bull|monster|kvass|cocoa|milkshake)(?![а-яёa-z0-9])/i;
 
 /** Коэффициент зачёта напитка в дневную норму воды */
 export function getHydrationFactor(category: DrinkCategory): number {
@@ -54,6 +57,11 @@ export function getHydrationFactor(category: DrinkCategory): number {
 export function classifyDrinkCategory(name: string): DrinkCategory {
   const clean = name.trim().toLowerCase();
   if (!clean) return 'none';
+
+  // Исключаем твёрдые продукты с «напиточными» словами (энергетический/протеиновый батончик, молочный шоколад, каша на молоке)
+  if (NON_DRINK_SOLID_RE.test(clean)) {
+    return 'none';
+  }
 
   // Исключаем соусы, масла, заправки и супы (они не напитки)
   if (NON_DRINK_LIQUID_RE.test(clean)) {
@@ -258,6 +266,129 @@ export function computeLiquidEntryHydration(params: {
     hydrationMl,
     isPureWater,
   };
+}
+
+/** Извлекает объём напитка (в мл) из названия/упаковки вида «450 мл», «0.45 л», «0,5л» */
+export function extractDrinkVolumeFromText(raw?: string | null): number | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const clean = raw.toLowerCase().replace(',', '.');
+  const match = clean.match(/(\d+(?:\.\d+)?)\s*(мл|ml|л|l)(?![а-яёa-z0-9])/i);
+  if (!match) return undefined;
+  const val = Number.parseFloat(match[1]);
+  if (!Number.isFinite(val) || val <= 0) return undefined;
+  const unitToken = match[2];
+  const ml = unitToken === 'л' || unitToken === 'l' ? Math.round(val * 1000) : Math.round(val);
+  return ml >= 15 && ml <= 3000 ? ml : undefined;
+}
+
+/** Возвращает вклад в воду для повторно добавляемой записи (сохранённый или пересчитанный для старых записей) */
+export function resolveRepeatedEntryHydrationMl(item: {
+  name: string;
+  grams: number;
+  isLiquid?: boolean;
+  kcal?: number;
+  hydrationMl?: number;
+}): number | undefined {
+  if (
+    typeof item.hydrationMl === 'number' &&
+    Number.isFinite(item.hydrationMl) &&
+    item.hydrationMl > 0
+  ) {
+    return Math.max(0, Math.min(3000, Math.round(item.hydrationMl)));
+  }
+  const summary = computeLiquidEntryHydration({
+    name: item.name,
+    unit: item.isLiquid ? 'ml' : 'g',
+    amount: item.grams,
+    kcal: item.kcal,
+  });
+  return summary.hydrationMl > 0 ? summary.hydrationMl : undefined;
+}
+
+/**
+ * Суммарный расчёт вклада в воду для списка позиций (офлайн-черновики, комбо, вечерний добор):
+ * — считает вклад строго по напиткам в составе;
+ * — возвращает суммарный итог + разбивку по позициям для точного сохранения и отката при удалении.
+ */
+export function computeFoodItemsHydration(
+  items: Array<{ name: string; grams: number; isLiquid?: boolean; kcal?: number }>,
+): DrinkHydrationSummary & { perItemHydrationMl: number[] } {
+  const perItemHydrationMl: number[] = [];
+  let drinkVolumeMl = 0;
+  let hydrationMl = 0;
+  let primaryCategory: DrinkCategory = 'none';
+  let primaryName: string | undefined;
+  let hasNonWaterItem = false;
+
+  for (const item of items) {
+    const info = computeLiquidEntryHydration({
+      name: item.name,
+      unit: item.isLiquid ? 'ml' : 'g',
+      amount: item.grams,
+      kcal: item.kcal,
+    });
+    perItemHydrationMl.push(info.hydrationMl);
+    if (info.drinkCategory !== 'none') {
+      drinkVolumeMl += info.drinkVolumeMl;
+      hydrationMl += info.hydrationMl;
+      if (primaryCategory === 'none' || info.drinkCategory === 'alcohol_0') {
+        primaryCategory = info.drinkCategory;
+        primaryName = item.name;
+      }
+      if (!info.isPureWater) {
+        hasNonWaterItem = true;
+      }
+    } else {
+      hasNonWaterItem = true;
+    }
+  }
+
+  return {
+    drinkVolumeMl: Math.min(3000, drinkVolumeMl),
+    drinkName: primaryName,
+    drinkCategory: primaryCategory,
+    hydrationMl: Math.min(3000, hydrationMl),
+    isPureWater: items.length > 0 && !hasNonWaterItem && primaryCategory === 'water',
+    perItemHydrationMl,
+  };
+}
+
+/** Распределяет итоговый (или вручную скорректированный) объём воды по позициям черновика */
+export function distributeHydrationOverride(
+  perItemAutoMl: number[],
+  overrideTotalMl: number | null,
+  enabled: boolean,
+): (number | undefined)[] {
+  if (!enabled || overrideTotalMl === 0) {
+    return perItemAutoMl.map(() => undefined);
+  }
+  if (overrideTotalMl === null) {
+    return perItemAutoMl.map((ml) => (ml > 0 ? ml : undefined));
+  }
+  const safeTarget = Math.max(0, Math.min(3000, Math.round(overrideTotalMl)));
+  if (safeTarget === 0) return perItemAutoMl.map(() => undefined);
+
+  const drinkIndices = perItemAutoMl
+    .map((ml, idx) => (ml > 0 ? idx : -1))
+    .filter((idx) => idx >= 0);
+  if (drinkIndices.length === 0) return perItemAutoMl.map(() => undefined);
+
+  const autoSum = drinkIndices.reduce((s, idx) => s + perItemAutoMl[idx], 0);
+  const out: (number | undefined)[] = perItemAutoMl.map(() => undefined);
+  let assigned = 0;
+
+  for (let i = 0; i < drinkIndices.length; i += 1) {
+    const idx = drinkIndices[i];
+    if (i === drinkIndices.length - 1) {
+      const rem = Math.max(0, safeTarget - assigned);
+      out[idx] = rem > 0 ? rem : undefined;
+    } else {
+      const share = Math.round((perItemAutoMl[idx] / Math.max(1, autoSum)) * safeTarget);
+      out[idx] = share > 0 ? share : undefined;
+      assigned += share;
+    }
+  }
+  return out;
 }
 
 /**

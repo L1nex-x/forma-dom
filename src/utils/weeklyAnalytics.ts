@@ -53,6 +53,7 @@ export interface FrequentFoodItem {
   protein: number;
   fat: number;
   carbs: number;
+  hydrationMl?: number;
   count: number;
   lastDateKey: string;
 }
@@ -278,6 +279,7 @@ export function getRecentAndFrequentFoods(
           protein: entry.protein,
           fat: entry.fat,
           carbs: entry.carbs,
+          hydrationMl: entry.hydrationMl,
           count: 1,
           lastDateKey: dateKey,
         });
