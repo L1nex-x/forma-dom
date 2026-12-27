@@ -136,6 +136,10 @@ export interface GeneratedDishResult {
 export interface FoodLabelAnalysisResult {
   isLabel: boolean;
   rejectionReason?: string;
+  /** Источник распознавания: таблица КБЖУ/состав с этикетки или лицевая сторона упаковки / бренд / логотип */
+  recognitionSource?: 'table' | 'front_pack';
+  /** true, если вес нетто на лицевой стороне не виден и подставлен стандартный вес заводской упаковки */
+  packageAmountEstimated?: boolean;
   productName: string;
   brand?: string;
   unit: 'g' | 'ml';
@@ -1198,20 +1202,33 @@ export async function generateDishFromIngredients(
   return sanitizeGeneratedDish(raw);
 }
 
-const LABEL_OCR_PROMPT = `Ты — точный OCR-сканер этикеток продуктов питания и нутрициолог.
-На фотографии пользователь снял обратную сторону упаковки продукта: таблицу пищевой ценности (КБЖУ на 100 г / 100 мл) и/или состав.
+const LABEL_OCR_PROMPT = `Ты — точный сканер упаковок, этикеток и нутрициолог.
+Пользователь снял упаковку продукта или напитка. Равноправно поддерживаются ДВА сценария:
+
+СЦЕНАРИЙ А ("recognitionSource": "table") — видна таблица КБЖУ и/или состав:
+- максимально точно считай КБЖУ на 100 г / 100 мл (если дано только на порцию — пересчитай на 100), массу нетто/объём ("packageAmount"), порцию ("servingAmount") и текст состава ("ingredientsText").
+
+СЦЕНАРИЙ Б ("recognitionSource": "front_pack") — видна лицевая сторона упаковки, бренд, логотип, линейка, вкус или банка/бутылка БЕЗ таблицы КБЖУ:
+- НЕ возвращай "isLabel": false и НЕ проси переснять обратную сторону!
+- Узнай конкретный продукт по бренду, логотипу, вкусу и дизайну упаковки (включая российские и международные бренды напитков, йогуртов, творожков, батончиков, снеков, молочки).
+- Верни точные известные значения КБЖУ на 100 г / 100 мл.
+- Если масса нетто или объём видны на лицевой стороне (например 450 мл, 180 г, 60 г) — запиши в "packageAmount" и поставь "packageAmountEstimated": false.
+- Если масса/объём не видны или обрезаны — подставь стандартный вес/объём заводской упаковки этого продукта в "packageAmount" и поставь "packageAmountEstimated": true.
+- "ingredientsText" оставь пустой строкой "", если состав физически не виден на фото (не выдумывай дословный текст состава).
 
 ПРАВИЛА:
-1. Если на фото НЕТ этикетки продукта, текста состава или таблицы пищевой ценности (например: просто рука, стол, тарелка без текста, размытый нечитаемый фон) — верни "isLabel": false и короткую причину в "rejectionReason" (до 100 символов на русском, например: "На фото не видно этикетки с составом или КБЖУ").
-2. Если этикетка читаема — верни "isLabel": true и максимально точно перепиши с упаковки:
-   - productName: название продукта на русском (без лишнего мусора, до 70 символов);
-   - brand: бренд (если виден, иначе пустая строка);
-   - unit: "ml" для напитков/соков/молока/йогуртов в мл, иначе "g";
-   - kcalPer100, proteinPer100, fatPer100, carbsPer100: точные значения на 100 г или 100 мл (числа с точностью до десятой, 0 если не указано; если указано только на порцию — пересчитай на 100 г/мл);
-   - packageAmount: масса нетто / объём всей упаковки в г/мл (число, 0 если не видно);
-   - servingAmount: размер порции в г/мл если указан на этикетке (число, 0 если не указан);
-   - ingredientsText: полный читаемый состав текстом через запятую (до 600 символов);
-   - compositionSummary: короткая спокойная оценка состава в 1–2 предложения на русском без запугивания (например: «Много белка, короткий чистый состав без добавленного сахара» или «Высокое содержание сахара, лучше как быстрый перекус»).
+1. Возвращай "isLabel": false ТОЛЬКО если фото нечитаемое (сильно размыто/темно) или в кадре вообще нет упаковки продукта/напитка (рука, стол, клавиатура, домашняя тарелка без упаковки). В "rejectionReason" напиши короткую причину (до 100 символов).
+2. При "isLabel": true заполни:
+   - recognitionSource: "table" или "front_pack";
+   - packageAmountEstimated: boolean (true только если вес подставлен по стандарту упаковки);
+   - productName: точное понятное название продукта на русском с вкусом/линейкой (до 70 символов);
+   - brand: бренд (если известен/виден, иначе "");
+   - unit: "ml" для напитков, энергетиков, соков, молока, питьевых йогуртов и жидкостей, иначе "g";
+   - kcalPer100, proteinPer100, fatPer100, carbsPer100: числа на 100 г/мл с точностью до десятой;
+   - packageAmount: масса нетто / объём упаковки в г/мл (число, 0 если неизвестно);
+   - servingAmount: размер порции в г/мл (число, 0 если не указан);
+   - ingredientsText: читаемый состав с этикетки через запятую (до 600 символов) или "" для лицевой стороны;
+   - compositionSummary: 1 спокойное короткое предложение о продукте без воды (до 140 символов).
 
 Верни СТРОГО валидный JSON без markdown.`;
 
@@ -1221,7 +1238,7 @@ function clampFloat1(v: unknown, fallback: number, min: number, max: number): nu
   return Math.max(min, Math.min(max, Math.round(parsed * 10) / 10));
 }
 
-function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisResult {
+export function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisResult {
   const isLabel = raw.isLabel !== false;
   const rejectionReason =
     typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim()
@@ -1232,7 +1249,8 @@ function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisRes
     return {
       isLabel: false,
       rejectionReason:
-        rejectionReason ?? 'Не удалось прочитать этикетку — сними ближе таблицу КБЖУ и состав.',
+        rejectionReason ??
+        'Не удалось распознать упаковку или этикетку — сними чётче при хорошем свете.',
       productName: '',
       unit: 'g',
       kcalPer100: 0,
@@ -1244,10 +1262,14 @@ function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisRes
     };
   }
 
+  const recognitionSource: 'table' | 'front_pack' =
+    String(raw.recognitionSource ?? '').toLowerCase() === 'front_pack' ? 'front_pack' : 'table';
   const productName =
     typeof raw.productName === 'string' && raw.productName.trim()
       ? raw.productName.trim().slice(0, 80)
-      : 'Продукт с этикетки';
+      : recognitionSource === 'front_pack'
+        ? 'Продукт с упаковки'
+        : 'Продукт с этикетки';
   const brand =
     typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim().slice(0, 48) : undefined;
   const unit: 'g' | 'ml' = String(raw.unit ?? '').toLowerCase() === 'ml' ? 'ml' : 'g';
@@ -1260,9 +1282,18 @@ function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisRes
 
   const pkgRaw = clampInt(raw.packageAmount, 0, 0, 5000);
   const srvRaw = clampInt(raw.servingAmount, 0, 0, 2000);
+  const packageAmount = pkgRaw >= 10 ? pkgRaw : undefined;
+  const packageAmountEstimated = Boolean(raw.packageAmountEstimated) && packageAmount !== undefined;
+
+  const defaultSummary =
+    recognitionSource === 'front_pack'
+      ? 'Продукт определён по упаковке — проверь массу порции перед записью.'
+      : 'Пищевая ценность считана с упаковки.';
 
   return {
     isLabel: true,
+    recognitionSource,
+    packageAmountEstimated: packageAmountEstimated || undefined,
     productName,
     brand,
     unit,
@@ -1270,19 +1301,19 @@ function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnalysisRes
     proteinPer100,
     fatPer100,
     carbsPer100,
-    packageAmount: pkgRaw >= 10 ? pkgRaw : undefined,
+    packageAmount,
     servingAmount: srvRaw >= 10 ? srvRaw : undefined,
     ingredientsText:
       typeof raw.ingredientsText === 'string' ? raw.ingredientsText.trim().slice(0, 650) : '',
     compositionSummary:
       typeof raw.compositionSummary === 'string' && raw.compositionSummary.trim()
         ? raw.compositionSummary.trim().slice(0, 200)
-        : 'Пищевая ценность считана с упаковки.',
+        : defaultSummary,
   };
 }
 
 /**
- * OCR-распознавание состава и таблицы КБЖУ с фотографии этикетки упаковки.
+ * Распознавание этикетки (таблицы КБЖУ/состава) ИЛИ лицевой стороны упаковки / логотипа продукта.
  */
 export async function analyzeFoodLabel(
   photo: CompressedPhoto,
@@ -1316,6 +1347,8 @@ export async function analyzeFoodLabel(
           properties: {
             isLabel: { type: 'BOOLEAN' },
             rejectionReason: { type: 'STRING' },
+            recognitionSource: { type: 'STRING', enum: ['table', 'front_pack'] },
+            packageAmountEstimated: { type: 'BOOLEAN' },
             productName: { type: 'STRING' },
             brand: { type: 'STRING' },
             unit: { type: 'STRING', enum: ['g', 'ml'] },
@@ -1331,6 +1364,8 @@ export async function analyzeFoodLabel(
           required: [
             'isLabel',
             'rejectionReason',
+            'recognitionSource',
+            'packageAmountEstimated',
             'productName',
             'unit',
             'kcalPer100',
@@ -1352,23 +1387,33 @@ export async function analyzeFoodLabel(
   };
 }
 
-/* ==================== ДВУХШАГОВЫЙ ИИ-РАЗБОР БЛЮДА (v6.0) ==================== */
+/* ==================== ДВУХШАГОВЫЙ ИИ-РАЗБОР БЛЮДА (v6.2.2) ==================== */
+
+const DISH_AGGREGATION_RULES = `ЖЁСТКОЕ ПРАВИЛО ПОЗИЦИЙ ("ingredients"):
+- Любое готовое или составное блюдо (пирожок с картошкой, бургер, пицца, пельмени, борщ, суп, шаурма, сырники, сэндвич, блины с начинкой, роллы, выпечка, запеканка, салат, омлет, коктейль) возвращай ЦЕЛИКОМ ОДНОЙ ПОЗИЦИЕЙ (1 строка в "ingredients") с естественным человеческим названием и суммарными весом и КБЖУ (например: «Пирожок с картошкой (1 шт)», grams: 110).
+- СТРОГО ЗАПРЕЩЕНО дробить готовые изделия, тесто, выпечку, супы, салаты и фастфуд на сырые/базовые ингредиенты (мука, растительное масло, вода, картофель, лук, соль, яйца по отдельности).
+- Дели "ingredients" на 2–6 строк ТОЛЬКО когда физически лежат отдельные самостоятельные блюда/элементы рядом (например: «Гречка отварная», «Куриная котлета», «Салат из огурцов и помидоров», «Сметана», «Чай чёрный»).`;
+
+const OPTIONAL_QUESTIONS_RULES = `ПРАВИЛО УТОЧНЯЮЩИХ ВОПРОСОВ ("questions"):
+- Возвращай 0–3 коротких вопроса ТОЛЬКО при реальной неоднозначности, заметно меняющей КБЖУ (скрытая начинка, жарка на масле, невидимый соус, сахар/молоко в напитке).
+- Если блюдо и так очевидно (банан, яблоко, отварные яйца, вода, понятный пирожок/йогурт без скрытых добавок) — возвращай "questions": []. НЕ выдумывай обязательные добавки, которых нет на фото!
+- У каждого вопроса (если нужен): id (латиницей), question (2–5 слов, до 38 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 коротких чипа по 1–2 слова, до 22 символов, isDefault: false).`;
 
 const TWO_STEP_PHOTO_PROMPT = `${PHOTO_SYSTEM_PROMPT}
 
 ДОПОЛНИТЕЛЬНО ДЛЯ "dish_photo" (если "isEdible": true):
-- Верни предварительный поэлементный разбор в "ingredients" (2–8 строк: name, grams, isLiquid, kcal, protein, fat, carbs — строго целые/десятые числа именно для этой порции).
-- Верни "questions": 2–4 КОНКРЕТНЫХ сжатых вопроса именно про это блюдо (без вводных слов!), которые реально влияют на калораж: масло/готовка, соус/сыр/сахар, начинка/мясо, размер порции.
-  * У каждого вопроса: id (латиницей), question (сверхкороткий русский вопрос 2–5 слов, до 38 символов, напр. «Как готовили?»), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 коротких чипа по 1–2 слова, до 22 символов, напр. «Чуть масла», isDefault: boolean).
-  * Для "order_screenshot" верни "questions": [] и "ingredients": [].`;
+- Заполни массив "ingredients" (1–6 строк: name, grams, isLiquid, kcal, protein, fat, carbs — для этой порции).
+${DISH_AGGREGATION_RULES}
+${OPTIONAL_QUESTIONS_RULES}
+- Для "order_screenshot" верни "questions": [] и "ingredients": [].`;
 
 const TWO_STEP_TEXT_PROMPT = `Ты — точный нутрициолог. Пользователь вписал название блюда, напитка или короткое описание приёма пищи.
 1. Проверь съедобность: если это не еда/напиток, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 70 символов). Чистая вода / чай / кофе — это валидный напиток ("isEdible": true).
 2. Если это еда или напиток — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (пустая строка или сверхкороткая пометка до 60 символов).
 3. Если есть напиток — заполни "drinkVolumeMl" (мл, 0 если нет), "drinkName", "drinkCategory" ("water" | "hydrating_100" | "moderate_80" | "alcohol_0" | "none") и "hydrationMl" (100% вода/молоко/кефир/протеин/гейнер/травяной чай/изотоник; 80% кофе/чёрный и зелёный чай/сок/морс/газировка/энергетик; 0% алкоголь).
-4. Разбери на 1–8 базовых ингредиентов в "ingredients" (name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной порции; для напитков ставь isLiquid: true и объём в мл в grams).
-5. Сформулируй 2–4 сжатых вопроса именно про это блюдо/напиток в "questions" (мясо/начинка, масло/готовка, соус/сахар, объём кружки/бутылки, порция).
-   У каждого вопроса: id, question (2–5 слов, до 38 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 чипа по 1–2 слова, до 22 символов, isDefault: boolean).
+4. Заполни "ingredients" (1–6 строк: name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной порции; для напитков ставь isLiquid: true и объём в мл в grams).
+${DISH_AGGREGATION_RULES}
+5. ${OPTIONAL_QUESTIONS_RULES}
 Верни СТРОГО валидный JSON без markdown-обёрток.`;
 
 function withPer100(item: DishIngredientBreakdownItem): DishIngredientBreakdownItem {
@@ -1465,46 +1510,7 @@ function sanitizeBreakdownItems(
   ];
 }
 
-function buildDefaultQuestions(): FoodClarificationQuestion[] {
-  return [
-    {
-      id: 'cooking_oil',
-      question: 'Как готовили?',
-      category: 'cooking',
-      allowMultiple: false,
-      options: [
-        { id: 'boiled_baked', label: 'Варка / духовка', isDefault: true },
-        { id: 'pan_little', label: 'Чуть масла' },
-        { id: 'pan_rich', label: 'Много масла' },
-      ],
-    },
-    {
-      id: 'sauces_extras',
-      question: 'Добавки?',
-      category: 'sauce',
-      allowMultiple: true,
-      options: [
-        { id: 'none', label: 'Без добавок', isDefault: true },
-        { id: 'sauce', label: 'Соус' },
-        { id: 'sour_cream', label: 'Сметана' },
-        { id: 'cheese', label: 'Сыр' },
-      ],
-    },
-    {
-      id: 'portion_size',
-      question: 'Порция?',
-      category: 'portion',
-      allowMultiple: false,
-      options: [
-        { id: 'small', label: 'Малая ×0,75' },
-        { id: 'medium', label: 'Обычная', isDefault: true },
-        { id: 'large', label: 'Большая ×1,3' },
-      ],
-    },
-  ];
-}
-
-function sanitizeQuestions(rawQuestions: unknown): FoodClarificationQuestion[] {
+export function sanitizeQuestions(rawQuestions: unknown): FoodClarificationQuestion[] {
   const validCategories = new Set(['composition', 'cooking', 'portion', 'sauce']);
   const out: FoodClarificationQuestion[] = [];
   if (Array.isArray(rawQuestions)) {
@@ -1540,11 +1546,64 @@ function sanitizeQuestions(rawQuestions: unknown): FoodClarificationQuestion[] {
         allowMultiple: Boolean(qr.allowMultiple),
         options,
       });
-      if (out.length >= 4) break;
+      if (out.length >= 3) break;
     }
   }
 
-  return out.length >= 2 ? out : buildDefaultQuestions();
+  // Полностью необязательные уточнения: если модель вернула 0 вопросов — не навязываем шаблонные
+  return out;
+}
+
+/** Собирает нормализованный результат первичного анализа фото из сырого JSON модели */
+export function sanitizeInitialDishPhotoResult(
+  raw: Record<string, unknown>,
+  elapsedMs?: number,
+): FoodInitialAnalysisResult {
+  const base = sanitizePhotoResult(raw);
+  if (!base.isEdible) {
+    return {
+      ...base,
+      ingredientsBreakdown: [],
+      questions: [],
+      elapsedMs,
+    };
+  }
+
+  const ingredientsBreakdown = sanitizeBreakdownItems(raw.ingredients, base.dishName, {
+    grams: base.grams,
+    kcal: base.kcal,
+    protein: base.protein,
+    fat: base.fat,
+    carbs: base.carbs,
+  });
+  const sums = sumIngredientsBreakdown(ingredientsBreakdown);
+  const questions = sanitizeQuestions(raw.questions);
+  const hydration = resolveHydrationInfo({
+    dishName: base.dishName,
+    drinkVolumeMl: base.drinkVolumeMl,
+    drinkName: base.drinkName,
+    drinkCategory: base.drinkCategory,
+    kcal: sums.kcal,
+    ingredients: ingredientsBreakdown,
+  });
+
+  return {
+    ...base,
+    components: ingredientsBreakdown.map((it) => it.name),
+    ingredientsBreakdown,
+    questions,
+    grams: sums.grams,
+    kcal: sums.kcal,
+    protein: sums.protein,
+    fat: sums.fat,
+    carbs: sums.carbs,
+    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+    drinkName: hydration.drinkName,
+    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+    isPureWater: hydration.isPureWater || undefined,
+    elapsedMs,
+  };
 }
 
 async function callGeminiWithSchemaFallback(
@@ -1767,41 +1826,7 @@ export async function analyzeFoodPhotoInitial(
     };
   }
 
-  const ingredientsBreakdown = sanitizeBreakdownItems(raw.ingredients, base.dishName, {
-    grams: base.grams,
-    kcal: base.kcal,
-    protein: base.protein,
-    fat: base.fat,
-    carbs: base.carbs,
-  });
-  const sums = sumIngredientsBreakdown(ingredientsBreakdown);
-  const questions = sanitizeQuestions(raw.questions);
-  const hydration = resolveHydrationInfo({
-    dishName: base.dishName,
-    drinkVolumeMl: base.drinkVolumeMl,
-    drinkName: base.drinkName,
-    drinkCategory: base.drinkCategory,
-    kcal: sums.kcal,
-    ingredients: ingredientsBreakdown,
-  });
-
-  return {
-    ...base,
-    components: ingredientsBreakdown.map((it) => it.name),
-    ingredientsBreakdown,
-    questions,
-    grams: sums.grams,
-    kcal: sums.kcal,
-    protein: sums.protein,
-    fat: sums.fat,
-    carbs: sums.carbs,
-    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
-    drinkName: hydration.drinkName,
-    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
-    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
-    isPureWater: hydration.isPureWater || undefined,
-    elapsedMs,
-  };
+  return sanitizeInitialDishPhotoResult(raw, elapsedMs);
 }
 
 /** Шаг 1 (Текст): предварительный разбор текстового описания блюда + 2–4 уточняющих вопроса */
@@ -2097,9 +2122,10 @@ ${baseListText}
 ${answersText || '- Без дополнительных ответов'}${noteLine}
 
 Правила:
-- Скорректируй граммы и КБЖУ существующих строк, добавь скрытое масло, соусы, сыр или сахар, если пользователь их отметил, и убери то, чего нет.
+- ${DISH_AGGREGATION_RULES}
+- Не разбивай готовое блюдо на муку, масло, воду, картошку и соль: корректируй граммы и КБЖУ готовой позиции целиком, а отдельную строку добавляй только для явно указанного отдельного соуса, гарнира или напитка.
 - Если в блюде есть напиток и пользователь уточнил объём кружки/бутылки/стакана — обязательно пересчитай его объём (grams с isLiquid: true) и обнови "drinkVolumeMl", "drinkName", "drinkCategory" ("water" | "hydrating_100" | "moderate_80" | "alcohol_0" | "none") и "hydrationMl" (100% вода/молоко/кефир/протеин/гейнер/травяной чай/изотоник; 80% кофе/чёрный и зелёный чай/сок/морс/газировка/энергетик; 0% алкоголь).
-- Верни итоговое аккуратное название "dishName", короткий "note" (до 100 символов), "confidence" ("high" | "medium" | "low") и точный массив "ingredients" (1–12 строк: name, grams, isLiquid, kcal, protein, fat, carbs).
+- Верни итоговое аккуратное название "dishName", короткий "note" (до 100 символов), "confidence" ("high" | "medium" | "low") и точный массив "ingredients" (1–8 строк: name, grams, isLiquid, kcal, protein, fat, carbs).
 - Верни СТРОГО валидный JSON без markdown.`;
 
   const parts: Record<string, unknown>[] = [{ text: prompt }];

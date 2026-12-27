@@ -6,6 +6,11 @@ import {
   parseBackupJson,
 } from '../src/storage/storage';
 import { parseFreeFoodInput, searchFoodDatabase } from '../src/utils/foodParser';
+import {
+  sanitizeInitialDishPhotoResult,
+  sanitizeLabelResult,
+  sanitizeQuestions,
+} from '../src/utils/foodVision';
 import { computeGearRecommendations } from '../src/utils/gearAdvisor';
 import {
   classifyDrinkCategory,
@@ -717,5 +722,119 @@ const comboHydration = computeFoodItemsHydration([
 ]);
 assert.equal(comboHydration.hydrationMl, 300);
 assert.equal(rollbackWaterMl(800, comboHydration.hydrationMl), 500);
+
+// 13. v6.2.2 — Необязательные уточнения (0 вопросов без навязывания), цельные готовые блюда и «Этикетка» (таблица + лицевая сторона)
+assert.deepEqual(sanitizeQuestions([]), [], 'Empty questions array must NOT inject default questions');
+assert.deepEqual(sanitizeQuestions(undefined), [], 'Missing questions must return empty list');
+
+const singleQuestionOnly = sanitizeQuestions([
+  {
+    id: 'filling',
+    question: 'С какой начинкой?',
+    category: 'composition',
+    allowMultiple: false,
+    options: [
+      { id: 'potato', label: 'Картошка', isDefault: false },
+      { id: 'cabbage', label: 'Капуста', isDefault: false },
+    ],
+  },
+]);
+assert.equal(singleQuestionOnly.length, 1, 'Single real ambiguity must stay 1 question (not replaced by defaults)');
+
+const wholePieParsed = sanitizeInitialDishPhotoResult({
+  isEdible: true,
+  rejectionReason: '',
+  inputKind: 'dish_photo',
+  dishName: 'Пирожок с картошкой (1 шт)',
+  components: ['Пирожок с картошкой (1 шт)'],
+  grams: 110,
+  kcal: 245,
+  protein: 6,
+  fat: 7,
+  carbs: 39,
+  confidence: 'high',
+  ingredients: [
+    {
+      name: 'Пирожок с картошкой (1 шт)',
+      grams: 110,
+      isLiquid: false,
+      kcal: 245,
+      protein: 6,
+      fat: 7,
+      carbs: 39,
+    },
+  ],
+  questions: [],
+});
+assert.equal(wholePieParsed.isEdible, true);
+assert.equal(wholePieParsed.ingredientsBreakdown.length, 1);
+assert.equal(wholePieParsed.ingredientsBreakdown[0]?.name, 'Пирожок с картошкой (1 шт)');
+assert.equal(wholePieParsed.grams, 110);
+assert.equal(wholePieParsed.kcal, 245);
+assert.equal(wholePieParsed.questions.length, 0);
+
+// Режим «Этикетка» — Сценарий А (таблица КБЖУ)
+const labelTableParsed = sanitizeLabelResult({
+  isLabel: true,
+  rejectionReason: '',
+  recognitionSource: 'table',
+  packageAmountEstimated: false,
+  productName: 'Творог 5%',
+  brand: 'Простоквашино',
+  unit: 'g',
+  kcalPer100: 121,
+  proteinPer100: 16,
+  fatPer100: 5,
+  carbsPer100: 3,
+  packageAmount: 180,
+  servingAmount: 180,
+  ingredientsText: 'Творог из обезжиренного молока, сливки, закваска',
+  compositionSummary: 'Много белка и короткий чистый состав.',
+});
+assert.equal(labelTableParsed.isLabel, true);
+assert.equal(labelTableParsed.recognitionSource, 'table');
+assert.equal(labelTableParsed.packageAmountEstimated, undefined);
+assert.equal(labelTableParsed.packageAmount, 180);
+
+// Режим «Этикетка» — Сценарий Б (лицевая сторона упаковки / логотип без таблицы КБЖУ, вес подставлен по стандарту)
+const labelFrontPackParsed = sanitizeLabelResult({
+  isLabel: true,
+  rejectionReason: '',
+  recognitionSource: 'front_pack',
+  packageAmountEstimated: true,
+  productName: 'Энергетик Баста Спелая вишня',
+  brand: 'Баста',
+  unit: 'ml',
+  kcalPer100: 45,
+  proteinPer100: 0,
+  fatPer100: 0,
+  carbsPer100: 11,
+  packageAmount: 450,
+  servingAmount: 0,
+  ingredientsText: '',
+  compositionSummary: 'Газированный энергетический напиток с кофеином и таурином.',
+});
+assert.equal(labelFrontPackParsed.isLabel, true);
+assert.equal(labelFrontPackParsed.recognitionSource, 'front_pack');
+assert.equal(labelFrontPackParsed.packageAmountEstimated, true);
+assert.equal(labelFrontPackParsed.packageAmount, 450);
+assert.equal(labelFrontPackParsed.ingredientsText, '');
+assert.equal(
+  computeLiquidEntryHydration({
+    name: labelFrontPackParsed.productName,
+    unit: labelFrontPackParsed.unit,
+    amount: labelFrontPackParsed.packageAmount ?? 450,
+    kcal: Math.round((labelFrontPackParsed.kcalPer100 * 450) / 100),
+  }).hydrationMl,
+  360,
+);
+
+// Отказ только на реально нечитаемом кадре
+const unreadableLabel = sanitizeLabelResult({
+  isLabel: false,
+  rejectionReason: 'Фото слишком размыто — логотип и текст не читаются.',
+});
+assert.equal(unreadableLabel.isLabel, false);
+assert.ok(unreadableLabel.rejectionReason?.includes('размыто'));
 
 console.log('ALL_MIGRATION_V18_AND_SLEEP_MATH_TESTS_PASSED');

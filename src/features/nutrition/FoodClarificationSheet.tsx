@@ -59,10 +59,10 @@ function rescaleIngredient(
 }
 
 /**
- * Двухшаговый уточняющий разбор блюда (v6.0):
- * 1) Автоматически задаёт 2–4 вопроса именно про это блюдо (чипы + свободная заметка);
- * 2) Пересчитывает состав через ИИ (с локальным fallback при сбое сети) и даёт
- *    прозрачный поэлементный редактор ингредиентов (±10 г, ручной ввод, удаление, добавление).
+ * Необязательный двухшаговый разбор блюда (v6.2.2):
+ * 1) Если у блюда есть реальная неоднозначность — показывает 1–3 необязательных уточнения
+ *    (0 выбранных по умолчанию, сохранение исходного блюда доступно в 1 тап без блокировок);
+ * 2) При отсутствии вопросов сразу открывает компактный редактор позиций и веса.
  */
 export function FoodClarificationSheet({
   initialResult,
@@ -76,8 +76,9 @@ export function FoodClarificationSheet({
   const initialPureWater = Boolean(
     initialResult.isPureWater && initialResult.kcal <= 5 && (initialResult.drinkVolumeMl ?? 0) > 0,
   );
+  const hasQuestions = initialResult.questions.length > 0;
   const [step, setStep] = useState<'pure_water' | 'questions' | 'refining' | 'breakdown'>(
-    initialPureWater && onAddWaterOnly ? 'pure_water' : 'questions',
+    initialPureWater && onAddWaterOnly ? 'pure_water' : hasQuestions ? 'questions' : 'breakdown',
   );
   const [pureWaterMl, setPureWaterMl] = useState<number>(() =>
     Math.max(50, Math.min(2500, initialResult.drinkVolumeMl ?? initialResult.grams ?? 250)),
@@ -97,21 +98,8 @@ export function FoodClarificationSheet({
   const [includeWater, setIncludeWater] = useState(true);
   const [waterOverrideMl, setWaterOverrideMl] = useState<number | null>(null);
 
-  // Предвыбираем варианты, отмеченные моделью как default (isDefault: true)
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string[]>>(() => {
-    const init: Record<string, string[]> = {};
-    for (const q of initialResult.questions) {
-      const defaults = q.options.filter((o) => o.isDefault).map((o) => o.id);
-      if (defaults.length > 0) {
-        init[q.id] = q.allowMultiple ? defaults : [defaults[0]];
-      } else if (!q.allowMultiple && q.options[0]) {
-        init[q.id] = [q.options[0].id];
-      } else {
-        init[q.id] = [];
-      }
-    }
-    return init;
-  });
+  // По умолчанию 0 выбранных уточнений: пользователь может ничего не выбирать и сохранить в 1 тап
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string[]>>({});
 
   const [freeNote, setFreeNote] = useState('');
   const [dishName, setDishName] = useState(initialResult.dishName);
@@ -154,7 +142,8 @@ export function FoodClarificationSheet({
     setSelectedAnswers((prev) => {
       const current = prev[questionId] ?? [];
       if (!allowMultiple) {
-        return { ...prev, [questionId]: [optionId] };
+        // Повторный тап снимает выбор обратно в 0
+        return { ...prev, [questionId]: current.includes(optionId) ? [] : [optionId] };
       }
       if (current.includes(optionId)) {
         return { ...prev, [questionId]: current.filter((id) => id !== optionId) };
@@ -162,6 +151,12 @@ export function FoodClarificationSheet({
       return { ...prev, [questionId]: [...current, optionId] };
     });
   };
+
+  const selectedOptionCount = useMemo(
+    () => Object.values(selectedAnswers).reduce((sum, list) => sum + list.length, 0),
+    [selectedAnswers],
+  );
+  const hasAnyClarification = selectedOptionCount > 0 || freeNote.trim().length > 0;
 
   const runRefinement = async () => {
     const answers = buildAnswerRecords();
@@ -518,6 +513,20 @@ export function FoodClarificationSheet({
         </div>
 
         <div className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold tracking-[0.06em] text-ink-subtle uppercase">
+              Уточнения по желанию
+            </p>
+            {selectedOptionCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedAnswers({})}
+                className="text-[11px] font-semibold text-ink-muted hover:text-ink"
+              >
+                Сбросить ({selectedOptionCount})
+              </button>
+            )}
+          </div>
           {initialResult.questions.map((q) => {
             const chosen = selectedAnswers[q.id] ?? [];
             return (
@@ -559,30 +568,64 @@ export function FoodClarificationSheet({
           value={freeNote}
           onChange={(e) => setFreeNote(e.target.value)}
           aria-label="Своё уточнение"
-          placeholder="Своё уточнение: соус, без сахара, вес…"
+          placeholder="Своё уточнение (необязательно): соус, вес…"
           className="min-h-11 w-full rounded-xl border border-line bg-surface-raised px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
         />
 
+        {liveHydration.hydrationMl > 0 && (
+          <DrinkHydrationPill
+            enabled={includeWater}
+            hydrationMl={waterOverrideMl ?? liveHydration.hydrationMl}
+            detailLabel={hydrationDetailLabel}
+            onToggle={() => setIncludeWater((v) => !v)}
+            onChangeMl={(nextMl) => setWaterOverrideMl(nextMl)}
+          />
+        )}
+
         <div className="space-y-2 pt-1">
-          <button
-            type="button"
-            onClick={() => void runRefinement()}
-            className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-display text-[17px] font-bold tracking-[0.02em] uppercase"
-          >
-            <Check className="h-4 w-4 stroke-[2.5]" />
-            Рассчитать
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setUsedFallback(false);
-              setRefineError(null);
-              setStep('breakdown');
-            }}
-            className="btn-outline flex min-h-10 w-full items-center justify-center rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
-          >
-            Пропустить
-          </button>
+          {hasAnyClarification ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void runRefinement()}
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-display text-[17px] font-bold tracking-[0.02em] uppercase"
+              >
+                <Check className="h-4 w-4 stroke-[2.5]" />
+                Уточнить и пересчитать
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEntry}
+                className="btn-outline flex min-h-10 w-full items-center justify-center rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
+              >
+                Сохранить как есть · +{totals.kcal} ккал
+                {activeWaterMl > 0 ? ` · +${activeWaterMl} мл` : ''}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleSaveEntry}
+                className="btn-primary flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-display text-[17px] font-bold tracking-[0.02em] uppercase"
+              >
+                <Check className="h-4 w-4 stroke-[2.6]" />
+                Записать · +{totals.kcal} ккал
+                {activeWaterMl > 0 ? ` · +${activeWaterMl} мл` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUsedFallback(false);
+                  setRefineError(null);
+                  setStep('breakdown');
+                }}
+                className="btn-outline flex min-h-10 w-full items-center justify-center rounded-full px-4 text-xs font-semibold text-ink-muted hover:text-ink"
+              >
+                Изменить вес и позиции
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
@@ -608,13 +651,19 @@ export function FoodClarificationSheet({
   return (
     <div className="animate-reveal space-y-3.5">
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setStep('questions')}
-          className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />К вопросам
-        </button>
+        {hasQuestions ? (
+          <button
+            type="button"
+            onClick={() => setStep('questions')}
+            className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />К уточнениям
+          </button>
+        ) : (
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-subtle uppercase">
+            {items.length === 1 ? 'Готовое блюдо' : `Позиции (${items.length})`}
+          </span>
+        )}
         {(onRetake || onGallery) && (
           <div className="flex items-center gap-2.5 text-[11px] font-medium text-ink-muted">
             {onRetake && (
@@ -784,7 +833,7 @@ export function FoodClarificationSheet({
         })}
       </div>
 
-      {/* Добавление своего ингредиента */}
+      {/* Добавление своей позиции */}
       {!addingRow ? (
         <button
           type="button"
@@ -792,11 +841,11 @@ export function FoodClarificationSheet({
           className="btn-secondary flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink"
         >
           <Plus className="h-3.5 w-3.5" />
-          Ингредиент
+          Добавить позицию
         </button>
       ) : (
         <div className="surface-card space-y-2 rounded-[20px] p-3">
-          <p className="text-xs font-semibold text-ink">Новый ингредиент</p>
+          <p className="text-xs font-semibold text-ink">Новая позиция</p>
           <div className="grid grid-cols-3 gap-2">
             <input
               type="text"

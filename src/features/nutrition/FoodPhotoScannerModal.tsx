@@ -311,7 +311,7 @@ export function FoodPhotoScannerModal({
           formatFoodAiError(
             err,
             activeMode === 'label'
-              ? 'Не удалось прочитать этикетку. Нажми «Повторить» или сними ближе.'
+              ? 'Не удалось распознать упаковку. Нажми «Повторить» или сними чётче.'
               : 'Не удалось распознать блюдо. Нажми «Повторить» — фото сохранено.',
           ),
         );
@@ -504,7 +504,7 @@ export function FoodPhotoScannerModal({
   };
 
   const labelHydration = useMemo(() => {
-    if (!labelResult?.isLabel || labelResult.unit !== 'ml') {
+    if (!labelResult?.isLabel) {
       return {
         drinkVolumeMl: 0,
         drinkCategory: 'none' as const,
@@ -514,7 +514,7 @@ export function FoodPhotoScannerModal({
     }
     return computeLiquidEntryHydration({
       name: dishName.trim() || labelResult.productName,
-      unit: 'ml',
+      unit: labelResult.unit,
       amount: labelAmount,
       kcal: labelScaled.kcal,
     });
@@ -578,7 +578,7 @@ export function FoodPhotoScannerModal({
           ? `Упаковка ${labelResult.packageAmount} ${unitLabel}`
           : `100 ${unitLabel}`,
         source: 'cache',
-        sourceBadge: 'С этикетки',
+        sourceBadge: labelResult.recognitionSource === 'front_pack' ? 'По упаковке' : 'С этикетки',
         cachedAt: Date.now(),
       },
     ]);
@@ -793,9 +793,11 @@ export function FoodPhotoScannerModal({
               : 'Разбор блюда'
       }
       subtitle={
-        isOrderScreenshotResult && result?.merchantName
-          ? `${result.merchantName} · ${orderDrafts.length} поз.`
-          : undefined
+        status === 'camera' && scanMode === 'label'
+          ? 'Таблица КБЖУ или лицевая сторона / логотип'
+          : isOrderScreenshotResult && result?.merchantName
+            ? `${result.merchantName} · ${orderDrafts.length} поз.`
+            : undefined
       }
     >
       {() => (
@@ -870,7 +872,9 @@ export function FoodPhotoScannerModal({
                 {cameraState === 'live' && (
                   <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
                     <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white/90">
-                      {scanMode === 'label' ? 'Наведи на состав и КБЖУ' : 'Блюдо, заказ или чек'}
+                      {scanMode === 'label'
+                        ? 'Этикетка или упаковка / логотип'
+                        : 'Блюдо, заказ или чек'}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {torchSupported && (
@@ -1046,7 +1050,7 @@ export function FoodPhotoScannerModal({
                       {status === 'compressing'
                         ? 'Сжимаю фото…'
                         : scanMode === 'label'
-                          ? 'Читаю этикетку…'
+                          ? 'Распознаю упаковку…'
                           : 'Разбираю…'}
                     </div>
                     {status === 'analyzing' && (
@@ -1419,10 +1423,10 @@ export function FoodPhotoScannerModal({
                     <Ban className="h-5 w-5" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink">Этикетка не распознана</p>
+                    <p className="text-sm font-semibold text-ink">Упаковка не распознана</p>
                     <p className="mt-1 text-xs leading-relaxed font-semibold text-terracotta">
                       {labelResult.rejectionReason ??
-                        'Сними ближе таблицу КБЖУ и текст состава при хорошем освещении.'}
+                        'Сними чётче этикетку с КБЖУ или лицевую сторону упаковки с логотипом.'}
                     </p>
                   </div>
                 </div>
@@ -1454,8 +1458,16 @@ export function FoodPhotoScannerModal({
             <div className="animate-reveal space-y-3.5">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-sage-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-sage">
-                    С этикетки · на 100 {labelResult.unit === 'ml' ? 'мл' : 'г'}
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                      labelResult.recognitionSource === 'front_pack'
+                        ? 'bg-accent-soft text-accent-bright'
+                        : 'bg-sage-soft text-sage'
+                    }`}
+                  >
+                    {labelResult.recognitionSource === 'front_pack'
+                      ? `По упаковке / логотипу · на 100 ${labelResult.unit === 'ml' ? 'мл' : 'г'}`
+                      : `С этикетки · на 100 ${labelResult.unit === 'ml' ? 'мл' : 'г'}`}
                   </span>
                   <div className="flex items-center gap-2.5">
                     <button
@@ -1554,6 +1566,12 @@ export function FoodPhotoScannerModal({
                     className="h-9 w-[5rem] rounded-xl bg-surface px-2 text-center metric-inline text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-accent"
                   />
                 </div>
+
+                {labelResult.packageAmountEstimated && (
+                  <p className="text-[11px] font-medium text-ink-muted">
+                    Подставлен стандартный вес упаковки — можно сразу поправить выше
+                  </p>
+                )}
 
                 {labelPresets.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">

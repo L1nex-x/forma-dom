@@ -190,7 +190,12 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
           <p className="mt-0.5 metric-inline text-[11px] text-ink-muted">
             {entry.kcal} ккал · Б {entry.protein} · Ж {entry.fat} · У {entry.carbs}
           </p>
-          {entry.ingredientsBreakdown && entry.ingredientsBreakdown.length > 0 ? (
+          {entry.ingredientsBreakdown &&
+          (entry.ingredientsBreakdown.length > 1 ||
+            Boolean(entry.clarificationNote) ||
+            (entry.ingredientsBreakdown.length === 1 &&
+              entry.ingredientsBreakdown[0].name.trim().toLowerCase() !==
+                entry.name.trim().toLowerCase())) ? (
             <details className="disclosure mt-1.5">
               <summary className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-subtle hover:text-ink">
                 Состав ({entry.ingredientsBreakdown.length})
@@ -211,7 +216,7 @@ const LoggedFoodRow = memo(function LoggedFoodRow({
             </details>
           ) : (
             entry.components &&
-            entry.components.length > 0 && (
+            entry.components.length > 1 && (
               <p className="mt-1 text-[11px] text-ink-subtle">{entry.components.join(' · ')}</p>
             )
           )}
