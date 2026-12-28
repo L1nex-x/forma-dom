@@ -6,7 +6,7 @@
  *    и автоматическим мгновенным фолбэком на структурированный JSON-запрос при 429/ограничении квоты.
  */
 
-import { SYSTEM_GEMINI_MODEL } from './foodVision';
+import { FALLBACK_GEMINI_MODEL, SYSTEM_GEMINI_MODEL } from './foodVision';
 import {
   classifyDrinkCategory,
   computeLiquidEntryHydration,
@@ -18,7 +18,9 @@ const CACHE_KEY = 'forma_online_food_cache_v1';
 const CACHE_LIMIT = 250;
 const OFF_SEARCH_TIMEOUT_MS = 3500;
 const GEMINI_TIMEOUT_MS = 22000;
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
+function buildSearchGeminiEndpoint(model: string): string {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+}
 
 /** Если Google Search Grounding вернул 429/403 — не тратим лишний roundtrip 20 минут */
 const GROUNDING_COOLDOWN_KEY = 'forma_grounding_cooldown_until';
@@ -626,12 +628,13 @@ function sanitizeGeminiProduct(
 function buildGeminiSearchPrompt(query: string): string {
   return `Найди точные данные с этикетки/упаковки (или официального меню сети РФ/СНГ) для запроса: "${query}".
 Правила:
-1. Если запрос — несъедобный предмет или мусор, верни пустой массив [].
-2. Верни 1–4 наиболее точных реальных варианта (с брендом, точным вкусом, процентом жирности или позицией из сети).
-3. Для напитков (вода, минералка, энергетики, газировка, лимонады, соки, нектары, морсы, чай, кофе, молоко, кефир, питьевые йогурты, изотоники, протеиновые коктейли) ОБЯЗАТЕЛЬНО ставь "unit": "ml", для твёрдой еды — "unit": "g".
-4. КБЖУ указывай строго на 100 г или 100 мл. packageAmount — реальный вес/объём стандартной упаковки (напр. 950 для сока, 130 для йогурта Epica, 180 для творога). servingAmount — удобная порция (напр. 250 для стакана сока или вес 1 упаковки/бургера).
+1. Если запрос — реально несъедобный предмет или мусор, верни пустой массив [].
+2. ЛЮБЫЕ НАПИТКИ (вода, минералка, чай, кофе, американо, капучино, латте, раф, соки, морсы, компот, лимонады, газировки обычные и Zero / без сахара, энергетики обычные и без сахара, молоко, кефир, питьевые йогурты, смузи, молочные/протеиновые коктейли, гейнеры, какао, квас, изотоники, безалкогольные и алкогольные напитки) — ПОЛНОЦЕННЫЕ ВАЛИДНЫЕ ПРОДУКТЫ! Никогда не возвращай [] для напитков, в том числе с 0 ккал (вода, чай без сахара, Cola Zero, энергетик Zero — ставь kcalPer100: 0, proteinPer100: 0, fatPer100: 0, carbsPer100: 0).
+3. Верни 1–4 наиболее точных реальных варианта (с брендом, точным вкусом, процентом жирности или позицией из сети).
+4. Для всех напитков ОБЯЗАТЕЛЬНО ставь "unit": "ml", для твёрдой еды — "unit": "g".
+5. КБЖУ указывай строго на 100 г или 100 мл (>= 0). packageAmount — реальный вес/объём стандартной упаковки (напр. 450 для банки энергетика, 330 для банки газировки, 950 для сока, 130 для йогурта Epica, 180 для творога). servingAmount — удобная порция (напр. 250 для стакана или объём 1 банки/бутылки).
 Верни ТОЛЬКО чистый JSON-массив без markdown и пояснений строго вида:
-[{"name":"Точное название с брендом и вкусом","brand":"Бренд","unit":"ml","kcalPer100":48,"proteinPer100":0.5,"fatPer100":0,"carbsPer100":11.5,"packageAmount":950,"servingAmount":250,"servingLabel":"Стакан 250 мл"}]`;
+[{"name":"Точное название с брендом и вкусом","brand":"Бренд","unit":"ml","kcalPer100":45,"proteinPer100":0,"fatPer100":0,"carbsPer100":11,"packageAmount":450,"servingAmount":450,"servingLabel":"Банка 450 мл"}]`;
 }
 
 async function queryGeminiFoodProducts(
@@ -643,7 +646,7 @@ async function queryGeminiFoodProducts(
 
   const prompt = buildGeminiSearchPrompt(query);
 
-  const runRequest = async (withWebSearch: boolean) => {
+  const runRequest = async (model: string, mode: 'grounding' | 'structured' | 'plain') => {
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     options.signal?.addEventListener('abort', onAbort, { once: true });
@@ -652,53 +655,63 @@ async function queryGeminiFoodProducts(
     try {
       const body: Record<string, unknown> = {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: withWebSearch
-          ? { temperature: 0.1 }
-          : {
-              temperature: 0.1,
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  items: {
-                    type: 'ARRAY',
-                    items: {
-                      type: 'OBJECT',
-                      properties: {
-                        name: { type: 'STRING' },
-                        brand: { type: 'STRING' },
-                        unit: { type: 'STRING', enum: ['g', 'ml'] },
-                        kcalPer100: { type: 'NUMBER' },
-                        proteinPer100: { type: 'NUMBER' },
-                        fatPer100: { type: 'NUMBER' },
-                        carbsPer100: { type: 'NUMBER' },
-                        packageAmount: { type: 'INTEGER' },
-                        servingAmount: { type: 'INTEGER' },
-                        servingLabel: { type: 'STRING' },
+        generationConfig:
+          mode === 'grounding'
+            ? {
+                temperature: 0.1,
+                thinkingConfig: { thinkingLevel: 'minimal' },
+              }
+            : mode === 'plain'
+              ? {
+                  temperature: 0.1,
+                  responseMimeType: 'application/json',
+                }
+              : {
+                  temperature: 0.1,
+                  thinkingConfig: { thinkingLevel: 'minimal' },
+                  responseMimeType: 'application/json',
+                  responseSchema: {
+                    type: 'OBJECT',
+                    properties: {
+                      items: {
+                        type: 'ARRAY',
+                        items: {
+                          type: 'OBJECT',
+                          properties: {
+                            name: { type: 'STRING' },
+                            brand: { type: 'STRING' },
+                            unit: { type: 'STRING', enum: ['g', 'ml'] },
+                            kcalPer100: { type: 'NUMBER' },
+                            proteinPer100: { type: 'NUMBER' },
+                            fatPer100: { type: 'NUMBER' },
+                            carbsPer100: { type: 'NUMBER' },
+                            packageAmount: { type: 'INTEGER' },
+                            servingAmount: { type: 'INTEGER' },
+                            servingLabel: { type: 'STRING' },
+                          },
+                          required: [
+                            'name',
+                            'unit',
+                            'kcalPer100',
+                            'proteinPer100',
+                            'fatPer100',
+                            'carbsPer100',
+                            'servingAmount',
+                            'servingLabel',
+                          ],
+                        },
                       },
-                      required: [
-                        'name',
-                        'unit',
-                        'kcalPer100',
-                        'proteinPer100',
-                        'fatPer100',
-                        'carbsPer100',
-                        'servingAmount',
-                        'servingLabel',
-                      ],
                     },
+                    required: ['items'],
                   },
                 },
-                required: ['items'],
-              },
-            },
       };
 
-      if (withWebSearch) {
+      if (mode === 'grounding') {
         body.tools = [{ google_search: {} }];
       }
 
-      const resp = await fetch(GEMINI_ENDPOINT, {
+      const resp = await fetch(buildSearchGeminiEndpoint(model), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -709,6 +722,17 @@ async function queryGeminiFoodProducts(
       });
 
       if (!resp.ok) {
+        const errJson = (await resp.json().catch(() => null)) as {
+          error?: { status?: string; message?: string };
+        } | null;
+        console.warn(
+          '[Forma Search] HTTP error:',
+          model,
+          mode,
+          resp.status,
+          errJson?.error?.status ?? '',
+          errJson?.error?.message ?? '',
+        );
         return { ok: false as const, status: resp.status };
       }
 
@@ -718,7 +742,7 @@ async function queryGeminiFoodProducts(
       const rawText = extractGeminiAnswerText(data);
       const rows = parseJsonArrayLoose(rawText);
       const parsed = rows
-        .map((row) => sanitizeGeminiProduct(row, withWebSearch))
+        .map((row) => sanitizeGeminiProduct(row, mode === 'grounding'))
         .filter((x): x is OnlineFoodProduct => Boolean(x))
         .slice(0, 4);
 
@@ -731,14 +755,13 @@ async function queryGeminiFoodProducts(
     }
   };
 
-  // Сначала пробуем живой Google Search Grounding (если не на cooldown)
+  // 1. Пробуем живой Google Search Grounding (если не на cooldown)
   const canTryGrounding = Date.now() >= groundingCooldownUntilMs;
   if (canTryGrounding) {
-    const grounded = await runRequest(true);
+    const grounded = await runRequest(SYSTEM_GEMINI_MODEL, 'grounding');
     if (grounded.ok && grounded.items.length > 0) {
       return { items: grounded.items, usedWebSearch: true };
     }
-    // Если grounding вернул 429/403/400 — запоминаем cooldown на 20 мин и сразу делаем структурированный запрос
     if (
       !grounded.ok &&
       (grounded.status === 429 || grounded.status === 403 || grounded.status === 400)
@@ -747,10 +770,27 @@ async function queryGeminiFoodProducts(
     }
   }
 
-  const structured = await runRequest(false);
-  if (structured.ok) {
+  // 2. Структурированный запрос на основной модели
+  const structured = await runRequest(SYSTEM_GEMINI_MODEL, 'structured');
+  if (structured.ok && structured.items.length > 0) {
     return { items: structured.items, usedWebSearch: false };
   }
+
+  // 3. Failover на резервную модель (и при 400 — чистый JSON без responseSchema)
+  if (!options.signal?.aborted) {
+    const fallbackMode = structured.status === 400 ? 'plain' : 'structured';
+    const backup = await runRequest(FALLBACK_GEMINI_MODEL, fallbackMode);
+    if (backup.ok) {
+      return { items: backup.items, usedWebSearch: false };
+    }
+    if (backup.status === 400 && fallbackMode !== 'plain') {
+      const plainBackup = await runRequest(FALLBACK_GEMINI_MODEL, 'plain');
+      if (plainBackup.ok) {
+        return { items: plainBackup.items, usedWebSearch: false };
+      }
+    }
+  }
+
   return { items: [], usedWebSearch: false };
 }
 

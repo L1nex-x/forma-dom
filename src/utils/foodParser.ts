@@ -1,4 +1,5 @@
 import { FOOD_DATABASE, type FoodDbItem } from '../data/foodDatabase';
+import { classifyDrinkCategory } from './hydration';
 
 export interface ParsedFoodDraft {
   /** Исходный фрагмент пользовательского текста */
@@ -322,14 +323,25 @@ export function parseFreeFoodInput(rawInput: string): ParsedFoodDraft[] {
     const fallbackName =
       (qty?.cleanedName || rawFragment).charAt(0).toUpperCase() +
       (qty?.cleanedName || rawFragment).slice(1);
+    const looksLiquid =
+      qty?.unitToken === 'мл' ||
+      qty?.unitToken === 'л' ||
+      Boolean(qty?.unitToken?.startsWith('литр')) ||
+      classifyDrinkCategory(fallbackName) !== 'none';
+    const fallbackGrams = !qty && looksLiquid ? 250 : resolved.grams;
+    const fallbackUnitSummary = looksLiquid
+      ? resolved.unitLabel && resolved.unitCount
+        ? `${resolved.unitCount} ${resolved.unitLabel} · ${fallbackGrams} мл`
+        : `${fallbackGrams} мл`
+      : resolved.unitSummary;
 
     return {
       rawFragment,
       item: null,
       name: fallbackName,
-      grams: resolved.grams,
-      isLiquid: false,
-      unitSummary: resolved.unitSummary,
+      grams: fallbackGrams,
+      isLiquid: looksLiquid,
+      unitSummary: fallbackUnitSummary,
       unitLabel: resolved.unitLabel,
       unitCount: resolved.unitCount,
       unitGrams: resolved.unitGrams,

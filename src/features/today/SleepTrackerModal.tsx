@@ -10,7 +10,7 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { SegmentedControl, type SegmentOption } from '../../design-system/SegmentedControl';
@@ -35,7 +35,7 @@ import {
   snapTo5Minutes,
   timeToMinutes,
 } from '../../utils/sleep';
-import { SleepTimeWheelPicker } from './SleepTimeWheelPicker';
+import { SleepTimeWheelPicker, type SleepTimeWheelPickerHandle } from './SleepTimeWheelPicker';
 
 export type SleepModalMode = 'main' | 'nap';
 
@@ -109,6 +109,7 @@ export function SleepTrackerModal({
   const existingNapsTotal = getNapsMinutes(currentSleep);
   const hasSavedMain = hasMainSleepInterval(currentSleep);
   const wasOpenRef = useRef(false);
+  const wheelPickerRef = useRef<SleepTimeWheelPickerHandle | null>(null);
 
   // Инициализируем локальное состояние строго в момент открытия шторки,
   // чтобы добавление/правка досыпа не сбрасывали активную вкладку и черновик
@@ -171,13 +172,16 @@ export function SleepTrackerModal({
     setInputMethod('quick');
   };
 
-  const handleWheelChange = (nextVal: string) => {
-    const res = setSleepBoundaryTime(bedTime, wakeTime, activeEdge, nextVal);
-    setBedTime(res.bedTime);
-    setWakeTime(res.wakeTime);
-    setClampedHint(res.wasClamped);
-    setInputMethod('wheel');
-  };
+  const handleWheelChange = useCallback(
+    (nextVal: string) => {
+      const res = setSleepBoundaryTime(bedTime, wakeTime, activeEdge, nextVal);
+      setBedTime(res.bedTime);
+      setWakeTime(res.wakeTime);
+      setClampedHint(res.wasClamped);
+      setInputMethod('wheel');
+    },
+    [activeEdge, bedTime, wakeTime],
+  );
 
   const handleSetNow = () => {
     const nowSnapped = minutesToTimeHHMM(snapTo5Minutes(timeToMinutes(getCurrentTimeHHMM())));
@@ -201,7 +205,15 @@ export function SleepTrackerModal({
   };
 
   const handleSaveMain = () => {
-    onSave(bedTime, wakeTime, { targetMinutes, inputMethod });
+    // Гарантированный flush: если пользователь нажал «Сохранить» до полной остановки инерции колеса,
+    // считываем точное центральное значение прямо сейчас и сохраняем именно его.
+    const flushed = wheelPickerRef.current?.flush();
+    if (flushed) {
+      const res = setSleepBoundaryTime(bedTime, wakeTime, activeEdge, flushed);
+      onSave(res.bedTime, res.wakeTime, { targetMinutes, inputMethod });
+    } else {
+      onSave(bedTime, wakeTime, { targetMinutes, inputMethod });
+    }
     onClose();
   };
 
@@ -328,6 +340,7 @@ export function SleepTrackerModal({
                 <button
                   type="button"
                   onClick={() => {
+                    wheelPickerRef.current?.flush();
                     setActiveEdge('bed');
                     setClampedHint(false);
                   }}
@@ -358,6 +371,7 @@ export function SleepTrackerModal({
                 <button
                   type="button"
                   onClick={() => {
+                    wheelPickerRef.current?.flush();
                     setActiveEdge('wake');
                     setClampedHint(false);
                   }}
@@ -389,6 +403,7 @@ export function SleepTrackerModal({
               {/* Обрамлённый 120 Гц барабан-пикер + ровная линейка степперов */}
               <div className="rounded-[22px] border border-line bg-canvas px-2.5 pt-2.5 pb-2.5">
                 <SleepTimeWheelPicker
+                  ref={wheelPickerRef}
                   value={activeEdge === 'bed' ? bedTime : wakeTime}
                   accentTone={activeEdge === 'bed' ? 'sleep' : 'accent'}
                   vibrationEnabled={state.vibrationEnabled}

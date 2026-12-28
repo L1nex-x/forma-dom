@@ -31,11 +31,7 @@ import {
   parseFreeFoodInput,
   searchFoodDatabase,
 } from '../../utils/foodParser';
-import {
-  analyzeFoodTextInitial,
-  type FoodInitialAnalysisResult,
-  generateDishFromIngredients,
-} from '../../utils/foodVision';
+import { analyzeFoodTextInitial, type FoodInitialAnalysisResult } from '../../utils/foodVision';
 import {
   computeFoodItemsHydration,
   distributeHydrationOverride,
@@ -709,11 +705,16 @@ export function FreeFoodSection({
     setAiParseError(null);
     try {
       const prompt = `${draft.name} ${draft.grams} ${draft.isLiquid ? 'мл' : 'г'}`;
-      const res = await generateDishFromIngredients(prompt, state.dislikedFoods);
+      const res = await analyzeFoodTextInitial(prompt);
       if (!res.isEdible) {
-        setAiParseError(res.rejectionReason ?? 'Это не похоже на съедобное блюдо.');
+        setAiParseError(res.rejectionReason ?? 'Это не похоже на съедобное блюдо или напиток.');
         return;
       }
+      const isDrink =
+        draft.isLiquid ||
+        Boolean(res.hydrationMl && res.hydrationMl > 0) ||
+        Boolean(res.drinkVolumeMl && res.drinkVolumeMl > 0) ||
+        (res.ingredientsBreakdown.length === 1 && Boolean(res.ingredientsBreakdown[0]?.isLiquid));
       setDrafts((prev) =>
         prev.map((d, i) =>
           i === idx
@@ -722,6 +723,8 @@ export function FreeFoodSection({
                 name: res.dishName,
                 grams: res.grams,
                 gramsText: String(res.grams),
+                isLiquid: isDrink,
+                unitSummary: `${res.grams} ${isDrink ? 'мл' : 'г'}`,
                 kcal: res.kcal,
                 protein: res.protein,
                 fat: res.fat,
@@ -1162,7 +1165,7 @@ export function FreeFoodSection({
               effectiveOnlineHydrationMl > 0 &&
               selectedProductMacros.kcal <= 5
                 ? `Записать · +${effectiveOnlineHydrationMl} мл в воду`
-                : `Записать · +${selectedProductMacros.kcal} ккал`}
+                : `Записать · +${selectedProductMacros.kcal} ккал${effectiveOnlineHydrationMl > 0 ? ` · +${effectiveOnlineHydrationMl} мл` : ''}`}
             </button>
           </div>
         )}
@@ -1355,7 +1358,7 @@ export function FreeFoodSection({
               <Check className="h-4 w-4 stroke-[2.6]" />
               {draftsHydration.isPureWater && effectiveDraftHydrationMl > 0 && draftTotals.kcal <= 5
                 ? `Записать · +${effectiveDraftHydrationMl} мл в воду`
-                : `Записать · +${draftTotals.kcal} ккал`}
+                : `Записать · +${draftTotals.kcal} ккал${effectiveDraftHydrationMl > 0 ? ` · +${effectiveDraftHydrationMl} мл` : ''}`}
             </button>
           </div>
         )}

@@ -14,8 +14,8 @@ android {
         applicationId "app.forma.dom"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (project.hasProperty('androidVersionCode') ? project.property('androidVersionCode').toInteger() : 60202)
-        versionName "6.2.2"
+        versionCode (project.hasProperty('androidVersionCode') ? project.property('androidVersionCode').toInteger() : 60203)
+        versionName "6.2.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'

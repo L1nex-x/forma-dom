@@ -8,6 +8,7 @@
 
 import type { DishClarificationRecord, DishIngredientBreakdownItem } from '../types/app';
 import {
+  classifyDrinkCategory,
   computeLiquidEntryHydration,
   type DrinkCategory,
   isValidDrinkCategory,
@@ -27,6 +28,8 @@ export type FoodAiErrorCode =
   | 'timeout'
   | 'quota'
   | 'auth'
+  | 'region'
+  | 'schema'
   | 'network'
   | 'server'
   | 'blocked'
@@ -229,32 +232,37 @@ export function isSystemAiReady(): boolean {
   return getSystemGeminiKey().length > 0;
 }
 
-const PHOTO_SYSTEM_PROMPT = `Ты — строгий и точный нутрициолог-эксперт по оценке блюд по фотографии и разбору заказов/чеков питания.
+const DRINKS_VALID_RULE = `ВАЖНОЕ ПРАВИЛО ПО НАПИТКАМ:
+- ЛЮБЫЕ НАПИТКИ — ВСЕГДА ВАЛИДНЫЙ ПИЩЕВОЙ ВВОД ("isEdible": true), НИКОГДА НЕ ОТКЛОНЯЙ ИХ КАК «НЕ ЕДУ»: вода (обычная, минеральная), чай, кофе (эспрессо, американо, капучино, латте, раф, айс-кофе), соки, морсы, газировки (обычные и Zero / без сахара), энергетики, молоко, кефир, питьевые йогурты, смузи, молочные и протеиновые коктейли, гейнеры, лимонады, какао, компот, квас, алкогольные и безалкогольные напитки — в стакане, кружке, шейкере, бутылке, банке или пакете.
+- Напитки с 0 ккал (вода, чай без сахара, чёрный кофе/американо, Cola Zero, энергетики без сахара) полностью валидны ("isEdible": true, kcal=0, protein=0, fat=0, carbs=0).
+- Сложный напиток (например, «Капучино 300 мл» или «Энергетик 450 мл») возвращай ЦЕЛИКОМ 1 позицией с isLiquid: true и объёмом в мл в "grams" (НЕ дроби на воду, кофейные зёрна и сахар).`;
+
+const PHOTO_SYSTEM_PROMPT = `Ты — строгий и точный нутрициолог-эксперт по оценке блюд и напитков по фотографии и разбору заказов/чеков питания.
 
 ГЛАВНОЕ ПРАВИЛО (проверка съедобности и типа снимка):
-1. Сначала определи, что на изображении. Валидной едой ("isEdible": true) считаются ДВА типа изображений:
-   - "inputKind": "dish_photo" — реальное фото съедобного блюда, продуктов, перекуса или напитка;
-   - "inputKind": "order_screenshot" — скриншот экрана телефона, фото экрана или бумажного/электронного чека с заказом еды, корзиной или историей заказов из кафе, ресторана, столовой или сервисов фастфуда и доставки («Вкусно — и точка», Rostics / KFC, Burger King, Додо Пицца, Яндекс Еда, Деливери, Самокат, ВкусВилл и др.).
-2. Если в кадре НЕТ ни еды/напитка, ни списка блюд из заказа/чека (например: клавиатура, рука, мебель, пустая тарелка, потолок, скриншот обычного чата, настроек, игры, предмет быта, размытая темнота), ОБЯЗАТЕЛЬНО верни:
+1. Сначала определи, что на изображении. Валидным вводом ("isEdible": true) считаются ДВА типа изображений:
+   - "inputKind": "dish_photo" — реальное фото съедобного блюда, продуктов, перекуса ИЛИ ЛЮБОГО напитка (в стакане, кружке, шейкере, бутылке, банке, пакете);
+   - "inputKind": "order_screenshot" — скриншот экрана телефона, фото экрана или бумажного/электронного чека с заказом еды/напитков, корзиной или историей заказов из кафе, ресторана, столовой или сервисов фастфуда и доставки («Вкусно — и точка», Rostics / KFC, Burger King, Додо Пицца, Яндекс Еда, Деливери, Самокат, ВкусВилл и др.).
+2. ${DRINKS_VALID_RULE}
+3. Если в кадре НЕТ ни еды, ни напитка (даже в закрытой банке/бутылке), ни списка позиций из заказа/чека (например: клавиатура, рука, мебель, пустая тарелка, потолок, скриншот обычного чата, настроек, игры, предмет быта, размытая темнота), ОБЯЗАТЕЛЬНО верни:
    - "isEdible": false, "inputKind": "dish_photo"
-   - "rejectionReason": короткое понятное объяснение на русском (до 90 символов, например: "На фото клавиатура, а не блюдо или заказ" или "В кадре пустая тарелка").
+   - "rejectionReason": короткое понятное объяснение на русском (до 90 символов, например: "На фото клавиатура, а не блюдо или напиток" или "В кадре пустая тарелка").
    - числовые поля поставь 0, dishName: "", merchantName: "", orderItems: [].
-3. Если это "dish_photo" (фото блюда на тарелке / в руке / стакана или бутылки напитка):
+4. Если это "dish_photo" (фото блюда на тарелке / в руке / стакана, кружки, бутылки или банки напитка):
    - верни "isEdible": true, "inputKind": "dish_photo", "rejectionReason": "", "merchantName": "", "orderItems": [];
-   - ВАЖНО: чистая вода, минералка, чай, кофе, молоко, протеин в стакане/кружке/бутылке — это ВАЛИДНЫЙ напиток ("isEdible": true; для чистой воды kcal=0, protein=0, fat=0, carbs=0);
-   - оцени реалистичный вес всей видимой порции в граммах/мл и суммарные КБЖУ с учётом масла, соусов, сыра и панировки;
+   - оцени реалистичный вес/объём всей видимой порции в граммах/мл и суммарные КБЖУ с учётом масла, соусов, сыра и панировки (для 0-калорийных напитков ставь 0);
    - если на фото есть напиток (отдельно или рядом с едой) — ОБЯЗАТЕЛЬНО оцени его и заполни:
      * "drinkVolumeMl": объём напитка в мл (целое число, 0 если напитка нет),
      * "drinkName": короткое название напитка на русском (пустая строка если напитка нет),
      * "drinkCategory": строго одно из:
        - "water" (чистая/минеральная вода — 100% в воду),
-       - "hydrating_100" (молоко, кефир, протеин, гейнер, травяной чай, изотоник — 100% в воду),
-       - "moderate_80" (кофе, чёрный/зелёный чай, сок, морс, газировка, энергетик — 80% в воду),
+       - "hydrating_100" (молоко, кефир, питьевой йогурт, протеин, гейнер, травяной чай, изотоник — 100% в воду),
+       - "moderate_80" (кофе, чёрный/зелёный чай, сок, морс, компот, лимонад, газировка обычная и Zero, энергетик, смузи, молочный коктейль, какао, квас — 80% в воду),
        - "alcohol_0" (алкоголь — 0% в воду),
        - "none" (напитка нет),
      * "hydrationMl": целое число вклада в воду (100% / 80% / 0% от drinkVolumeMl);
    - если пользователь приложил текстовое уточнение состава — ОБЯЗАТЕЛЬНО учти его.
-4. Если это "order_screenshot" (скриншот заказа, корзины или чека):
+5. Если это "order_screenshot" (скриншот заказа, корзины или чека):
    - верни "isEdible": true, "inputKind": "order_screenshot", "rejectionReason": "";
    - в "merchantName" укажи название сети/заведения на русском (например: "Вкусно — и точка", "Rostics", "Burger King", "Додо Пицца", "Яндекс Еда", пустая строка если не видно);
    - в "orderItems" извлеки КАЖДУЮ съедобную позицию (блюдо, бургер, гарнир, напиток, соус, десерт):
@@ -265,7 +273,7 @@ const PHOTO_SYSTEM_PROMPT = `Ты — строгий и точный нутри�
      * опирайся на точные официальные таблицы КБЖУ и граммовки указанной сети;
      * СТРОГО ИГНОРИРУЙ несъедобные строки заказа: пакет, салфетки, приборы, доставка, сервисный сбор, скидка, промокод, чаевые, итоговая сумма, способ оплаты;
    - в "dishName" напиши короткое общее название (например: "Заказ · Вкусно — и точка"), а корневые "grams", "kcal", "protein", "fat", "carbs" поставь равными сумме по всем позициям с учётом их qty.
-5. Все числа — целые неотрицательные.
+6. Все числа — целые неотрицательные.
 
 Верни СТРОГО валидный JSON без markdown-обёрток.`;
 
@@ -276,15 +284,15 @@ function buildRecipePrompt(ingredientsText: string, dislikedFoods: string[]): st
       : 'Ограничений по продуктам нет.';
 
   return `Ты — практичный домашний повар и нутрициолог.
-Пользователь написал состав блюда или продукты под рукой: "${ingredientsText.trim()}".
+Пользователь написал состав блюда, напитка или продукты под рукой: "${ingredientsText.trim()}".
 
 Правила:
-1. Сначала проверь, съедобно ли то, что написал пользователь. Если в тексте несъедобные предметы, бессмыслица или мусор — верни "isEdible": false и короткую причину в "rejectionReason" (на русском, до 90 символов).
-2. Если это готовое блюдо с составом (например "макароны с курицей в соусе и сыром") — разбери его, оцени вес готовой порции и КБЖУ и дай простой рецепт воспроизведения.
+1. Сначала проверь, съедобно ли то, что написал пользователь. Любые напитки (вода, чай, кофе, соки, газировки/Zero, энергетики, молоко, кефир, коктейли, смузи) — это ВАЛИДНЫЙ ввод ("isEdible": true, никогда не отклоняй их как несъедобные). Если в тексте реально несъедобные предметы, бессмыслица или мусор — верни "isEdible": false и короткую причину в "rejectionReason" (на русском, до 90 символов).
+2. Если это готовое блюдо или напиток (например "макароны с курицей", "кола зеро 330 мл", "капучино 300 мл") — оцени реалистичный вес/объём порции ("grams") и КБЖУ всей порции (включая 0 ккал для воды/чая без сахара/Zero-напитков).
 3. Если это набор продуктов (например "курица, рис, сметана, сыр") — собери из них одно вкусное, реалистичное домашнее блюдо (без блендера, на сковороде/кастрюле/микроволновке, время 5–30 мин).
 4. ${dislikedLine}
-5. Рассчитай реалистичный вес готовой порции в граммах ("grams") и КБЖУ всей порции (целые числа).
-6. Дай список ингредиентов с граммовками (3–8 пунктов) и 3–6 чётких коротких шагов приготовления.
+5. Рассчитай реалистичный вес готовой порции в граммах/мл ("grams") и КБЖУ всей порции (целые числа >= 0).
+6. Дай список позиций/ингредиентов (1–8 пунктов) и 1–6 чётких коротких шагов.
 
 Верни СТРОГО валидный JSON без markdown-обёрток.`;
 }
@@ -763,9 +771,15 @@ interface GeminiCallOptions {
   signal?: AbortSignal;
   model?: string;
   allowFallbackModel?: boolean;
+  /** Отключает автоподстановку thinkingConfig (используется на финальном fallback после HTTP 400) */
+  skipDefaultThinking?: boolean;
 }
 
-function classifyHttpError(status: number, apiMessage?: string): FoodAiError {
+export function classifyHttpError(
+  status: number,
+  apiMessage?: string,
+  apiStatus?: string,
+): FoodAiError {
   if (status === 429) {
     return new FoodAiError(
       'quota',
@@ -788,18 +802,44 @@ function classifyHttpError(status: number, apiMessage?: string): FoodAiError {
     );
   }
   if (status === 400) {
-    const low = (apiMessage ?? '').toLowerCase();
-    if (low.includes('image') || low.includes('mime') || low.includes('base64')) {
+    const low = `${apiStatus ?? ''} ${apiMessage ?? ''}`.toLowerCase();
+    if (
+      low.includes('location is not supported') ||
+      low.includes('user location') ||
+      low.includes('failed_precondition') ||
+      low.includes('region')
+    ) {
+      return new FoodAiError(
+        'region',
+        'Регион сети не поддерживается сервером ИИ — проверь VPN/прокси и нажми «Повторить».',
+        { httpStatus: 400, retryable: true },
+      );
+    }
+    if (low.includes('api key') || low.includes('key not valid') || low.includes('permission')) {
+      return new FoodAiError(
+        'auth',
+        'Сервис распознавания отклонил ключ доступа. Попробуй позже или проверь обновления.',
+        { httpStatus: 400, retryable: false },
+      );
+    }
+    if (
+      low.includes('image') ||
+      low.includes('mime') ||
+      low.includes('base64') ||
+      low.includes('decode') ||
+      low.includes('corrupt')
+    ) {
       return new FoodAiError(
         'bad_image',
         'Не удалось обработать снимок. Попробуй переснять или выбрать другое фото.',
         { httpStatus: 400, retryable: false },
       );
     }
-    return new FoodAiError('server', 'Сервер отклонил формат запроса. Нажми «Повторить».', {
-      httpStatus: 400,
-      retryable: true,
-    });
+    return new FoodAiError(
+      'schema',
+      'Не удалось разобрать ответ сервиса ИИ. Нажми «Повторить» — данные сохранены.',
+      { httpStatus: 400, retryable: true },
+    );
   }
   return new FoodAiError(
     'server',
@@ -813,6 +853,7 @@ async function callSingleGeminiRequest(
   body: Record<string, unknown>,
   timeoutMs: number,
   externalSignal?: AbortSignal,
+  skipDefaultThinking = false,
 ): Promise<Record<string, unknown>> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new FoodAiError(
@@ -841,17 +882,19 @@ async function callSingleGeminiRequest(
     controller.abort();
   }, timeoutMs);
 
-  // Гарантируем минимальный thinkingLevel для скорости 1–2с на всех Gemini 3.x моделях
+  // Гарантируем минимальный thinkingLevel для скорости 1–2с на Gemini 3.x (кроме финального fallback)
   const rawGenCfg =
     body.generationConfig && typeof body.generationConfig === 'object'
       ? (body.generationConfig as Record<string, unknown>)
       : {};
   const optimizedBody: Record<string, unknown> = {
     ...body,
-    generationConfig: {
-      thinkingConfig: { thinkingLevel: 'minimal' },
-      ...rawGenCfg,
-    },
+    generationConfig: skipDefaultThinking
+      ? rawGenCfg
+      : {
+          thinkingConfig: { thinkingLevel: 'minimal' },
+          ...rawGenCfg,
+        },
   };
 
   try {
@@ -867,9 +910,16 @@ async function callSingleGeminiRequest(
 
     if (!resp.ok) {
       const errJson = (await resp.json().catch(() => null)) as {
-        error?: { message?: string };
+        error?: { message?: string; status?: string };
       } | null;
-      throw classifyHttpError(resp.status, errJson?.error?.message);
+      console.warn(
+        '[Forma AI] HTTP error:',
+        model,
+        resp.status,
+        errJson?.error?.status ?? '',
+        errJson?.error?.message ?? '',
+      );
+      throw classifyHttpError(resp.status, errJson?.error?.message, errJson?.error?.status);
     }
 
     const data = (await resp.json()) as {
@@ -887,9 +937,14 @@ async function callSingleGeminiRequest(
       finishReason === 'PROHIBITED_CONTENT' ||
       finishReason === 'RECITATION'
     ) {
+      console.warn(
+        '[Forma AI] Content blocked:',
+        model,
+        data.promptFeedback?.blockReason ?? finishReason,
+      );
       throw new FoodAiError(
         'blocked',
-        'Не удалось разобрать кадр — сними блюдо ближе при хорошем освещении.',
+        'Не удалось разобрать кадр — сними блюдо или напиток ближе при хорошем освещении.',
         { retryable: true },
       );
     }
@@ -935,9 +990,16 @@ async function callSystemGemini(
   const timeoutMs = opts.timeoutMs ?? 22000;
   const primaryModel = opts.model ?? SYSTEM_GEMINI_MODEL;
   const allowFallback = opts.allowFallbackModel !== false;
+  const skipDefaultThinking = Boolean(opts.skipDefaultThinking);
 
   try {
-    return await callSingleGeminiRequest(primaryModel, body, timeoutMs, opts.signal);
+    return await callSingleGeminiRequest(
+      primaryModel,
+      body,
+      timeoutMs,
+      opts.signal,
+      skipDefaultThinking,
+    );
   } catch (err) {
     if (
       err instanceof FoodAiError &&
@@ -945,10 +1007,12 @@ async function callSystemGemini(
       err.code !== 'offline' &&
       err.code !== 'no_key' &&
       err.code !== 'auth' &&
+      err.code !== 'region' &&
+      err.code !== 'schema' &&
       err.code !== 'bad_image'
     ) {
-      // При квоте 429, перегрузке 5xx или сбое парсинга тихо пробуем 1 быстрый ретрай
-      // (при 429 / 5xx переключаемся на резервную модель gemini-3.1-flash-lite!)
+      // При квоте 429, перегрузке 5xx, таймауте или сбое парсинга тихо пробуем 1 быстрый ретрай
+      // (при 429 / 5xx / timeout переключаемся на резервную модель gemini-3.1-flash-lite!)
       const shouldFailover =
         allowFallback &&
         primaryModel !== FALLBACK_GEMINI_MODEL &&
@@ -962,6 +1026,7 @@ async function callSystemGemini(
           body,
           Math.min(timeoutMs, 18000),
           opts.signal,
+          skipDefaultThinking,
         );
       }
     }
@@ -1035,8 +1100,8 @@ export async function analyzeFoodPhoto(
     ? `${PHOTO_SYSTEM_PROMPT}\n\nУточнение состава от пользователя: «${hint.slice(0, 320)}». Учти эти ингредиенты, способ готовки, соусы/масла и указанные граммы при расчёте.`
     : PHOTO_SYSTEM_PROMPT;
 
-  const raw = await callSystemGemini({
-    contents: [
+  const raw = await callGeminiWithSchemaFallback(
+    [
       {
         role: 'user',
         parts: [
@@ -1050,67 +1115,69 @@ export async function analyzeFoodPhoto(
         ],
       },
     ],
-    generationConfig: {
-      temperature: 0.15,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'OBJECT',
-        properties: {
-          isEdible: { type: 'BOOLEAN' },
-          rejectionReason: { type: 'STRING' },
-          inputKind: { type: 'STRING', enum: ['dish_photo', 'order_screenshot'] },
-          merchantName: { type: 'STRING' },
-          dishName: { type: 'STRING' },
-          components: { type: 'ARRAY', items: { type: 'STRING' } },
-          grams: { type: 'INTEGER' },
-          kcal: { type: 'INTEGER' },
-          protein: { type: 'INTEGER' },
-          fat: { type: 'INTEGER' },
-          carbs: { type: 'INTEGER' },
-          confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
-          note: { type: 'STRING' },
-          drinkVolumeMl: { type: 'INTEGER' },
-          drinkName: { type: 'STRING' },
-          drinkCategory: {
-            type: 'STRING',
-            enum: ['water', 'hydrating_100', 'moderate_80', 'alcohol_0', 'none'],
-          },
-          hydrationMl: { type: 'INTEGER' },
-          orderItems: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                name: { type: 'STRING' },
-                portionLabel: { type: 'STRING' },
-                qty: { type: 'INTEGER' },
-                grams: { type: 'INTEGER' },
-                unit: { type: 'STRING', enum: ['g', 'ml'] },
-                kcal: { type: 'INTEGER' },
-                protein: { type: 'INTEGER' },
-                fat: { type: 'INTEGER' },
-                carbs: { type: 'INTEGER' },
-              },
-              required: ['name', 'qty', 'grams', 'unit', 'kcal', 'protein', 'fat', 'carbs'],
+    {
+      type: 'OBJECT',
+      properties: {
+        isEdible: { type: 'BOOLEAN' },
+        rejectionReason: { type: 'STRING' },
+        inputKind: { type: 'STRING', enum: ['dish_photo', 'order_screenshot'] },
+        merchantName: { type: 'STRING' },
+        dishName: { type: 'STRING' },
+        components: { type: 'ARRAY', items: { type: 'STRING' } },
+        grams: { type: 'INTEGER' },
+        kcal: { type: 'INTEGER' },
+        protein: { type: 'INTEGER' },
+        fat: { type: 'INTEGER' },
+        carbs: { type: 'INTEGER' },
+        confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+        note: { type: 'STRING' },
+        drinkVolumeMl: { type: 'INTEGER' },
+        drinkName: { type: 'STRING' },
+        drinkCategory: {
+          type: 'STRING',
+          enum: ['water', 'hydrating_100', 'moderate_80', 'alcohol_0', 'none'],
+        },
+        hydrationMl: { type: 'INTEGER' },
+        orderItems: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              portionLabel: { type: 'STRING' },
+              qty: { type: 'INTEGER' },
+              grams: { type: 'INTEGER' },
+              unit: { type: 'STRING', enum: ['g', 'ml'] },
+              kcal: { type: 'INTEGER' },
+              protein: { type: 'INTEGER' },
+              fat: { type: 'INTEGER' },
+              carbs: { type: 'INTEGER' },
             },
+            required: ['name', 'qty', 'grams', 'unit', 'kcal', 'protein', 'fat', 'carbs'],
           },
         },
-        required: [
-          'isEdible',
-          'rejectionReason',
-          'inputKind',
-          'dishName',
-          'components',
-          'grams',
-          'kcal',
-          'protein',
-          'fat',
-          'carbs',
-          'confidence',
-        ],
       },
+      required: [
+        'isEdible',
+        'rejectionReason',
+        'inputKind',
+        'dishName',
+        'components',
+        'grams',
+        'kcal',
+        'protein',
+        'fat',
+        'carbs',
+        'confidence',
+      ],
     },
-  });
+    {
+      temperature: 0.15,
+      timeoutMs: 22000,
+      maxOutputTokens: 1400,
+      mediaResolution: 'MEDIA_RESOLUTION_MEDIUM',
+    },
+  );
 
   const parsed = sanitizePhotoResult(raw);
 
@@ -1156,75 +1223,72 @@ export async function generateDishFromIngredients(
     throw new Error('Напиши продукты или состав блюда.');
   }
 
-  const raw = await callSystemGemini({
-    contents: [
+  const raw = await callGeminiWithSchemaFallback(
+    [
       {
         role: 'user',
         parts: [{ text: buildRecipePrompt(clean, dislikedFoods) }],
       },
     ],
-    generationConfig: {
-      temperature: 0.35,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'OBJECT',
-        properties: {
-          isEdible: { type: 'BOOLEAN' },
-          rejectionReason: { type: 'STRING' },
-          dishName: { type: 'STRING' },
-          prepMinutes: { type: 'INTEGER' },
-          grams: { type: 'INTEGER' },
-          kcal: { type: 'INTEGER' },
-          protein: { type: 'INTEGER' },
-          fat: { type: 'INTEGER' },
-          carbs: { type: 'INTEGER' },
-          ingredients: { type: 'ARRAY', items: { type: 'STRING' } },
-          steps: { type: 'ARRAY', items: { type: 'STRING' } },
-          tip: { type: 'STRING' },
-        },
-        required: [
-          'isEdible',
-          'rejectionReason',
-          'dishName',
-          'prepMinutes',
-          'grams',
-          'kcal',
-          'protein',
-          'fat',
-          'carbs',
-          'ingredients',
-          'steps',
-        ],
+    {
+      type: 'OBJECT',
+      properties: {
+        isEdible: { type: 'BOOLEAN' },
+        rejectionReason: { type: 'STRING' },
+        dishName: { type: 'STRING' },
+        prepMinutes: { type: 'INTEGER' },
+        grams: { type: 'INTEGER' },
+        kcal: { type: 'INTEGER' },
+        protein: { type: 'INTEGER' },
+        fat: { type: 'INTEGER' },
+        carbs: { type: 'INTEGER' },
+        ingredients: { type: 'ARRAY', items: { type: 'STRING' } },
+        steps: { type: 'ARRAY', items: { type: 'STRING' } },
+        tip: { type: 'STRING' },
       },
+      required: [
+        'isEdible',
+        'rejectionReason',
+        'dishName',
+        'prepMinutes',
+        'grams',
+        'kcal',
+        'protein',
+        'fat',
+        'carbs',
+        'ingredients',
+        'steps',
+      ],
     },
-  });
+    { temperature: 0.35, timeoutMs: 22000, maxOutputTokens: 1200 },
+  );
 
   return sanitizeGeneratedDish(raw);
 }
 
 const LABEL_OCR_PROMPT = `Ты — точный сканер упаковок, этикеток и нутрициолог.
-Пользователь снял упаковку продукта или напитка. Равноправно поддерживаются ДВА сценария:
+Пользователь снял упаковку продукта или ЛЮБОГО напитка (банку энергетика, бутылку воды/газировки/Zero, пакет молока/сока/кефира, стакан или пачку). Напитки с 0 ккал полностью валидны ("isLabel": true, kcalPer100=0). Равноправно поддерживаются ДВА сценария:
 
 СЦЕНАРИЙ А ("recognitionSource": "table") — видна таблица КБЖУ и/или состав:
 - максимально точно считай КБЖУ на 100 г / 100 мл (если дано только на порцию — пересчитай на 100), массу нетто/объём ("packageAmount"), порцию ("servingAmount") и текст состава ("ingredientsText").
 
 СЦЕНАРИЙ Б ("recognitionSource": "front_pack") — видна лицевая сторона упаковки, бренд, логотип, линейка, вкус или банка/бутылка БЕЗ таблицы КБЖУ:
 - НЕ возвращай "isLabel": false и НЕ проси переснять обратную сторону!
-- Узнай конкретный продукт по бренду, логотипу, вкусу и дизайну упаковки (включая российские и международные бренды напитков, йогуртов, творожков, батончиков, снеков, молочки).
-- Верни точные известные значения КБЖУ на 100 г / 100 мл.
+- Узнай конкретный продукт по бренду, логотипу, вкусу и дизайну упаковки (включая российские и международные бренды напитков, энергетиков, газировок Zero, йогуртов, творожков, батончиков, снеков, молочки).
+- Верни точные известные значения КБЖУ на 100 г / 100 мл (для воды, чая без сахара, Cola Zero и Zero-энергетиков ставь 0).
 - Если масса нетто или объём видны на лицевой стороне (например 450 мл, 180 г, 60 г) — запиши в "packageAmount" и поставь "packageAmountEstimated": false.
 - Если масса/объём не видны или обрезаны — подставь стандартный вес/объём заводской упаковки этого продукта в "packageAmount" и поставь "packageAmountEstimated": true.
 - "ingredientsText" оставь пустой строкой "", если состав физически не виден на фото (не выдумывай дословный текст состава).
 
 ПРАВИЛА:
-1. Возвращай "isLabel": false ТОЛЬКО если фото нечитаемое (сильно размыто/темно) или в кадре вообще нет упаковки продукта/напитка (рука, стол, клавиатура, домашняя тарелка без упаковки). В "rejectionReason" напиши короткую причину (до 100 символов).
+1. Возвращай "isLabel": false ТОЛЬКО если фото нечитаемое (сильно размыто/темно) или в кадре вообще нет упаковки пищевого продукта/напитка (рука, стол, клавиатура, домашняя тарелка без упаковки). В "rejectionReason" напиши короткую причину (до 100 символов).
 2. При "isLabel": true заполни:
    - recognitionSource: "table" или "front_pack";
    - packageAmountEstimated: boolean (true только если вес подставлен по стандарту упаковки);
    - productName: точное понятное название продукта на русском с вкусом/линейкой (до 70 символов);
    - brand: бренд (если известен/виден, иначе "");
-   - unit: "ml" для напитков, энергетиков, соков, молока, питьевых йогуртов и жидкостей, иначе "g";
-   - kcalPer100, proteinPer100, fatPer100, carbsPer100: числа на 100 г/мл с точностью до десятой;
+   - unit: "ml" для всех напитков, энергетиков, газировок, соков, воды, чая, кофе, молока, кефира, питьевых йогуртов и жидкостей, иначе "g";
+   - kcalPer100, proteinPer100, fatPer100, carbsPer100: числа >= 0 на 100 г/мл с точностью до десятой;
    - packageAmount: масса нетто / объём упаковки в г/мл (число, 0 если неизвестно);
    - servingAmount: размер порции в г/мл (число, 0 если не указан);
    - ingredientsText: читаемый состав с этикетки через запятую (до 600 символов) или "" для лицевой стороны;
@@ -1272,7 +1336,9 @@ export function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnal
         : 'Продукт с этикетки';
   const brand =
     typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim().slice(0, 48) : undefined;
-  const unit: 'g' | 'ml' = String(raw.unit ?? '').toLowerCase() === 'ml' ? 'ml' : 'g';
+  const detectedDrink = classifyDrinkCategory(`${brand ?? ''} ${productName}`) !== 'none';
+  const unit: 'g' | 'ml' =
+    detectedDrink || String(raw.unit ?? '').toLowerCase() === 'ml' ? 'ml' : 'g';
 
   const proteinPer100 = clampFloat1(raw.proteinPer100, 0, 0, 100);
   const fatPer100 = clampFloat1(raw.fatPer100, 0, 0, 100);
@@ -1314,71 +1380,69 @@ export function sanitizeLabelResult(raw: Record<string, unknown>): FoodLabelAnal
 
 /**
  * Распознавание этикетки (таблицы КБЖУ/состава) ИЛИ лицевой стороны упаковки / логотипа продукта.
+ * Использует callGeminiWithSchemaFallback для автоматического восстановления при HTTP 400 на схеме/mediaResolution.
  */
 export async function analyzeFoodLabel(
   photo: CompressedPhoto,
   signal?: AbortSignal,
 ): Promise<FoodLabelAnalysisResult> {
   const startedAt = performance.now();
-  const raw = await callSystemGemini(
-    {
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: LABEL_OCR_PROMPT },
-            {
-              inline_data: {
-                mime_type: photo.mimeType,
-                data: photo.base64,
-              },
+  const raw = await callGeminiWithSchemaFallback(
+    [
+      {
+        role: 'user',
+        parts: [
+          { text: LABEL_OCR_PROMPT },
+          {
+            inline_data: {
+              mime_type: photo.mimeType,
+              data: photo.base64,
             },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 1200,
-        mediaResolution: 'MEDIA_RESOLUTION_HIGH',
-        thinkingConfig: { thinkingLevel: 'minimal' },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            isLabel: { type: 'BOOLEAN' },
-            rejectionReason: { type: 'STRING' },
-            recognitionSource: { type: 'STRING', enum: ['table', 'front_pack'] },
-            packageAmountEstimated: { type: 'BOOLEAN' },
-            productName: { type: 'STRING' },
-            brand: { type: 'STRING' },
-            unit: { type: 'STRING', enum: ['g', 'ml'] },
-            kcalPer100: { type: 'NUMBER' },
-            proteinPer100: { type: 'NUMBER' },
-            fatPer100: { type: 'NUMBER' },
-            carbsPer100: { type: 'NUMBER' },
-            packageAmount: { type: 'INTEGER' },
-            servingAmount: { type: 'INTEGER' },
-            ingredientsText: { type: 'STRING' },
-            compositionSummary: { type: 'STRING' },
           },
-          required: [
-            'isLabel',
-            'rejectionReason',
-            'recognitionSource',
-            'packageAmountEstimated',
-            'productName',
-            'unit',
-            'kcalPer100',
-            'proteinPer100',
-            'fatPer100',
-            'carbsPer100',
-            'ingredientsText',
-            'compositionSummary',
-          ],
-        },
+        ],
       },
+    ],
+    {
+      type: 'OBJECT',
+      properties: {
+        isLabel: { type: 'BOOLEAN' },
+        rejectionReason: { type: 'STRING' },
+        recognitionSource: { type: 'STRING', enum: ['table', 'front_pack'] },
+        packageAmountEstimated: { type: 'BOOLEAN' },
+        productName: { type: 'STRING' },
+        brand: { type: 'STRING' },
+        unit: { type: 'STRING', enum: ['g', 'ml'] },
+        kcalPer100: { type: 'NUMBER' },
+        proteinPer100: { type: 'NUMBER' },
+        fatPer100: { type: 'NUMBER' },
+        carbsPer100: { type: 'NUMBER' },
+        packageAmount: { type: 'INTEGER' },
+        servingAmount: { type: 'INTEGER' },
+        ingredientsText: { type: 'STRING' },
+        compositionSummary: { type: 'STRING' },
+      },
+      required: [
+        'isLabel',
+        'rejectionReason',
+        'recognitionSource',
+        'packageAmountEstimated',
+        'productName',
+        'unit',
+        'kcalPer100',
+        'proteinPer100',
+        'fatPer100',
+        'carbsPer100',
+        'ingredientsText',
+        'compositionSummary',
+      ],
     },
-    { timeoutMs: 22000, signal },
+    {
+      temperature: 0.1,
+      timeoutMs: 22000,
+      maxOutputTokens: 1200,
+      mediaResolution: 'MEDIA_RESOLUTION_HIGH',
+      signal,
+    },
   );
 
   return {
@@ -1408,12 +1472,13 @@ ${OPTIONAL_QUESTIONS_RULES}
 - Для "order_screenshot" верни "questions": [] и "ingredients": [].`;
 
 const TWO_STEP_TEXT_PROMPT = `Ты — точный нутрициолог. Пользователь вписал название блюда, напитка или короткое описание приёма пищи.
-1. Проверь съедобность: если это не еда/напиток, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 70 символов). Чистая вода / чай / кофе — это валидный напиток ("isEdible": true).
-2. Если это еда или напиток — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (пустая строка или сверхкороткая пометка до 60 символов).
-3. Если есть напиток — заполни "drinkVolumeMl" (мл, 0 если нет), "drinkName", "drinkCategory" ("water" | "hydrating_100" | "moderate_80" | "alcohol_0" | "none") и "hydrationMl" (100% вода/молоко/кефир/протеин/гейнер/травяной чай/изотоник; 80% кофе/чёрный и зелёный чай/сок/морс/газировка/энергетик; 0% алкоголь).
-4. Заполни "ingredients" (1–6 строк: name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной порции; для напитков ставь isLiquid: true и объём в мл в grams).
+1. ${DRINKS_VALID_RULE}
+2. Проверь съедобность: если это реально несъедобный предмет, бессмыслица или случайный набор букв — верни "isEdible": false и короткую причину в "rejectionReason" (до 70 символов).
+3. Если это еда или напиток — верни "isEdible": true, "dishName" (аккуратное короткое название), "confidence" ("high" | "medium" | "low"), "note" (пустая строка или сверхкороткая пометка до 60 символов).
+4. Если есть напиток — заполни "drinkVolumeMl" (мл, 0 если нет), "drinkName", "drinkCategory" ("water" | "hydrating_100" | "moderate_80" | "alcohol_0" | "none") и "hydrationMl" (100% вода/молоко/кефир/питьевой йогурт/протеин/гейнер/травяной чай/изотоник; 80% кофе/чёрный и зелёный чай/сок/морс/компот/лимонад/газировка обычная и Zero/энергетик/смузи/молочный коктейль/какао/квас; 0% алкоголь).
+5. Заполни "ingredients" (1–6 строк: name, grams, isLiquid, kcal, protein, fat, carbs для реалистичной порции; для напитков ставь isLiquid: true и объём в мл в grams; для 0-калорийных напитков ставь 0).
 ${DISH_AGGREGATION_RULES}
-5. ${OPTIONAL_QUESTIONS_RULES}
+6. ${OPTIONAL_QUESTIONS_RULES}
 Верни СТРОГО валидный JSON без markdown-обёрток.`;
 
 function withPer100(item: DishIngredientBreakdownItem): DishIngredientBreakdownItem {
@@ -1475,6 +1540,7 @@ function sanitizeBreakdownItems(
       const carbs = clampFloat1(r.carbs, 0, 0, 400);
       const fallbackKcal = Math.round(protein * 4 + fat * 9 + carbs * 4);
       const kcal = clampInt(r.kcal, fallbackKcal, 0, 4500);
+      const isLiquid = Boolean(r.isLiquid) || classifyDrinkCategory(name) !== 'none';
       out.push(
         withPer100({
           id:
@@ -1483,7 +1549,7 @@ function sanitizeBreakdownItems(
               : `ing-${i + 1}-${Date.now().toString(36)}`,
           name,
           grams,
-          isLiquid: Boolean(r.isLiquid),
+          isLiquid,
           kcal,
           protein,
           fat,
@@ -1496,12 +1562,20 @@ function sanitizeBreakdownItems(
 
   if (out.length > 0) return out;
 
-  const ft = fallbackTotals ?? { grams: 250, kcal: 360, protein: 18, fat: 14, carbs: 40 };
+  const looksLikeDrink = classifyDrinkCategory(fallbackName) !== 'none';
+  const ft = fallbackTotals ?? {
+    grams: 250,
+    kcal: looksLikeDrink ? 0 : 360,
+    protein: looksLikeDrink ? 0 : 18,
+    fat: looksLikeDrink ? 0 : 14,
+    carbs: looksLikeDrink ? 0 : 40,
+  };
   return [
     withPer100({
       id: `ing-base-${Date.now().toString(36)}`,
       name: fallbackName || 'Основное блюдо',
       grams: Math.max(10, ft.grams),
+      isLiquid: looksLikeDrink,
       kcal: Math.max(0, ft.kcal),
       protein: Math.max(0, ft.protein),
       fat: Math.max(0, ft.fat),
@@ -1625,7 +1699,7 @@ async function callGeminiWithSchemaFallback(
     signal,
   } = options;
 
-  const baseGenCfg: Record<string, unknown> = {
+  const fullGenCfg: Record<string, unknown> = {
     temperature,
     maxOutputTokens,
     thinkingConfig: { thinkingLevel: 'minimal' },
@@ -1638,22 +1712,54 @@ async function callGeminiWithSchemaFallback(
       {
         contents,
         generationConfig: {
-          ...baseGenCfg,
+          ...fullGenCfg,
           responseSchema,
         },
       },
       { timeoutMs, signal },
     );
   } catch (err) {
-    // Если сервер отклонил вложенную схему (структурный HTTP 400), повторяем чистый JSON без responseSchema
-    if (err instanceof FoodAiError && err.httpStatus === 400 && !signal?.aborted) {
-      return await callSystemGemini(
-        {
-          contents,
-          generationConfig: baseGenCfg,
-        },
-        { timeoutMs, signal },
-      );
+    // Поэтапный fallback при структурном HTTP 400 (схема/mediaResolution/thinkingConfig),
+    // но НЕ при региональной блокировке, неверном ключе или битом фото
+    if (err instanceof FoodAiError && err.code === 'schema' && !signal?.aborted) {
+      console.warn('[Forma AI] Retrying without responseSchema/mediaResolution after HTTP 400');
+      try {
+        return await callSystemGemini(
+          {
+            contents,
+            generationConfig: {
+              temperature,
+              maxOutputTokens,
+              thinkingConfig: { thinkingLevel: 'minimal' },
+              responseMimeType: 'application/json',
+            },
+          },
+          { timeoutMs, signal },
+        );
+      } catch (err2) {
+        if (err2 instanceof FoodAiError && err2.code === 'schema' && !signal?.aborted) {
+          console.warn(
+            '[Forma AI] Final compatibility fallback on backup model without JSON constraints',
+          );
+          return await callSystemGemini(
+            {
+              contents,
+              generationConfig: {
+                temperature,
+                maxOutputTokens,
+              },
+            },
+            {
+              timeoutMs: Math.min(timeoutMs, 18000),
+              signal,
+              model: FALLBACK_GEMINI_MODEL,
+              allowFallbackModel: false,
+              skipDefaultThinking: true,
+            },
+          );
+        }
+        throw err2;
+      }
     }
     throw err;
   }
@@ -1829,14 +1935,90 @@ export async function analyzeFoodPhotoInitial(
   return sanitizeInitialDishPhotoResult(raw, elapsedMs);
 }
 
-/** Шаг 1 (Текст): предварительный разбор текстового описания блюда + 2–4 уточняющих вопроса */
+/** Нормализует результат первичного текстового анализа блюда/напитка (включая 0 ккал напитки) */
+export function sanitizeTextInitialResult(
+  raw: Record<string, unknown>,
+  fallbackQuery: string,
+): FoodInitialAnalysisResult {
+  const isEdible = raw.isEdible !== false;
+  if (!isEdible) {
+    return {
+      isEdible: false,
+      rejectionReason:
+        typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim()
+          ? raw.rejectionReason.trim().slice(0, 140)
+          : 'Не удалось распознать съедобное блюдо или напиток.',
+      inputKind: 'dish_photo',
+      dishName: '',
+      components: [],
+      ingredientsBreakdown: [],
+      questions: [],
+      grams: 0,
+      kcal: 0,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+      confidence: 'low',
+    };
+  }
+
+  const dishName =
+    typeof raw.dishName === 'string' && raw.dishName.trim()
+      ? raw.dishName.trim().slice(0, 80)
+      : fallbackQuery.slice(0, 64);
+  const rawDrinkVol = clampInt(raw.drinkVolumeMl, 0, 0, 3000);
+  const ingredientsBreakdown = sanitizeBreakdownItems(
+    raw.ingredients,
+    dishName,
+    rawDrinkVol > 0 ? { grams: rawDrinkVol, kcal: 0, protein: 0, fat: 0, carbs: 0 } : undefined,
+  );
+  const sums = sumIngredientsBreakdown(ingredientsBreakdown);
+  const confRaw = String(raw.confidence ?? '').toLowerCase();
+  const confidence: 'high' | 'medium' | 'low' =
+    confRaw === 'high' || confRaw === 'low' ? confRaw : 'medium';
+  const hydration = resolveHydrationInfo({
+    dishName,
+    drinkVolumeMl: rawDrinkVol,
+    drinkName:
+      typeof raw.drinkName === 'string' && raw.drinkName.trim()
+        ? raw.drinkName.trim().slice(0, 64)
+        : undefined,
+    drinkCategory: raw.drinkCategory,
+    kcal: sums.kcal,
+    ingredients: ingredientsBreakdown,
+  });
+
+  return {
+    isEdible: true,
+    inputKind: 'dish_photo',
+    dishName,
+    components: ingredientsBreakdown.map((it) => it.name),
+    ingredientsBreakdown,
+    questions: sanitizeQuestions(raw.questions),
+    grams: sums.grams,
+    kcal: sums.kcal,
+    protein: sums.protein,
+    fat: sums.fat,
+    carbs: sums.carbs,
+    confidence,
+    note:
+      typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
+    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+    drinkName: hydration.drinkName,
+    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+    isPureWater: hydration.isPureWater || undefined,
+  };
+}
+
+/** Шаг 1 (Текст): предварительный разбор текстового описания блюда или напитка + 0–3 необязательных вопроса */
 export async function analyzeFoodTextInitial(
   dishText: string,
   signal?: AbortSignal,
 ): Promise<FoodInitialAnalysisResult> {
   const clean = dishText.trim().slice(0, 260);
   if (!clean) {
-    throw new Error('Напиши название блюда или его состав.');
+    throw new Error('Напиши название блюда, напитка или его состав.');
   }
 
   const raw = await callGeminiWithSchemaFallback(
@@ -1869,70 +2051,7 @@ export async function analyzeFoodTextInitial(
     { temperature: 0.2, timeoutMs: 18000, maxOutputTokens: 1100, signal },
   );
 
-  const isEdible = raw.isEdible !== false;
-  if (!isEdible) {
-    return {
-      isEdible: false,
-      rejectionReason:
-        typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim()
-          ? raw.rejectionReason.trim().slice(0, 140)
-          : 'Не удалось распознать съедобное блюдо.',
-      inputKind: 'dish_photo',
-      dishName: '',
-      components: [],
-      ingredientsBreakdown: [],
-      questions: [],
-      grams: 0,
-      kcal: 0,
-      protein: 0,
-      fat: 0,
-      carbs: 0,
-      confidence: 'low',
-    };
-  }
-
-  const dishName =
-    typeof raw.dishName === 'string' && raw.dishName.trim()
-      ? raw.dishName.trim().slice(0, 80)
-      : clean.slice(0, 64);
-  const ingredientsBreakdown = sanitizeBreakdownItems(raw.ingredients, dishName);
-  const sums = sumIngredientsBreakdown(ingredientsBreakdown);
-  const confRaw = String(raw.confidence ?? '').toLowerCase();
-  const confidence: 'high' | 'medium' | 'low' =
-    confRaw === 'high' || confRaw === 'low' ? confRaw : 'medium';
-  const hydration = resolveHydrationInfo({
-    dishName,
-    drinkVolumeMl: clampInt(raw.drinkVolumeMl, 0, 0, 3000),
-    drinkName:
-      typeof raw.drinkName === 'string' && raw.drinkName.trim()
-        ? raw.drinkName.trim().slice(0, 64)
-        : undefined,
-    drinkCategory: raw.drinkCategory,
-    kcal: sums.kcal,
-    ingredients: ingredientsBreakdown,
-  });
-
-  return {
-    isEdible: true,
-    inputKind: 'dish_photo',
-    dishName,
-    components: ingredientsBreakdown.map((it) => it.name),
-    ingredientsBreakdown,
-    questions: sanitizeQuestions(raw.questions),
-    grams: sums.grams,
-    kcal: sums.kcal,
-    protein: sums.protein,
-    fat: sums.fat,
-    carbs: sums.carbs,
-    confidence,
-    note:
-      typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined,
-    drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
-    drinkName: hydration.drinkName,
-    drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
-    hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
-    isPureWater: hydration.isPureWater || undefined,
-  };
+  return sanitizeTextInitialResult(raw, clean);
 }
 
 /** Локальный детерминированный fallback: обновляет разбор по выбранным чипам, если нет сети/ИИ */

@@ -7,9 +7,11 @@ import {
 } from '../src/storage/storage';
 import { parseFreeFoodInput, searchFoodDatabase } from '../src/utils/foodParser';
 import {
+  classifyHttpError,
   sanitizeInitialDishPhotoResult,
   sanitizeLabelResult,
   sanitizeQuestions,
+  sanitizeTextInitialResult,
 } from '../src/utils/foodVision';
 import { computeGearRecommendations } from '../src/utils/gearAdvisor';
 import {
@@ -836,5 +838,149 @@ const unreadableLabel = sanitizeLabelResult({
 });
 assert.equal(unreadableLabel.isLabel, false);
 assert.ok(unreadableLabel.rejectionReason?.includes('размыто'));
+
+// 14. v6.2.3 — Напитки в фото и текстовом поиске (калорийные и 0 ккал), парсер и классификация HTTP 400
+const cappuccinoPhoto = sanitizeInitialDishPhotoResult({
+  isEdible: true,
+  rejectionReason: '',
+  inputKind: 'dish_photo',
+  dishName: 'Капучино 300 мл',
+  components: ['Капучино 300 мл'],
+  grams: 300,
+  kcal: 150,
+  protein: 7,
+  fat: 6,
+  carbs: 15,
+  confidence: 'high',
+  drinkVolumeMl: 300,
+  drinkName: 'Капучино',
+  drinkCategory: 'moderate_80',
+  hydrationMl: 240,
+  ingredients: [
+    {
+      name: 'Капучино 300 мл',
+      grams: 300,
+      isLiquid: false, // даже если модель забыла флаг, санитайзер определяет напиток автоматически
+      kcal: 150,
+      protein: 7,
+      fat: 6,
+      carbs: 15,
+    },
+  ],
+  questions: [],
+});
+assert.equal(cappuccinoPhoto.isEdible, true);
+assert.equal(cappuccinoPhoto.ingredientsBreakdown.length, 1);
+assert.equal(cappuccinoPhoto.ingredientsBreakdown[0]?.isLiquid, true);
+assert.equal(cappuccinoPhoto.hydrationMl, 240);
+assert.equal(cappuccinoPhoto.isPureWater, undefined);
+
+// Напиток 0 ккал по фото (Кола Зеро 330 мл) — НЕ отбрасывается и правильно считает гидратацию (80% = 264 мл)
+const colaZeroPhoto = sanitizeInitialDishPhotoResult({
+  isEdible: true,
+  rejectionReason: '',
+  inputKind: 'dish_photo',
+  dishName: 'Кола Зеро',
+  components: ['Кола Зеро'],
+  grams: 330,
+  kcal: 0,
+  protein: 0,
+  fat: 0,
+  carbs: 0,
+  confidence: 'high',
+  drinkVolumeMl: 330,
+  drinkName: 'Кола Зеро',
+  drinkCategory: 'moderate_80',
+  hydrationMl: 264,
+  ingredients: [
+    {
+      name: 'Кола Зеро',
+      grams: 330,
+      isLiquid: true,
+      kcal: 0,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+    },
+  ],
+  questions: [],
+});
+assert.equal(colaZeroPhoto.isEdible, true);
+assert.equal(colaZeroPhoto.kcal, 0);
+assert.equal(colaZeroPhoto.grams, 330);
+assert.equal(colaZeroPhoto.ingredientsBreakdown[0]?.isLiquid, true);
+assert.equal(colaZeroPhoto.hydrationMl, 264);
+assert.equal(colaZeroPhoto.isPureWater, undefined);
+
+// Текстовый разбор 0 ккал напитка («Чай зелёный без сахара 300 мл») и энергетика («Энергетик 450 мл»)
+const greenTeaText = sanitizeTextInitialResult(
+  {
+    isEdible: true,
+    dishName: 'Чай зелёный без сахара',
+    confidence: 'high',
+    drinkVolumeMl: 300,
+    drinkName: 'Чай зелёный',
+    drinkCategory: 'moderate_80',
+    hydrationMl: 240,
+    ingredients: [
+      {
+        name: 'Чай зелёный без сахара',
+        grams: 300,
+        isLiquid: true,
+        kcal: 0,
+        protein: 0,
+        fat: 0,
+        carbs: 0,
+      },
+    ],
+    questions: [],
+  },
+  'Чай зелёный без сахара 300 мл',
+);
+assert.equal(greenTeaText.isEdible, true);
+assert.equal(greenTeaText.kcal, 0);
+assert.equal(greenTeaText.grams, 300);
+assert.equal(greenTeaText.hydrationMl, 240);
+
+const energyDrinkText = sanitizeTextInitialResult(
+  {
+    isEdible: true,
+    dishName: 'Энергетик без сахара 450 мл',
+    confidence: 'high',
+    drinkVolumeMl: 450,
+    drinkName: 'Энергетик без сахара',
+    drinkCategory: 'moderate_80',
+    hydrationMl: 360,
+    ingredients: [],
+    questions: [],
+  },
+  'Энергетик без сахара 450 мл',
+);
+assert.equal(energyDrinkText.isEdible, true);
+assert.equal(energyDrinkText.kcal, 0);
+assert.equal(energyDrinkText.grams, 450);
+assert.equal(energyDrinkText.ingredientsBreakdown[0]?.isLiquid, true);
+assert.equal(energyDrinkText.hydrationMl, 360);
+
+// Локальный парсер для неизвестного напитка ставит isLiquid: true и единицы «мл»
+const parsedUnknownCola = parseFreeFoodInput('Кола Зеро 330 мл');
+assert.equal(parsedUnknownCola.length, 1);
+assert.equal(parsedUnknownCola[0]?.isLiquid, true);
+assert.equal(parsedUnknownCola[0]?.grams, 330);
+assert.equal(parsedUnknownCola[0]?.unitSummary, '330 мл');
+
+// Раздельная классификация HTTP 400 (регион / ключ / фото / схема) вместо глухого отказа
+assert.equal(
+  classifyHttpError(400, 'User location is not supported for the API use.', 'FAILED_PRECONDITION')
+    .code,
+  'region',
+);
+assert.equal(classifyHttpError(400, 'API key not valid. Please pass a valid API key.').code, 'auth');
+assert.equal(classifyHttpError(400, 'Unable to decode image payload').code, 'bad_image');
+assert.equal(
+  classifyHttpError(400, 'The specified schema produces a constraint with too many states').code,
+  'schema',
+);
+assert.equal(classifyHttpError(429, 'Quota exceeded').code, 'quota');
 
 console.log('ALL_MIGRATION_V18_AND_SLEEP_MATH_TESTS_PASSED');
