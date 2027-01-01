@@ -3,6 +3,8 @@ name: Build Android APK (Forma)
 on:
   push:
     branches: [main]
+    paths:
+      - 'android/**'
   workflow_dispatch:
 
 permissions:
@@ -55,6 +57,7 @@ jobs:
       - name: Build Capacitor web bundle
         env:
           VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
+          VITE_GEMINI_PROXY_URL: ${{ secrets.VITE_GEMINI_PROXY_URL }}
         run: pnpm build:android
 
       - name: Package & verify OTA web bundle zip (for self-hosted Capgo updater)

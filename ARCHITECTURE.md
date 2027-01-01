@@ -1,4 +1,4 @@
-# Архитектура приложения «Форма» v6.2.4
+# Архитектура приложения «Форма» v6.2.5
 
 «Форма» — персональное мобильное приложение для домашних тренировок, питания и восстановления, рассчитывающее нагрузку и суточные нормы от реальных данных пользователя:
 - **Авторская нативная дизайн-система v6.2 (гибрид «Спортивная типографика» + 120 Гц + OKLCH-гармония):**
@@ -60,6 +60,6 @@ src/
 ---
 
 ## 3. Версионирование, тесты и релиз
-- Версия: `6.2.3` (`versionCode 60203`), `schemaVersion: 18`, ключ `forma_pwa_state_v1`, 100% обратная совместимость `v1–v18`.
+- Версия: `6.2.5` (веб-OTA поверх нативного `versionCode 60203`), `schemaVersion: 18`, ключ `forma_pwa_state_v1`, 100% обратная совместимость `v1–v18`.
 - Автотесты: `pnpm test:weekday` (`tests/weekday-selection.test.ts`), `pnpm test:migration` (`tests/migration-v17.test.ts`), `pnpm test:schematics` (`tests/schematics-validator.test.ts`).
 - Проверка перед пушем: `pnpm test:weekday && pnpm test:migration && pnpm test:schematics && pnpm exec tsc -b && pnpm exec biome check . && pnpm build:android && pnpm exec cap sync android && pnpm build`.
