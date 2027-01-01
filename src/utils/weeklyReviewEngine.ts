@@ -10,11 +10,11 @@ import {
   getLatestWeightKg,
 } from './autoNorms';
 import { formatShortDate, getIsoWeekKey, parseDateKey, toDateKey } from './dates';
-import { SYSTEM_GEMINI_MODEL } from './foodVision';
+import { buildGeminiEndpoint, getConfiguredProxyBaseUrls, SYSTEM_GEMINI_MODEL } from './foodVision';
 import { computeGearRecommendations } from './gearAdvisor';
 import { hasMainSleepInterval } from './sleep';
 
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
+const GEMINI_ENDPOINT = buildGeminiEndpoint(SYSTEM_GEMINI_MODEL, getConfiguredProxyBaseUrls()[0]);
 
 export interface WeeklyMetricRing {
   id: 'workouts' | 'nutrition' | 'water' | 'sleep';

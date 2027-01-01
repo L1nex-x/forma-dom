@@ -1,4 +1,4 @@
-import type { DiagramKey, Exercise, MuscleGroup } from '../types/app';
+import type { DiagramKey, Exercise, MuscleGroup, UnilateralLimb } from '../types/app';
 
 const EYE_SAFETY =
   'Не задерживай дыхание на усилии и не три глаза руками после грифа/блинов. Держи рядом полотенце для пота.';
@@ -21,6 +21,7 @@ interface CompactExerciseSpec {
   breathing: string;
   isTimed?: boolean;
   perSide?: boolean;
+  unilateral?: UnilateralLimb;
 }
 
 function makeEx(s: CompactExerciseSpec): Exercise {
@@ -36,6 +37,7 @@ function makeEx(s: CompactExerciseSpec): Exercise {
     defaultReps: s.defaultReps,
     isTimed: s.isTimed,
     perSide: s.perSide,
+    unilateral: s.unilateral,
     restSeconds: s.rest,
     diagram: s.diagram,
     shortCue: s.cue,
@@ -66,6 +68,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '6–10 на руку',
     defaultReps: 6,
     perSide: true,
+    unilateral: 'arm',
     rest: 90,
     diagram: 'archer-pushup',
     cue: 'Одна рука почти прямая в сторону, вес переносится на рабочую.',
@@ -133,6 +136,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '12–18 на руку',
     defaultReps: 15,
     perSide: true,
+    unilateral: 'arm',
     rest: 60,
     diagram: 'one-arm-floor-press',
     cue: 'Свободную руку держи в сторону для баланса, пресс напряжён.',
@@ -326,6 +330,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–15 на руку',
     defaultReps: 12,
     perSide: true,
+    unilateral: 'arm',
     rest: 60,
     diagram: 'one-arm-row',
     cue: 'Когда гантели 6 кг уже мало — набитый блинами рюкзак даёт отличный запас веса.',
@@ -350,6 +355,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '12–16 на руку',
     defaultReps: 14,
     perSide: true,
+    unilateral: 'arm',
     rest: 60,
     diagram: 'one-arm-overhead-press',
     cue: 'Плавный разворот кисти из ладони на себя в классический жим — грузит переднюю и среднюю дельту.',
@@ -414,6 +420,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '12–16 на руку',
     defaultReps: 14,
     perSide: true,
+    unilateral: 'arm',
     rest: 45,
     diagram: 'leaning-lateral-raise',
     cue: 'Наклон тела смещает пик нагрузки в растянутую фазу средней дельты.',
@@ -436,6 +443,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '14–18 на руку',
     defaultReps: 15,
     perSide: true,
+    unilateral: 'arm',
     rest: 45,
     diagram: 'one-arm-upright-row',
     cue: 'Свободная траектория одной рукой бережёт плечевой сустав и точно грузит среднюю дельту.',
@@ -526,6 +534,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–14 на руку',
     defaultReps: 12,
     perSide: true,
+    unilateral: 'arm',
     rest: 45,
     diagram: 'one-arm-hammer-curl',
     cue: 'Остановка на середине опускания (90°) на 2 секунды резко усиливает нагрузку на бицепс.',
@@ -548,6 +557,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '15–22 на руку',
     defaultReps: 18,
     perSide: true,
+    unilateral: 'arm',
     rest: 45,
     diagram: 'seated-wrist-curl',
     cue: 'Укрепляет хват и внутреннюю часть предплечий.',
@@ -570,6 +580,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '12–18 на руку',
     defaultReps: 15,
     perSide: true,
+    unilateral: 'arm',
     rest: 45,
     diagram: 'seated-wrist-curl',
     cue: 'Прорабатывает разгибатели предплечья и стабилизирует запястье в жимах.',
@@ -637,6 +648,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '12–16 на руку',
     defaultReps: 14,
     perSide: true,
+    unilateral: 'arm',
     rest: 45,
     diagram: 'tricep-kickback',
     cue: 'Локоть неподвижно зафиксирован выше уровня спины, работает только предплечье.',
@@ -680,6 +692,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–14 на руку',
     defaultReps: 12,
     perSide: true,
+    unilateral: 'arm',
     rest: 45,
     diagram: 'one-arm-overhead-ext',
     cue: 'Глубокое растяжение длинной головки трицепса — делай плавно и без рывков.',
@@ -746,6 +759,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–15 на ногу',
     defaultReps: 12,
     perSide: true,
+    unilateral: 'leg',
     rest: 75,
     diagram: 'reverse-lunge',
     cue: 'Устойчивее болгарских выпадов — удобно добавлять мини-штангу и работать медленно.',
@@ -768,6 +782,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–14 на ногу',
     defaultReps: 12,
     perSide: true,
+    unilateral: 'leg',
     rest: 75,
     diagram: 'reverse-lunge',
     cue: 'Больше акцента на квадрицепс и тормозное усилие передней ноги.',
@@ -790,6 +805,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–14 на сторону',
     defaultReps: 12,
     perSide: true,
+    unilateral: 'leg',
     rest: 60,
     diagram: 'sumo-squat',
     cue: 'Прорабатывает внутреннюю поверхность бедра, ягодицы и мобильность таза.',
@@ -812,6 +828,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–12 на ногу',
     defaultReps: 10,
     perSide: true,
+    unilateral: 'leg',
     rest: 60,
     diagram: 'single-leg-rdl',
     cue: 'Невероятно мощно грузит бицепс бедра и ягодицу даже с гантелью 6 кг.',
@@ -855,6 +872,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '10–14 на ногу',
     defaultReps: 12,
     perSide: true,
+    unilateral: 'leg',
     rest: 75,
     diagram: 'bulgarian-split',
     cue: 'Поднимайся строго рабочей ногой сверху — не отталкивайся нижней.',
@@ -877,6 +895,7 @@ export const EXTRA_EXERCISES: Exercise[] = [
     repsLabel: '14–20 на ногу',
     defaultReps: 16,
     perSide: true,
+    unilateral: 'leg',
     rest: 45,
     diagram: 'single-leg-calf-raise',
     cue: 'В 2 раза тяжелее обычных икр — пауза 1с вверху и плавный спуск.',

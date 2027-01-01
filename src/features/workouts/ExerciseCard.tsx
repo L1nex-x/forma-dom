@@ -21,6 +21,17 @@ import { memo, useState } from 'react';
 import type { EffortRating, Exercise, SetLog } from '../../types/app';
 import { formatShortDate } from '../../utils/dates';
 import type { ExerciseProgressionAdvice } from '../../utils/progressionEngine';
+import {
+  advanceUnilateralSetPhase,
+  createInitialUnilateralState,
+  getActiveUnilateralSide,
+  getNextUnilateralSide,
+  getUnilateralLabels,
+  hasPerSideLabelHint,
+  resolveExerciseUnilateral,
+  toggleUnilateralStartSide,
+  type UnilateralSetState,
+} from '../../utils/unilateral';
 import type { ExerciseHistoryEntry } from '../../utils/workoutStats';
 import { ExerciseTechniqueSchematic } from './ExerciseTechniqueSchematic';
 import { StaticHoldTimer, TempoMetronome } from './TempoStaticTimer';
@@ -172,6 +183,19 @@ export const ExerciseCard = memo(function ExerciseCard({
   const allDone = sets.length > 0 && completedCount === sets.length;
   const currentActiveSetIdx = isSessionActive ? sets.findIndex((s) => !s.completed) : -1;
 
+  const unilateralLimb = resolveExerciseUnilateral(exercise);
+  const [unilateralState, setUnilateralState] = useState<UnilateralSetState>(() =>
+    createInitialUnilateralState('right'),
+  );
+  const [unilateralAnchorSetIdx, setUnilateralAnchorSetIdx] = useState<number>(currentActiveSetIdx);
+  const effectiveUnilateralState =
+    currentActiveSetIdx === unilateralAnchorSetIdx
+      ? unilateralState
+      : createInitialUnilateralState(unilateralState.startSide);
+  const unilateralPerLimbPhrase = unilateralLimb
+    ? getUnilateralLabels(unilateralLimb, 'right').perLimbPhrase
+    : null;
+
   const currentSum = sets.reduce((acc, s) => (s.completed ? acc + s.reps : acc), 0);
   const isNewPrLive = isSessionActive && bestTotal > 0 && currentSum > bestTotal;
   const lastEntry = historyEntries[0] ?? null;
@@ -273,6 +297,17 @@ export const ExerciseCard = memo(function ExerciseCard({
                 ? `${progression.targetReps}${exercise.isTimed ? 'с' : ''}`
                 : exercise.repsLabel}
             </span>
+            {unilateralPerLimbPhrase &&
+              !hasPerSideLabelHint(
+                isAdaptedTarget
+                  ? `${progression.targetReps}${exercise.isTimed ? 'с' : ''}`
+                  : exercise.repsLabel,
+              ) && (
+                <>
+                  <span className="text-ink-subtle">·</span>
+                  <span className="text-accent-bright">{unilateralPerLimbPhrase}</span>
+                </>
+              )}
             <span className="text-ink-subtle">·</span>
             <span
               className={
@@ -611,6 +646,30 @@ export const ExerciseCard = memo(function ExerciseCard({
             {sets.map((set, setIdx) => {
               const isNextSet = setIdx === currentActiveSetIdx;
               const prevSetReps = lastEntry?.sets[setIdx]?.reps;
+              const isActiveUnilateral = Boolean(unilateralLimb && isNextSet && !set.completed);
+              const activeSide = getActiveUnilateralSide(effectiveUnilateralState);
+              const nextSide = getNextUnilateralSide(effectiveUnilateralState);
+              const activeLabels = unilateralLimb
+                ? getUnilateralLabels(unilateralLimb, activeSide)
+                : null;
+              const nextLabels = unilateralLimb
+                ? getUnilateralLabels(unilateralLimb, nextSide)
+                : null;
+              const startLabels = unilateralLimb
+                ? getUnilateralLabels(unilateralLimb, effectiveUnilateralState.startSide)
+                : null;
+              const unitWord = exercise.isTimed ? 'с' : ' повт.';
+
+              const completeSetNow = (e: React.MouseEvent<HTMLButtonElement>) => {
+                const remainingAfter = sets.filter((s, i) => !s.completed && i !== setIdx).length;
+                const nextSum = set.completed ? currentSum - set.reps : currentSum + set.reps;
+                const willBeatPr =
+                  !set.completed && bestTotal > 0 && currentSum <= bestTotal && nextSum > bestTotal;
+                onToggleSetComplete(exercise.id, setIdx, effectiveRestSeconds, e, {
+                  willCompleteExercise: !set.completed && remainingAfter === 0,
+                  willBeatPr,
+                });
+              };
 
               return (
                 <div
@@ -687,49 +746,171 @@ export const ExerciseCard = memo(function ExerciseCard({
                       )}
                     </div>
 
-                    <button
-                      key={`${exercise.id}-chk-${setIdx}-${set.completed ? '1' : '0'}`}
-                      type="button"
-                      onClick={(e) => {
-                        const remainingAfter = sets.filter(
-                          (s, i) => !s.completed && i !== setIdx,
-                        ).length;
-                        const nextSum = set.completed
-                          ? currentSum - set.reps
-                          : currentSum + set.reps;
-                        const willBeatPr =
-                          !set.completed &&
-                          bestTotal > 0 &&
-                          currentSum <= bestTotal &&
-                          nextSum > bestTotal;
-                        onToggleSetComplete(exercise.id, setIdx, effectiveRestSeconds, e, {
-                          willCompleteExercise: !set.completed && remainingAfter === 0,
-                          willBeatPr,
-                        });
-                      }}
-                      className={`pressable mx-auto flex h-10 w-10 items-center justify-center rounded-full ${
-                        set.completed
-                          ? 'animate-check-pop bg-sage text-sage-on'
-                          : isNextSet
-                            ? 'border-[1.5px] border-accent bg-accent-soft text-accent-bright'
-                            : 'btn-outline text-ink-muted hover:text-ink'
-                      }`}
-                      aria-label={
-                        set.completed ? 'Снять отметку подхода' : 'Отметить подход выполненным'
-                      }
-                    >
-                      <svg viewBox="0 0 18 18" className="h-5 w-5" fill="none" aria-hidden="true">
-                        <path
-                          d="M3.8 9.3 L7.4 12.9 L14.4 5.5"
-                          stroke="currentColor"
-                          strokeWidth="2.6"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className={set.completed ? 'check-draw-path animate-check-draw' : ''}
-                        />
-                      </svg>
-                    </button>
+                    {isActiveUnilateral ? (
+                      <span
+                        data-unilateral-step={`${effectiveUnilateralState.phase}/2`}
+                        className={`mx-auto inline-flex h-8 min-w-[2.6rem] items-center justify-center rounded-full px-2 metric-inline text-[11px] font-bold ${
+                          effectiveUnilateralState.phase === 2
+                            ? 'bg-sage-soft text-sage'
+                            : 'bg-accent-soft text-accent-bright'
+                        }`}
+                      >
+                        {effectiveUnilateralState.phase}/2
+                      </span>
+                    ) : (
+                      <button
+                        key={`${exercise.id}-chk-${setIdx}-${set.completed ? '1' : '0'}`}
+                        type="button"
+                        onClick={completeSetNow}
+                        className={`pressable mx-auto flex h-10 w-10 items-center justify-center rounded-full ${
+                          set.completed
+                            ? 'animate-check-pop bg-sage text-sage-on'
+                            : isNextSet
+                              ? 'border-[1.5px] border-accent bg-accent-soft text-accent-bright'
+                              : 'btn-outline text-ink-muted hover:text-ink'
+                        }`}
+                        aria-label={
+                          set.completed ? 'Снять отметку подхода' : 'Отметить подход выполненным'
+                        }
+                      >
+                        <svg viewBox="0 0 18 18" className="h-5 w-5" fill="none" aria-hidden="true">
+                          <path
+                            d="M3.8 9.3 L7.4 12.9 L14.4 5.5"
+                            stroke="currentColor"
+                            strokeWidth="2.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className={set.completed ? 'check-draw-path animate-check-draw' : ''}
+                          />
+                        </svg>
+                      </button>
+                    )}
                   </div>
+
+                  {/* 2-фазный гид по сторонам (Правая → Левая) для односторонних упражнений */}
+                  {isActiveUnilateral && activeLabels && nextLabels && startLabels && (
+                    <div
+                      data-unilateral-panel="true"
+                      data-unilateral-side={activeSide}
+                      data-unilateral-phase={effectiveUnilateralState.phase}
+                      className="mt-2.5 space-y-2 border-t border-line/70 pt-2.5 pl-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            data-unilateral-badge="true"
+                            onClick={() => {
+                              if (effectiveUnilateralState.phase === 1) {
+                                setUnilateralAnchorSetIdx(setIdx);
+                                setUnilateralState(
+                                  toggleUnilateralStartSide(effectiveUnilateralState),
+                                );
+                              }
+                            }}
+                            title={
+                              effectiveUnilateralState.phase === 1
+                                ? 'Нажми, чтобы начать с другой стороны'
+                                : 'Сейчас выполняется вторая сторона'
+                            }
+                            className={`pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-display text-[13px] font-bold tracking-[0.03em] uppercase ${
+                              effectiveUnilateralState.phase === 2
+                                ? 'bg-sage text-sage-on'
+                                : 'bg-accent text-accent-on'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full bg-current opacity-90"
+                            />
+                            {activeLabels.full}
+                          </button>
+
+                          {effectiveUnilateralState.phase === 2 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUnilateralAnchorSetIdx(setIdx);
+                                setUnilateralState(
+                                  createInitialUnilateralState(effectiveUnilateralState.startSide),
+                                );
+                              }}
+                              className="pressable inline-flex items-center gap-1 rounded-full bg-sage-soft px-2.5 py-1 text-[11px] font-semibold text-sage"
+                              title="Вернуться к первой стороне"
+                            >
+                              <Check className="h-3 w-3 stroke-[2.75]" />
+                              {startLabels.short}
+                            </button>
+                          )}
+                        </div>
+
+                        {effectiveUnilateralState.phase === 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUnilateralAnchorSetIdx(setIdx);
+                              setUnilateralState(
+                                toggleUnilateralStartSide(effectiveUnilateralState),
+                              );
+                            }}
+                            className="text-[11px] font-semibold text-ink-muted hover:text-ink"
+                          >
+                            Начать с {nextLabels.instrumental}
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="text-[11.5px] leading-snug text-ink-muted">
+                        {effectiveUnilateralState.phase === 1
+                          ? `Сделай ${set.reps}${unitWord} ${activeLabels.instrumental}, затем ${set.reps}${unitWord} ${nextLabels.instrumental}`
+                          : `${startLabels.short} готова — доделай ${set.reps}${unitWord} ${activeLabels.instrumental}`}
+                      </p>
+
+                      {effectiveUnilateralState.phase === 1 ? (
+                        <button
+                          type="button"
+                          data-unilateral-action="next-side"
+                          onClick={() => {
+                            const { nextState } =
+                              advanceUnilateralSetPhase(effectiveUnilateralState);
+                            setUnilateralAnchorSetIdx(setIdx);
+                            setUnilateralState(nextState);
+                            if (
+                              vibrationEnabled &&
+                              typeof navigator !== 'undefined' &&
+                              typeof navigator.vibrate === 'function'
+                            ) {
+                              try {
+                                navigator.vibrate(10);
+                              } catch {
+                                // ignore
+                              }
+                            }
+                          }}
+                          className="pressable flex min-h-10 w-full items-center justify-center gap-2 rounded-full border border-accent/55 bg-surface px-4 font-display text-[14px] font-bold tracking-[0.02em] text-ink uppercase"
+                        >
+                          <span>Готово</span>
+                          <ArrowRight className="h-4 w-4 text-accent-bright" />
+                          <span className="text-accent-bright">{nextLabels.full}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-unilateral-action="complete-set"
+                          onClick={(e) => {
+                            const { nextState } =
+                              advanceUnilateralSetPhase(effectiveUnilateralState);
+                            setUnilateralState(nextState);
+                            completeSetNow(e);
+                          }}
+                          className="btn-primary flex min-h-10 w-full items-center justify-center gap-2 rounded-full px-4 font-display text-[14px] font-bold tracking-[0.02em] uppercase"
+                        >
+                          <Check className="h-4 w-4 stroke-[2.75]" />
+                          Завершить подход
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {exercise.loadOptions.length > 1 && (
                     <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pl-10">

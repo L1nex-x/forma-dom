@@ -32,7 +32,6 @@ import {
   minutesToTimeHHMM,
   NAP_QUICK_PRESETS,
   setSleepBoundaryTime,
-  snapTo5Minutes,
   timeToMinutes,
 } from '../../utils/sleep';
 import { SleepTimeWheelPicker, type SleepTimeWheelPickerHandle } from './SleepTimeWheelPicker';
@@ -184,8 +183,8 @@ export function SleepTrackerModal({
   );
 
   const handleSetNow = () => {
-    const nowSnapped = minutesToTimeHHMM(snapTo5Minutes(timeToMinutes(getCurrentTimeHHMM())));
-    const res = setSleepBoundaryTime(bedTime, wakeTime, activeEdge, nowSnapped);
+    const nowExact = getCurrentTimeHHMM();
+    const res = setSleepBoundaryTime(bedTime, wakeTime, activeEdge, nowExact);
     setBedTime(res.bedTime);
     setWakeTime(res.wakeTime);
     setClampedHint(res.wasClamped);

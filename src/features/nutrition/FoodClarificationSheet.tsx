@@ -485,7 +485,17 @@ export function FoodClarificationSheet({
             />
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-[16px] font-bold text-ink">{dishName}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="truncate font-display text-[16px] font-bold text-ink">{dishName}</p>
+              {source === 'photo' && initialResult.contextTag && (
+                <span
+                  data-photo-context-tag={initialResult.contextTag}
+                  className="shrink-0 rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-ink-muted"
+                >
+                  {initialResult.contextTag}
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 metric-inline text-xs text-ink-muted">
               ~{totals.kcal} ккал · Б {totals.protein} · Ж {totals.fat} · У {totals.carbs}
             </p>
@@ -660,9 +670,19 @@ export function FoodClarificationSheet({
             <ArrowLeft className="h-3.5 w-3.5" />К уточнениям
           </button>
         ) : (
-          <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-subtle uppercase">
-            {items.length === 1 ? 'Готовое блюдо' : `Позиции (${items.length})`}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {source === 'photo' && initialResult.contextTag && (
+              <span
+                data-photo-context-tag={initialResult.contextTag}
+                className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-ink-muted"
+              >
+                {initialResult.contextTag}
+              </span>
+            )}
+            <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-subtle uppercase">
+              {items.length === 1 ? 'Готовое блюдо' : `Позиции (${items.length})`}
+            </span>
+          </div>
         )}
         {(onRetake || onGallery) && (
           <div className="flex items-center gap-2.5 text-[11px] font-medium text-ink-muted">

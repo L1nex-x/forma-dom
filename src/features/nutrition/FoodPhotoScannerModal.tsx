@@ -13,19 +13,16 @@ import {
   RefreshCw,
   RotateCcw,
   SwitchCamera,
-  Utensils,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ModalDialog } from '../../design-system/ModalDialog';
 import { emitParticlesFromEvent } from '../../design-system/ParticleLayer';
-import { SegmentedControl } from '../../design-system/SegmentedControl';
 import { WaterDropIcon } from '../../design-system/WaterDropIcon';
 import type { FreeFoodEntry } from '../../types/app';
 import { findDislikedFoodHitsInText } from '../../utils/dislikedFoodsMatcher';
 import {
-  analyzeFoodLabel,
   analyzeFoodPhotoInitial,
   type CompressedPhoto,
   captureVideoFrameForVision,
@@ -117,14 +114,13 @@ const CONFIDENCE_LABELS: Record<'high' | 'medium' | 'low', { text: string; cls: 
 };
 
 type CameraState = 'starting' | 'live' | 'unavailable';
-type ScannerMode = 'dish' | 'label';
 
 /**
- * Встроенная камера и ИИ-сканер питания «Формы» (v5.0):
- * — два режима прямо в шторке: «Блюдо» и «Состав / Этикетка» (OCR);
- * — чистый живой видоискатель getUserMedia, вспышка, поворот камеры, мгновенный track.stop();
- * — жёсткая блокировка несъедобных объектов и проверка состава через dislikedFoodsMatcher;
- * — автосохранение отсканированных этикеток в офлайн-кэш продуктов.
+ * Единый умный ИИ-сканер питания «Формы» (v6.2.4):
+ * — один универсальный режим «По фото» без ручного выбора «Блюдо / Этикетка»;
+ * — ИИ сам отличает блюдо, напиток, таблицу КБЖУ на этикетке, лицевую упаковку и заказ/чек;
+ * — живой видоискатель getUserMedia, вспышка, поворот камеры, мгновенный track.stop();
+ * — при ошибке сети/региона фото сохраняется для 1-тап «Повторить».
  */
 export function FoodPhotoScannerModal({
   open,
@@ -148,7 +144,6 @@ export function FoodPhotoScannerModal({
     }
   }, []);
 
-  const [scanMode, setScanMode] = useState<ScannerMode>('dish');
   const [cameraState, setCameraState] = useState<CameraState>('starting');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
@@ -255,12 +250,11 @@ export function FoodPhotoScannerModal({
   );
 
   const runPhotoAnalysis = useCallback(
-    async (compressed: CompressedPhoto, hint?: string, modeOverride?: ScannerMode) => {
+    async (compressed: CompressedPhoto, hint?: string) => {
       abortActiveAnalysis();
       const controller = new AbortController();
       activeAbortRef.current = controller;
 
-      const activeMode = modeOverride ?? scanMode;
       setErrorMsg(null);
       setResult(null);
       setOrderDrafts([]);
@@ -268,27 +262,29 @@ export function FoodPhotoScannerModal({
       setPhoto(compressed);
       setStatus('analyzing');
       try {
-        if (activeMode === 'label') {
-          const parsed = await analyzeFoodLabel(compressed, controller.signal);
-          if (controller.signal.aborted) return;
+        const analyzed = await analyzeFoodPhotoInitial(compressed, hint, controller.signal);
+        if (controller.signal.aborted) return;
+
+        if (
+          analyzed.isEdible &&
+          (analyzed.inputKind === 'label_table' || analyzed.inputKind === 'front_pack') &&
+          analyzed.labelData?.isLabel
+        ) {
+          const parsed = analyzed.labelData;
+          setResult(null);
           setLabelResult(parsed);
-          if (parsed.isLabel) {
-            const fullName =
-              parsed.brand && !parsed.productName.toLowerCase().includes(parsed.brand.toLowerCase())
-                ? `${parsed.productName} (${parsed.brand})`
-                : parsed.productName;
-            setDishName(fullName);
-            const initialAmt = parsed.servingAmount ?? parsed.packageAmount ?? 100;
-            const safeAmt = Math.max(10, Math.min(2000, initialAmt));
-            setLabelAmount(safeAmt);
-            setLabelAmountText(String(safeAmt));
-            setLabelIncludeWater(true);
-            setLabelWaterOverrideMl(null);
-          }
-          setStatus('ready');
+          const fullName =
+            parsed.brand && !parsed.productName.toLowerCase().includes(parsed.brand.toLowerCase())
+              ? `${parsed.productName} (${parsed.brand})`
+              : parsed.productName;
+          setDishName(fullName);
+          const initialAmt = parsed.servingAmount ?? parsed.packageAmount ?? 100;
+          const safeAmt = Math.max(10, Math.min(2000, initialAmt));
+          setLabelAmount(safeAmt);
+          setLabelAmountText(String(safeAmt));
+          setLabelIncludeWater(true);
+          setLabelWaterOverrideMl(null);
         } else {
-          const analyzed = await analyzeFoodPhotoInitial(compressed, hint, controller.signal);
-          if (controller.signal.aborted) return;
           setResult(analyzed);
           if (analyzed.isEdible) {
             setDishName(analyzed.dishName);
@@ -302,17 +298,15 @@ export function FoodPhotoScannerModal({
               setOrderWaterOverrideMl(null);
             }
           }
-          setStatus('ready');
         }
+        setStatus('ready');
       } catch (err) {
         if (controller.signal.aborted || isAbortError(err)) return;
         setStatus('error');
         setErrorMsg(
           formatFoodAiError(
             err,
-            activeMode === 'label'
-              ? 'Не удалось распознать упаковку. Нажми «Повторить» или сними чётче.'
-              : 'Не удалось распознать блюдо. Нажми «Повторить» — фото сохранено.',
+            'Не удалось разобрать фото. Нажми «Повторить» — снимок уже сохранён.',
           ),
         );
       } finally {
@@ -321,7 +315,7 @@ export function FoodPhotoScannerModal({
         }
       }
     },
-    [abortActiveAnalysis, scanMode],
+    [abortActiveAnalysis],
   );
 
   const runFileAnalysis = useCallback(
@@ -332,10 +326,8 @@ export function FoodPhotoScannerModal({
       setResult(null);
       setStatus('compressing');
       try {
-        // Для OCR-этикеток оставляем 1024px (0.82), для фото еды — быстрый компактный 896px (0.78)
-        const maxSide = scanMode === 'label' ? 1024 : 896;
-        const quality = scanMode === 'label' ? 0.82 : 0.78;
-        const compressed = await compressImageForVision(targetFile, maxSide, quality);
+        // Единый профиль сжатия <= 1024px, JPEG 0.80, строго < 450 КБ — чётко и для этикеток, и для блюд
+        const compressed = await compressImageForVision(targetFile, 1024, 0.8);
         await runPhotoAnalysis(compressed, hint);
       } catch (err) {
         if (isAbortError(err)) return;
@@ -348,7 +340,7 @@ export function FoodPhotoScannerModal({
         );
       }
     },
-    [abortActiveAnalysis, runPhotoAnalysis, scanMode, stopCameraStream],
+    [abortActiveAnalysis, runPhotoAnalysis, stopCameraStream],
   );
 
   // Открытие / закрытие модалки: запуск камеры или анализ переданного файла
@@ -407,9 +399,7 @@ export function FoodPhotoScannerModal({
     setShutterFlash(true);
     window.setTimeout(() => setShutterFlash(false), 140);
     try {
-      const maxSide = scanMode === 'label' ? 1024 : 896;
-      const quality = scanMode === 'label' ? 0.82 : 0.78;
-      const captured = captureVideoFrameForVision(video, maxSide, quality);
+      const captured = captureVideoFrameForVision(video, 1024, 0.8);
       stopCameraStream();
       void runPhotoAnalysis(captured, compositionText);
     } catch (err) {
@@ -440,7 +430,7 @@ export function FoodPhotoScannerModal({
 
   const handleRecalculateWithComposition = () => {
     if (!photo) return;
-    void runPhotoAnalysis(photo, compositionText, scanMode);
+    void runPhotoAnalysis(photo, compositionText);
   };
 
   const labelDislikedHits = useMemo(() => {
@@ -783,18 +773,20 @@ export function FoodPhotoScannerModal({
       onClose={handleCloseClean}
       title={
         status === 'camera'
-          ? scanMode === 'label'
-            ? 'Этикетка'
-            : 'Камера и чеки'
-          : scanMode === 'label'
-            ? 'С упаковки'
+          ? 'По фото'
+          : labelResult?.isLabel
+            ? labelResult.recognitionSource === 'front_pack'
+              ? 'Упаковка'
+              : 'Этикетка'
             : isOrderScreenshotResult
               ? 'Заказ'
-              : 'Разбор блюда'
+              : result?.contextTag === 'Напиток'
+                ? 'Напиток'
+                : 'Разбор фото'
       }
       subtitle={
-        status === 'camera' && scanMode === 'label'
-          ? 'Таблица КБЖУ или лицевая сторона / логотип'
+        status === 'camera'
+          ? 'Блюдо, напиток, этикетка или заказ — ИИ определит сам'
           : isOrderScreenshotResult && result?.merchantName
             ? `${result.merchantName} · ${orderDrafts.length} поз.`
             : undefined
@@ -802,18 +794,6 @@ export function FoodPhotoScannerModal({
     >
       {() => (
         <div className="space-y-3.5 pb-1">
-          {/* Переключатель режимов камеры: единый открытый SegmentedControl */}
-          {status === 'camera' && (
-            <SegmentedControl
-              options={[
-                { id: 'dish', label: 'Блюдо / Чек', icon: Utensils },
-                { id: 'label', label: 'Этикетка', icon: FileText },
-              ]}
-              value={scanMode}
-              onChange={setScanMode}
-              ariaLabel="Режим камеры питания"
-            />
-          )}
           {/* Скрытые системные пикеры (галерея и аппаратный fallback камеры) */}
           <input
             ref={fallbackCameraInputRef}
@@ -872,9 +852,7 @@ export function FoodPhotoScannerModal({
                 {cameraState === 'live' && (
                   <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
                     <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-white/90">
-                      {scanMode === 'label'
-                        ? 'Этикетка или упаковка / логотип'
-                        : 'Блюдо, заказ или чек'}
+                      Блюдо, напиток, этикетка или заказ
                     </span>
                     <div className="flex items-center gap-1.5">
                       {torchSupported && (
@@ -1047,11 +1025,7 @@ export function FoodPhotoScannerModal({
                     <div className="scan-beam absolute inset-x-4 top-0 h-0.5 bg-accent" />
                     <div className="inline-flex items-center gap-2 rounded-full bg-surface/95 px-4 py-2 text-xs font-semibold text-ink">
                       <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent-bright" />
-                      {status === 'compressing'
-                        ? 'Сжимаю фото…'
-                        : scanMode === 'label'
-                          ? 'Распознаю упаковку…'
-                          : 'Разбираю…'}
+                      {status === 'compressing' ? 'Сжимаю фото…' : 'Определяю по фото…'}
                     </div>
                     {status === 'analyzing' && (
                       <button
@@ -1459,6 +1433,9 @@ export function FoodPhotoScannerModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span
+                    data-photo-context-tag={
+                      labelResult.recognitionSource === 'front_pack' ? 'Упаковка' : 'Этикетка'
+                    }
                     className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                       labelResult.recognitionSource === 'front_pack'
                         ? 'bg-accent-soft text-accent-bright'
@@ -1466,8 +1443,8 @@ export function FoodPhotoScannerModal({
                     }`}
                   >
                     {labelResult.recognitionSource === 'front_pack'
-                      ? `По упаковке / логотипу · на 100 ${labelResult.unit === 'ml' ? 'мл' : 'г'}`
-                      : `С этикетки · на 100 ${labelResult.unit === 'ml' ? 'мл' : 'г'}`}
+                      ? `Упаковка · на 100 ${labelResult.unit === 'ml' ? 'мл' : 'г'}`
+                      : `Этикетка · на 100 ${labelResult.unit === 'ml' ? 'мл' : 'г'}`}
                   </span>
                   <div className="flex items-center gap-2.5">
                     <button

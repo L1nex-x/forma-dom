@@ -182,6 +182,8 @@ export interface ExerciseTechnique {
   eyeSafety: string;
 }
 
+export type UnilateralLimb = 'arm' | 'leg' | 'side';
+
 export interface Exercise {
   id: string;
   name: string;
@@ -194,6 +196,8 @@ export interface Exercise {
   defaultReps: number;
   isTimed?: boolean;
   perSide?: boolean;
+  /** Явная пометка одностороннего упражнения (для 2-фазного указания Правая/Левая во время подхода) */
+  unilateral?: UnilateralLimb;
   restSeconds: number;
   diagram: DiagramKey;
   shortCue: string;

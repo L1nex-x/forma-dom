@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EXERCISES_LIBRARY } from '../src/data/exercises';
 import {
   CURRENT_SCHEMA_VERSION,
   createInitialState,
@@ -7,11 +8,14 @@ import {
 } from '../src/storage/storage';
 import { parseFreeFoodInput, searchFoodDatabase } from '../src/utils/foodParser';
 import {
+  buildGeminiEndpoint,
   classifyHttpError,
+  getConfiguredProxyBaseUrls,
   sanitizeInitialDishPhotoResult,
   sanitizeLabelResult,
   sanitizeQuestions,
   sanitizeTextInitialResult,
+  sanitizeUnifiedPhotoResult,
 } from '../src/utils/foodVision';
 import { computeGearRecommendations } from '../src/utils/gearAdvisor';
 import {
@@ -42,6 +46,27 @@ import {
   timeToMinutes,
   updateNapInSleepLog,
 } from '../src/utils/sleep';
+import {
+  buildCyclicWheelItems,
+  findNearestVirtualIndex,
+  getCenteredVirtualIndex,
+  getFlightRecenterScrollTop,
+  isOutsideMiddleCopy,
+  toMiddleCopyIndex,
+  WHEEL_COPIES,
+  WHEEL_ITEM_HEIGHT,
+  WHEEL_MID_COPY,
+  wrapCyclicIndex,
+} from '../src/utils/sleepWheelMath';
+import {
+  advanceUnilateralSetPhase,
+  createInitialUnilateralState,
+  getActiveUnilateralSide,
+  getNextUnilateralSide,
+  getUnilateralLabels,
+  resolveExerciseUnilateral,
+  toggleUnilateralStartSide,
+} from '../src/utils/unilateral';
 
 // 1. Проверка инкремента версии схемы
 assert.equal(CURRENT_SCHEMA_VERSION, 18, 'CURRENT_SCHEMA_VERSION must be 18');
@@ -982,5 +1007,182 @@ assert.equal(
   'schema',
 );
 assert.equal(classifyHttpError(429, 'Quota exceeded').code, 'quota');
+
+// 15. v6.2.4 — Бесконечное колесо времени сна, односторонние упражнения (Правая/Левая), единый фото-сканер и фикс региона
+// 15A. Циклическая математика колеса времени (23 ↔ 00 и 59 ↔ 00)
+assert.equal(wrapCyclicIndex(24, 24), 0);
+assert.equal(wrapCyclicIndex(-1, 24), 23);
+assert.equal(wrapCyclicIndex(60, 60), 0);
+assert.equal(wrapCyclicIndex(-1, 60), 59);
+assert.equal(buildCyclicWheelItems(Array.from({ length: 24 }, (_, i) => i)).length, 24 * WHEEL_COPIES);
+assert.equal(buildCyclicWheelItems(Array.from({ length: 60 }, (_, i) => i)).length, 60 * WHEEL_COPIES);
+assert.equal(toMiddleCopyIndex(23, 24), WHEEL_MID_COPY * 24 + 23);
+assert.equal(isOutsideMiddleCopy(toMiddleCopyIndex(23, 24) + 1, 24), true);
+assert.equal(isOutsideMiddleCopy(toMiddleCopyIndex(0, 24), 24), false);
+assert.equal(getCenteredVirtualIndex(toMiddleCopyIndex(5, 24) * WHEEL_ITEM_HEIGHT + 3, 24 * WHEEL_COPIES), toMiddleCopyIndex(5, 24));
+// Кратчайший путь 23 → 00 должен идти вниз (+1 шаг), а не вверх (-23)
+const mid23 = toMiddleCopyIndex(23, 24);
+assert.equal(findNearestVirtualIndex(mid23, 0, 24), mid23 + 1);
+const mid0 = toMiddleCopyIndex(0, 24);
+assert.equal(findNearestVirtualIndex(mid0, 23, 24), mid0 - 1);
+// Рецентровка во время флинга сохраняет дробный остаток и возвращает скролл в среднюю копию
+const hourCyclePx = 24 * WHEEL_ITEM_HEIGHT;
+assert.equal(getFlightRecenterScrollTop(WHEEL_MID_COPY * hourCyclePx + 100, 24), null);
+const recenteredLow = getFlightRecenterScrollTop(0.2 * hourCyclePx + 7.5, 24);
+assert.ok(recenteredLow !== null);
+assert.ok(Math.abs(recenteredLow - (WHEEL_MID_COPY * hourCyclePx + 0.2 * hourCyclePx + 7.5)) < 0.01);
+
+// 15B. Односторонние упражнения и 2-фазный цикл (Правая → Левая → Завершить подход)
+const allPerSide = EXERCISES_LIBRARY.filter((e) => e.perSide);
+assert.equal(allPerSide.length, 31, 'All 31 unilateral exercises must exist');
+assert.equal(
+  allPerSide.every((e) => e.unilateral === 'arm' || e.unilateral === 'leg' || e.unilateral === 'side'),
+  true,
+  'Every perSide exercise must have explicit unilateral type',
+);
+assert.equal(
+  resolveExerciseUnilateral({
+    name: 'Жим гантели одной рукой',
+    repsLabel: '12',
+    muscleGroup: 'shoulders',
+  }),
+  'arm',
+);
+assert.equal(
+  resolveExerciseUnilateral({
+    name: 'Отжимания от пола',
+    repsLabel: '12–15',
+    muscleGroup: 'chest',
+  }),
+  null,
+);
+let uState = createInitialUnilateralState('right');
+assert.equal(getActiveUnilateralSide(uState), 'right');
+assert.equal(getNextUnilateralSide(uState), 'left');
+assert.equal(getUnilateralLabels('arm', getActiveUnilateralSide(uState)).full, 'Правая рука');
+// Фаза 1 → Фаза 2: подход НЕ завершается (таймер отдыха не запускается)
+const step1 = advanceUnilateralSetPhase(uState);
+assert.equal(step1.completed, false);
+uState = step1.nextState;
+assert.equal(uState.phase, 2);
+assert.equal(getActiveUnilateralSide(uState), 'left');
+assert.equal(getUnilateralLabels('arm', getActiveUnilateralSide(uState)).full, 'Левая рука');
+// Фаза 2 → Завершение подхода и сброс фазы на 1 с сохранением стартовой стороны
+const step2 = advanceUnilateralSetPhase(uState);
+assert.equal(step2.completed, true);
+assert.equal(step2.nextState.phase, 1);
+assert.equal(step2.nextState.startSide, 'right');
+// Переключение стартовой стороны на левую
+const swappedStart = toggleUnilateralStartSide(createInitialUnilateralState('right'));
+assert.equal(getActiveUnilateralSide(swappedStart), 'left');
+assert.equal(getNextUnilateralSide(swappedStart), 'right');
+
+// 15C. Единый умный фото-сканер (dish_photo / label_table / front_pack / order_screenshot)
+const unifiedLabelTable = sanitizeUnifiedPhotoResult({
+  isEdible: true,
+  rejectionReason: '',
+  inputKind: 'label_table',
+  dishName: 'Творог 5% Простоквашино',
+  labelProductName: 'Творог 5%',
+  labelBrand: 'Простоквашино',
+  labelUnit: 'g',
+  kcalPer100: 121,
+  proteinPer100: 16,
+  fatPer100: 5,
+  carbsPer100: 3,
+  packageAmount: 180,
+  servingAmount: 180,
+  packageAmountEstimated: false,
+  ingredientsText: 'Творог, сливки',
+  compositionSummary: 'Высокобелковый продукт.',
+  grams: 180,
+  kcal: 218,
+  protein: 29,
+  fat: 9,
+  carbs: 5,
+  confidence: 'high',
+});
+assert.equal(unifiedLabelTable.inputKind, 'label_table');
+assert.equal(unifiedLabelTable.contextTag, 'Этикетка');
+assert.equal(unifiedLabelTable.labelData?.isLabel, true);
+assert.equal(unifiedLabelTable.labelData?.recognitionSource, 'table');
+assert.equal(unifiedLabelTable.labelData?.packageAmount, 180);
+
+const unifiedFrontPack = sanitizeUnifiedPhotoResult({
+  isEdible: true,
+  rejectionReason: '',
+  inputKind: 'front_pack',
+  dishName: 'Энергетик Баста Спелая вишня',
+  labelProductName: 'Энергетик Спелая вишня',
+  labelBrand: 'Баста',
+  labelUnit: 'ml',
+  kcalPer100: 45,
+  proteinPer100: 0,
+  fatPer100: 0,
+  carbsPer100: 11,
+  packageAmount: 450,
+  packageAmountEstimated: true,
+  ingredientsText: '',
+  compositionSummary: 'Энергетический напиток 450 мл.',
+  grams: 450,
+  kcal: 203,
+  protein: 0,
+  fat: 0,
+  carbs: 50,
+  confidence: 'medium',
+});
+assert.equal(unifiedFrontPack.inputKind, 'front_pack');
+assert.equal(unifiedFrontPack.contextTag, 'Упаковка');
+assert.equal(unifiedFrontPack.labelData?.recognitionSource, 'front_pack');
+assert.equal(unifiedFrontPack.labelData?.packageAmountEstimated, true);
+assert.equal(unifiedFrontPack.hydrationMl, 360);
+
+const unifiedWaterPhoto = sanitizeUnifiedPhotoResult({
+  isEdible: true,
+  rejectionReason: '',
+  inputKind: 'dish_photo',
+  dishName: 'Вода питьевая 300 мл',
+  grams: 300,
+  kcal: 0,
+  protein: 0,
+  fat: 0,
+  carbs: 0,
+  confidence: 'high',
+  drinkVolumeMl: 300,
+  drinkName: 'Вода',
+  drinkCategory: 'water',
+  hydrationMl: 300,
+  ingredients: [{ name: 'Вода питьевая', grams: 300, isLiquid: true, kcal: 0, protein: 0, fat: 0, carbs: 0 }],
+  questions: [],
+});
+assert.equal(unifiedWaterPhoto.contextTag, 'Напиток');
+assert.equal(unifiedWaterPhoto.isPureWater, true);
+assert.equal(unifiedWaterPhoto.hydrationMl, 300);
+
+// 15D. Строгий классификатор региональной ошибки (нет ложных срабатываний на обычный FAILED_PRECONDITION / region) + прокси
+assert.equal(
+  classifyHttpError(400, 'Model precondition failed for schema constraint', 'FAILED_PRECONDITION').code,
+  'schema',
+  'Generic FAILED_PRECONDITION without geo message must NOT be misclassified as region',
+);
+assert.equal(
+  classifyHttpError(400, 'Invalid region_of_interest bounding box', 'INVALID_ARGUMENT').code,
+  'schema',
+  'Unrelated word "region" must NOT be misclassified as region error',
+);
+assert.equal(
+  classifyHttpError(400, 'User location is not supported for the API use.', 'FAILED_PRECONDITION').code,
+  'region',
+);
+assert.equal(classifyHttpError(400, 'User location is not supported for the API use.').retryable, true);
+assert.equal(classifyHttpError(503, 'Service temporarily unavailable').code, 'server');
+assert.deepEqual(
+  getConfiguredProxyBaseUrls('https://p1.example.workers.dev/, https://p2.example.workers.dev'),
+  ['https://p1.example.workers.dev', 'https://p2.example.workers.dev'],
+);
+assert.equal(
+  buildGeminiEndpoint('gemini-3.5-flash-lite', 'https://p1.example.workers.dev/'),
+  'https://p1.example.workers.dev/v1beta/models/gemini-3.5-flash-lite:generateContent',
+);
 
 console.log('ALL_MIGRATION_V18_AND_SLEEP_MATH_TESTS_PASSED');

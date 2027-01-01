@@ -6,7 +6,12 @@
  *    и автоматическим мгновенным фолбэком на структурированный JSON-запрос при 429/ограничении квоты.
  */
 
-import { FALLBACK_GEMINI_MODEL, SYSTEM_GEMINI_MODEL } from './foodVision';
+import {
+  buildGeminiEndpoint,
+  FALLBACK_GEMINI_MODEL,
+  getConfiguredProxyBaseUrls,
+  SYSTEM_GEMINI_MODEL,
+} from './foodVision';
 import {
   classifyDrinkCategory,
   computeLiquidEntryHydration,
@@ -19,7 +24,8 @@ const CACHE_LIMIT = 250;
 const OFF_SEARCH_TIMEOUT_MS = 3500;
 const GEMINI_TIMEOUT_MS = 22000;
 function buildSearchGeminiEndpoint(model: string): string {
-  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const proxies = getConfiguredProxyBaseUrls();
+  return buildGeminiEndpoint(model, proxies[0]);
 }
 
 /** Если Google Search Grounding вернул 429/403 — не тратим лишний roundtrip 20 минут */

@@ -17,10 +17,48 @@ import {
 
 export const SYSTEM_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+export const MAX_VISION_PAYLOAD_BYTES = 450 * 1024;
+const DIRECT_GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com';
 
-function buildGeminiEndpoint(model: string): string {
-  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+/**
+ * Возвращает список настроенных URL прокси-серверов (через запятую в VITE_GEMINI_PROXY_URL).
+ * Если прокси настроены, клиент маршрутизирует запросы СТРОГО через них и никогда
+ * не откатывается втихую на прямой generativelanguage.googleapis.com.
+ */
+export function getConfiguredProxyBaseUrls(rawOverride?: string): string[] {
+  const raw =
+    rawOverride !== undefined
+      ? rawOverride
+      : typeof import.meta.env?.VITE_GEMINI_PROXY_URL === 'string'
+        ? import.meta.env.VITE_GEMINI_PROXY_URL
+        : '';
+  return raw
+    .split(/[\s,;]+/)
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter((u) => /^https?:\/\//i.test(u));
 }
+
+export function buildGeminiEndpoint(model: string, proxyBaseUrl?: string): string {
+  const base = proxyBaseUrl?.trim().replace(/\/+$/, '');
+  if (base) {
+    if (base.includes('{model}')) {
+      return base.replace('{model}', encodeURIComponent(model));
+    }
+    if (/\/v1beta\/models\/[^/]+:generateContent$/i.test(base)) {
+      return base;
+    }
+    return `${base}/v1beta/models/${model}:generateContent`;
+  }
+  return `${DIRECT_GEMINI_ORIGIN}/v1beta/models/${model}:generateContent`;
+}
+
+/**
+ * Строгий детектор реальной региональной блокировки Gemini API:
+ * срабатывает ТОЛЬКО на явные гео-сообщения Google и НИКОГДА не даёт ложных срабатываний
+ * на обычный HTTP 400, FAILED_PRECONDITION без гео-контекста или произвольное слово "region".
+ */
+const EXPLICIT_REGION_BLOCK_RE =
+  /user location is not supported|location is not supported|country,\s*region,\s*or territory not supported|not available in your (?:country|region|location)|unsupported (?:region|country|location)/i;
 
 export type FoodAiErrorCode =
   | 'offline'
@@ -171,10 +209,17 @@ export interface FoodClarificationQuestion {
   options: FoodClarificationOption[];
 }
 
+export type FoodPhotoInputKind = 'dish_photo' | 'order_screenshot' | 'label_table' | 'front_pack';
+export type FoodPhotoContextTag = 'Этикетка' | 'Упаковка' | 'Блюдо' | 'Напиток' | 'Заказ';
+
 export interface FoodInitialAnalysisResult {
   isEdible: boolean;
   rejectionReason?: string;
-  inputKind: 'dish_photo' | 'order_screenshot';
+  inputKind: FoodPhotoInputKind;
+  /** Короткий контекстный тег, автоматически выбранный ИИ по снимку */
+  contextTag?: FoodPhotoContextTag;
+  /** Заполняется автоматически при распознавании таблицы КБЖУ или лицевой стороны упаковки */
+  labelData?: FoodLabelAnalysisResult;
   merchantName?: string;
   dishName: string;
   components: string[];
@@ -298,13 +343,93 @@ function buildRecipePrompt(ingredientsText: string, dislikedFoods: string[]): st
 }
 
 /**
+ * Кодирует Canvas в JPEG гарантированно меньше maxBytes (по умолчанию < 450 КБ):
+ * сначала пробует целевое качество, при превышении плавно снижает качество и/или масштаб.
+ */
+function encodeCanvasUnderLimit(
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  maxSide = 1024,
+  initialQuality = 0.8,
+  maxBytes = MAX_VISION_PAYLOAD_BYTES,
+): CompressedPhoto {
+  const initialScale = Math.min(1, maxSide / Math.max(srcW, srcH));
+  let width = Math.max(1, Math.round(srcW * initialScale));
+  let height = Math.max(1, Math.round(srcH * initialScale));
+
+  const renderCanvas = (w: number, h: number): HTMLCanvasElement => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) {
+      throw new FoodAiError('bad_image', 'Не удалось подготовить снимок на устройстве.');
+    }
+    ctx.drawImage(source, 0, 0, w, h);
+    return c;
+  };
+
+  let canvas = renderCanvas(width, height);
+  const qualitySteps = [initialQuality, Math.min(initialQuality, 0.72), 0.64, 0.56];
+  let bestUrl = '';
+  let bestBase64 = '';
+  let bestBytes = Number.POSITIVE_INFINITY;
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (const q of qualitySteps) {
+      const url = canvas.toDataURL('image/jpeg', q);
+      const commaIdx = url.indexOf(',');
+      const base64 = commaIdx >= 0 ? url.slice(commaIdx + 1) : '';
+      if (!base64 || base64.length < 120) continue;
+      const bytes = Math.round((base64.length * 3) / 4);
+      if (bytes < bestBytes) {
+        bestUrl = url;
+        bestBase64 = base64;
+        bestBytes = bytes;
+      }
+      if (bytes <= maxBytes) {
+        return {
+          base64,
+          mimeType: 'image/jpeg',
+          previewDataUrl: url,
+          width,
+          height,
+          sizeKb: Math.max(1, Math.round(bytes / 1024)),
+        };
+      }
+    }
+    // Если даже при качестве 0.56 файл > 450 КБ — аккуратно уменьшаем стороны на 18%
+    width = Math.max(320, Math.round(width * 0.82));
+    height = Math.max(320, Math.round(height * 0.82));
+    canvas = renderCanvas(width, height);
+  }
+
+  if (!bestBase64 || bestBase64.length < 120) {
+    throw new FoodAiError(
+      'bad_image',
+      'Снимок получился пустым — попробуй сфотографировать ещё раз.',
+    );
+  }
+
+  return {
+    base64: bestBase64,
+    mimeType: 'image/jpeg',
+    previewDataUrl: bestUrl,
+    width,
+    height,
+    sizeKb: Math.max(1, Math.round(bestBytes / 1024)),
+  };
+}
+
+/**
  * Захватывает текущий кадр напрямую с живого <video> видоискателя камеры
- * и сжимает в компактный JPEG (<= 896px, quality 0.78) через Canvas.
+ * и сжимает в компактный JPEG (<= 1024px, quality 0.80, строго < 450 КБ) через Canvas.
  */
 export function captureVideoFrameForVision(
   video: HTMLVideoElement,
-  maxSide = 896,
-  quality = 0.78,
+  maxSide = 1024,
+  quality = 0.8,
 ): CompressedPhoto {
   if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
     throw new FoodAiError(
@@ -314,52 +439,19 @@ export function captureVideoFrameForVision(
     );
   }
 
-  const srcW = video.videoWidth;
-  const srcH = video.videoHeight;
-  const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
-  const width = Math.max(1, Math.round(srcW * scale));
-  const height = Math.max(1, Math.round(srcH * scale));
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new FoodAiError('bad_image', 'Не удалось подготовить кадр с камеры.');
-  }
-  ctx.drawImage(video, 0, 0, width, height);
-
-  const previewDataUrl = canvas.toDataURL('image/jpeg', quality);
-  const commaIdx = previewDataUrl.indexOf(',');
-  const base64 = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : '';
-  if (!base64 || base64.length < 120) {
-    throw new FoodAiError(
-      'bad_image',
-      'Снимок получился пустым — попробуй сфотографировать ещё раз.',
-    );
-  }
-  const sizeKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
-
-  return {
-    base64,
-    mimeType: 'image/jpeg',
-    previewDataUrl,
-    width,
-    height,
-    sizeKb,
-  };
+  return encodeCanvasUnderLimit(video, video.videoWidth, video.videoHeight, maxSide, quality);
 }
 
 /**
- * Сжимает выбранное фото (из галереи или системной камеры) до оптимального размера (~896px, 0.78 JPEG):
+ * Сжимает выбранное фото (из галереи или системной камеры) до оптимального размера (<= 1024px, 0.80 JPEG, < 450 КБ):
  * — учитывает EXIF-ориентацию телефона через createImageBitmap(..., { imageOrientation: 'from-image' });
  * — безопасно обрабатывает тяжёлые 12–48 МП снимки с Android с фоллбэком на HTMLImageElement;
  * — валидирует MIME и непустой payload до отправки в сеть.
  */
 export async function compressImageForVision(
   file: File,
-  maxSide = 896,
-  quality = 0.78,
+  maxSide = 1024,
+  quality = 0.8,
 ): Promise<CompressedPhoto> {
   if (!file || file.size <= 0) {
     throw new FoodAiError('bad_image', 'Выбран пустой файл — попробуй другое фото.', {
@@ -422,35 +514,7 @@ export async function compressImageForVision(
       });
     }
 
-    const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
-    const width = Math.max(1, Math.round(srcW * scale));
-    const height = Math.max(1, Math.round(srcH * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new FoodAiError('bad_image', 'Не удалось сжать фото на устройстве.');
-    }
-    ctx.drawImage(source, 0, 0, width, height);
-
-    const previewDataUrl = canvas.toDataURL('image/jpeg', quality);
-    const commaIdx = previewDataUrl.indexOf(',');
-    const base64 = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : '';
-    if (!base64 || base64.length < 120) {
-      throw new FoodAiError('bad_image', 'Не удалось подготовить снимок к отправке.');
-    }
-    const sizeKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
-
-    return {
-      base64,
-      mimeType: 'image/jpeg',
-      previewDataUrl,
-      width,
-      height,
-      sizeKb,
-    };
+    return encodeCanvasUnderLimit(source, srcW, srcH, maxSide, quality);
   } finally {
     bitmap?.close();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -802,16 +866,14 @@ export function classifyHttpError(
     );
   }
   if (status === 400) {
-    const low = `${apiStatus ?? ''} ${apiMessage ?? ''}`.toLowerCase();
-    if (
-      low.includes('location is not supported') ||
-      low.includes('user location') ||
-      low.includes('failed_precondition') ||
-      low.includes('region')
-    ) {
+    const combined = `${apiStatus ?? ''} ${apiMessage ?? ''}`;
+    const low = combined.toLowerCase();
+    // Строгий гео-матчинг: только явный ответ Google о неподдерживаемой локации.
+    // Обычный FAILED_PRECONDITION (например квота/схема/модель) НЕ считаем ошибкой региона!
+    if (EXPLICIT_REGION_BLOCK_RE.test(combined)) {
       return new FoodAiError(
         'region',
-        'Регион сети не поддерживается сервером ИИ — проверь VPN/прокси и нажми «Повторить».',
+        'Запрос прошёл через неподдерживаемый регион — проверь VPN/прокси и нажми «Повторить» (фото сохранено).',
         { httpStatus: 400, retryable: true },
       );
     }
@@ -848,12 +910,32 @@ export function classifyHttpError(
   );
 }
 
+function waitWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new FoodAiError('aborted', 'Запрос отменён.', { retryable: false }));
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      globalThis.clearTimeout(timer);
+      reject(new FoodAiError('aborted', 'Запрос отменён.', { retryable: false }));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 async function callSingleGeminiRequest(
   model: string,
   body: Record<string, unknown>,
   timeoutMs: number,
   externalSignal?: AbortSignal,
   skipDefaultThinking = false,
+  proxyBaseUrl?: string,
 ): Promise<Record<string, unknown>> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new FoodAiError(
@@ -863,7 +945,7 @@ async function callSingleGeminiRequest(
   }
 
   const apiKey = getSystemGeminiKey();
-  if (!apiKey) {
+  if (!apiKey && !proxyBaseUrl) {
     throw new FoodAiError('no_key', 'Сервис ИИ временно недоступен в этой сборке приложения.', {
       retryable: false,
     });
@@ -877,7 +959,7 @@ async function callSingleGeminiRequest(
   let timedOut = false;
   const onExternalAbort = () => controller.abort();
   externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
-  const timeout = window.setTimeout(() => {
+  const timeout = globalThis.setTimeout(() => {
     timedOut = true;
     controller.abort();
   }, timeoutMs);
@@ -897,13 +979,17 @@ async function callSingleGeminiRequest(
         },
   };
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (apiKey) {
+    headers['x-goog-api-key'] = apiKey;
+  }
+
   try {
-    const resp = await fetch(buildGeminiEndpoint(model), {
+    const resp = await fetch(buildGeminiEndpoint(model, proxyBaseUrl), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
+      headers,
       body: JSON.stringify(optimizedBody),
       signal: controller.signal,
     });
@@ -944,7 +1030,7 @@ async function callSingleGeminiRequest(
       );
       throw new FoodAiError(
         'blocked',
-        'Не удалось разобрать кадр — сними блюдо или напиток ближе при хорошем освещении.',
+        'Не удалось разобрать кадр — сними блюдо, напиток или этикетку ближе при хорошем свете.',
         { retryable: true },
       );
     }
@@ -976,10 +1062,22 @@ async function callSingleGeminiRequest(
       { retryable: true },
     );
   } finally {
-    window.clearTimeout(timeout);
+    globalThis.clearTimeout(timeout);
     externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
+
+const TRANSIENT_RETRY_CODES = new Set<FoodAiErrorCode>([
+  'region',
+  'quota',
+  'server',
+  'timeout',
+  'network',
+  'parse',
+  'blocked',
+]);
+
+const RETRY_BACKOFF_MS = [0, 350, 850] as const;
 
 async function callSystemGemini(
   body: Record<string, unknown>,
@@ -991,47 +1089,52 @@ async function callSystemGemini(
   const primaryModel = opts.model ?? SYSTEM_GEMINI_MODEL;
   const allowFallback = opts.allowFallbackModel !== false;
   const skipDefaultThinking = Boolean(opts.skipDefaultThinking);
+  const configuredProxies = getConfiguredProxyBaseUrls();
 
-  try {
-    return await callSingleGeminiRequest(
-      primaryModel,
-      body,
-      timeoutMs,
-      opts.signal,
-      skipDefaultThinking,
-    );
-  } catch (err) {
-    if (
-      err instanceof FoodAiError &&
-      err.code !== 'aborted' &&
-      err.code !== 'offline' &&
-      err.code !== 'no_key' &&
-      err.code !== 'auth' &&
-      err.code !== 'region' &&
-      err.code !== 'schema' &&
-      err.code !== 'bad_image'
-    ) {
-      // При квоте 429, перегрузке 5xx, таймауте или сбое парсинга тихо пробуем 1 быстрый ретрай
-      // (при 429 / 5xx / timeout переключаемся на резервную модель gemini-3.1-flash-lite!)
-      const shouldFailover =
-        allowFallback &&
-        primaryModel !== FALLBACK_GEMINI_MODEL &&
-        (err.code === 'quota' || err.code === 'server' || err.code === 'timeout');
-      const retryModel = shouldFailover ? FALLBACK_GEMINI_MODEL : primaryModel;
-      const shouldRetry = shouldFailover || err.code === 'network' || err.code === 'parse';
+  // Строим до 3 попыток с чередованием моделей и прокси (без молчаливого прямого фоллбэка, если прокси настроен!)
+  const attemptModels =
+    allowFallback && primaryModel !== FALLBACK_GEMINI_MODEL
+      ? [primaryModel, FALLBACK_GEMINI_MODEL, primaryModel]
+      : [primaryModel, primaryModel, primaryModel];
 
-      if (shouldRetry && !opts.signal?.aborted) {
-        return await callSingleGeminiRequest(
-          retryModel,
-          body,
-          Math.min(timeoutMs, 18000),
-          opts.signal,
-          skipDefaultThinking,
-        );
-      }
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < attemptModels.length; attempt += 1) {
+    if (attempt > 0) {
+      await waitWithAbort(RETRY_BACKOFF_MS[attempt] ?? 600, opts.signal);
     }
-    throw err;
+    const model = attemptModels[attempt];
+    const proxyBaseUrl =
+      configuredProxies.length > 0
+        ? configuredProxies[attempt % configuredProxies.length]
+        : undefined;
+    const attemptTimeout = attempt === 0 ? timeoutMs : Math.min(timeoutMs, 18000);
+
+    try {
+      return await callSingleGeminiRequest(
+        model,
+        body,
+        attemptTimeout,
+        opts.signal,
+        skipDefaultThinking,
+        proxyBaseUrl,
+      );
+    } catch (err) {
+      lastError = err;
+      const isLast = attempt === attemptModels.length - 1;
+      if (isLast || opts.signal?.aborted) {
+        throw err;
+      }
+      if (!(err instanceof FoodAiError) || !TRANSIENT_RETRY_CODES.has(err.code)) {
+        throw err;
+      }
+      console.warn(
+        `[Forma AI] Retrying attempt ${attempt + 2}/${attemptModels.length} after ${err.code}`,
+      );
+    }
   }
+
+  throw lastError;
 }
 
 /**
@@ -1463,13 +1566,31 @@ const OPTIONAL_QUESTIONS_RULES = `ПРАВИЛО УТОЧНЯЮЩИХ ВОПРО
 - Если блюдо и так очевидно (банан, яблоко, отварные яйца, вода, понятный пирожок/йогурт без скрытых добавок) — возвращай "questions": []. НЕ выдумывай обязательные добавки, которых нет на фото!
 - У каждого вопроса (если нужен): id (латиницей), question (2–5 слов, до 38 символов), category ("composition" | "cooking" | "portion" | "sauce"), allowMultiple (boolean), options (2–4 коротких чипа по 1–2 слова, до 22 символов, isDefault: false).`;
 
-const TWO_STEP_PHOTO_PROMPT = `${PHOTO_SYSTEM_PROMPT}
+const UNIFIED_PHOTO_PROMPT = `Ты — точный нутрициолог и универсальный сканер еды, напитков, этикеток, упаковок и заказов.
+ОДНИМ проходом сам определи тип снимка ("inputKind") — пользователю не нужно выбирать режим:
 
-ДОПОЛНИТЕЛЬНО ДЛЯ "dish_photo" (если "isEdible": true):
-- Заполни массив "ingredients" (1–6 строк: name, grams, isLiquid, kcal, protein, fat, carbs — для этой порции).
-${DISH_AGGREGATION_RULES}
-${OPTIONAL_QUESTIONS_RULES}
-- Для "order_screenshot" верни "questions": [] и "ingredients": [].`;
+1. "inputKind": "label_table" — в кадре крупно таблица КБЖУ и/или текст состава продукта или напитка.
+   - Считай точные значения на 100 г/мл: kcalPer100, proteinPer100, fatPer100, carbsPer100 (если указано только на порцию — пересчитай на 100).
+   - Заполни labelProductName (точное название со вкусом), labelBrand, labelUnit ("ml" для напитков и жидкостей, иначе "g"), packageAmount (масса нетто/объём в г/мл, 0 если не видно), servingAmount (порция в г/мл, 0 если нет), packageAmountEstimated (false если масса видна, true если стандартная), ingredientsText (читаемый состав через запятую, до 600 символов), compositionSummary (1 короткое предложение).
+   - Корневые dishName, grams, kcal, protein, fat, carbs поставь для 1 порции или всей пачки (для 0-калорийных напитков 0 ккал валидно!).
+
+2. "inputKind": "front_pack" — в кадре лицевая сторона заводской упаковки, банки, бутылки, батончика, йогурта/творожка с брендом/логотипом БЕЗ таблицы КБЖУ (отдельный упакованный продукт или напиток).
+   - Узнай продукт по бренду, логотипу и вкусу; верни точные известные kcalPer100, proteinPer100, fatPer100, carbsPer100 (для воды, чая без сахара, Cola Zero и Zero-энергетиков — 0!).
+   - Заполни labelProductName, labelBrand, labelUnit ("ml" для всех напитков, иначе "g"), packageAmount (если вес виден на упаковке — его и packageAmountEstimated: false; если обрезан — стандартный вес пачки/банки и packageAmountEstimated: true), servingAmount, ingredientsText: "", compositionSummary.
+
+3. "inputKind": "order_screenshot" — скриншот заказа, корзины или чека из кафе/доставки/фастфуда.
+   - Заполни merchantName и orderItems (каждая съедобная позиция отдельно; значения строго на 1 шт; игнорируй пакет, салфетки, доставку, скидки, итог).
+
+4. "inputKind": "dish_photo" — готовое блюдо на тарелке / в руке, открытый напиток в стакане/кружке/шейкере ИЛИ смешанный кадр (например, блюдо на тарелке + рядом напиток или батончик).
+   - Заполни "ingredients" (1–6 строк: name, grams, isLiquid, kcal, protein, fat, carbs).
+   ${DISH_AGGREGATION_RULES}
+   ${OPTIONAL_QUESTIONS_RULES}
+   - Если есть напиток (отдельно или рядом с едой) — обязательно заполни drinkVolumeMl, drinkName, drinkCategory ("water" | "hydrating_100" | "moderate_80" | "alcohol_0" | "none") и hydrationMl (100% вода/молоко/кефир/питьевой йогурт/протеин/гейнер/травяной чай/изотоник; 80% кофе/чёрный и зелёный чай/сок/морс/компот/лимонад/газировка обычная и Zero/энергетик/смузи/коктейль/какао/квас; 0% алкоголь).
+
+${DRINKS_VALID_RULE}
+ПРОВЕРКА СЪЕДОБНОСТИ:
+- Возвращай "isEdible": false ТОЛЬКО если в кадре вообще нет ни еды, ни напитка, ни упаковки/этикетки, ни чека (клавиатура, мебель, пустая тарелка, темнота). Укажи короткую причину в "rejectionReason" (до 90 символов).
+- Все числа неотрицательные. Верни СТРОГО валидный JSON без markdown-обёрток.`;
 
 const TWO_STEP_TEXT_PROMPT = `Ты — точный нутрициолог. Пользователь вписал название блюда, напитка или короткое описание приёма пищи.
 1. ${DRINKS_VALID_RULE}
@@ -1628,7 +1749,153 @@ export function sanitizeQuestions(rawQuestions: unknown): FoodClarificationQuest
   return out;
 }
 
-/** Собирает нормализованный результат первичного анализа фото из сырого JSON модели */
+/** Определяет короткий контекстный тег результата единого фото-сканера */
+export function resolvePhotoContextTag(
+  inputKind: FoodPhotoInputKind,
+  ingredients?: DishIngredientBreakdownItem[],
+  isPureWater?: boolean,
+): FoodPhotoContextTag {
+  if (inputKind === 'label_table') return 'Этикетка';
+  if (inputKind === 'front_pack') return 'Упаковка';
+  if (inputKind === 'order_screenshot') return 'Заказ';
+  if (isPureWater) return 'Напиток';
+  if (ingredients && ingredients.length > 0 && ingredients.every((it) => Boolean(it.isLiquid))) {
+    return 'Напиток';
+  }
+  return 'Блюдо';
+}
+
+/** Собирает нормализованный результат единого умного фото-анализа (блюдо / напиток / этикетка / упаковка / заказ) */
+export function sanitizeUnifiedPhotoResult(
+  raw: Record<string, unknown>,
+  elapsedMs?: number,
+): FoodInitialAnalysisResult {
+  const isEdible = raw.isEdible !== false;
+  if (!isEdible) {
+    const base = sanitizePhotoResult(raw);
+    return {
+      ...base,
+      ingredientsBreakdown: [],
+      questions: [],
+      elapsedMs,
+    };
+  }
+
+  const rawKind = String(raw.inputKind ?? '')
+    .toLowerCase()
+    .trim();
+
+  // Ветка этикетки с КБЖУ или лицевой стороны заводской упаковки
+  if (rawKind === 'label_table' || rawKind === 'front_pack') {
+    const productNameCandidate =
+      typeof raw.labelProductName === 'string' && raw.labelProductName.trim()
+        ? raw.labelProductName.trim()
+        : typeof raw.productName === 'string' && raw.productName.trim()
+          ? raw.productName.trim()
+          : typeof raw.dishName === 'string' && raw.dishName.trim()
+            ? raw.dishName.trim()
+            : '';
+    const brandCandidate =
+      typeof raw.labelBrand === 'string' && raw.labelBrand.trim()
+        ? raw.labelBrand.trim()
+        : typeof raw.brand === 'string' && raw.brand.trim()
+          ? raw.brand.trim()
+          : '';
+    const rawUnit = String(raw.labelUnit ?? raw.unit ?? '').toLowerCase();
+
+    // Подстраховка: если модель отдала КБЖУ только в корневых полях порции, но не в *Per100
+    const hasPer100 =
+      raw.kcalPer100 !== undefined ||
+      raw.proteinPer100 !== undefined ||
+      raw.fatPer100 !== undefined ||
+      raw.carbsPer100 !== undefined;
+    const rawGrams = clampInt(raw.grams, 100, 10, 3000);
+    const ratio100 = 100 / Math.max(10, rawGrams);
+
+    const labelData = sanitizeLabelResult({
+      isLabel: true,
+      recognitionSource: rawKind === 'front_pack' ? 'front_pack' : 'table',
+      packageAmountEstimated: raw.packageAmountEstimated,
+      productName: productNameCandidate,
+      brand: brandCandidate,
+      unit: rawUnit,
+      kcalPer100: hasPer100
+        ? raw.kcalPer100
+        : Math.round(clampInt(raw.kcal, 0, 0, 4500) * ratio100),
+      proteinPer100: hasPer100
+        ? raw.proteinPer100
+        : Math.round(clampFloat1(raw.protein, 0, 0, 250) * ratio100 * 10) / 10,
+      fatPer100: hasPer100
+        ? raw.fatPer100
+        : Math.round(clampFloat1(raw.fat, 0, 0, 250) * ratio100 * 10) / 10,
+      carbsPer100: hasPer100
+        ? raw.carbsPer100
+        : Math.round(clampFloat1(raw.carbs, 0, 0, 500) * ratio100 * 10) / 10,
+      packageAmount: raw.packageAmount ?? raw.grams,
+      servingAmount: raw.servingAmount,
+      ingredientsText: raw.ingredientsText,
+      compositionSummary: raw.compositionSummary ?? raw.note,
+    });
+
+    const amount = labelData.servingAmount ?? labelData.packageAmount ?? 100;
+    const mult = amount / 100;
+    const kcal = Math.round(labelData.kcalPer100 * mult);
+    const protein = Math.round(labelData.proteinPer100 * mult);
+    const fat = Math.round(labelData.fatPer100 * mult);
+    const carbs = Math.round(labelData.carbsPer100 * mult);
+    const fullName =
+      labelData.brand &&
+      !labelData.productName.toLowerCase().includes(labelData.brand.toLowerCase())
+        ? `${labelData.productName} (${labelData.brand})`
+        : labelData.productName;
+    const hydration = computeLiquidEntryHydration({
+      name: fullName,
+      unit: labelData.unit,
+      amount,
+      kcal,
+    });
+
+    return {
+      isEdible: true,
+      inputKind: rawKind,
+      contextTag: resolvePhotoContextTag(rawKind),
+      labelData: { ...labelData, elapsedMs },
+      dishName: fullName,
+      components: [fullName],
+      ingredientsBreakdown: [],
+      questions: [],
+      grams: amount,
+      kcal,
+      protein,
+      fat,
+      carbs,
+      confidence: rawKind === 'label_table' ? 'high' : 'medium',
+      note: labelData.compositionSummary,
+      drinkVolumeMl: hydration.drinkVolumeMl > 0 ? hydration.drinkVolumeMl : undefined,
+      drinkName: hydration.hydrationMl > 0 ? fullName : undefined,
+      drinkCategory: hydration.drinkCategory !== 'none' ? hydration.drinkCategory : undefined,
+      hydrationMl: hydration.hydrationMl > 0 ? hydration.hydrationMl : undefined,
+      isPureWater: hydration.isPureWater || undefined,
+      elapsedMs,
+    };
+  }
+
+  // Ветка скриншота заказа/чека
+  const base = sanitizePhotoResult(raw);
+  if (base.inputKind === 'order_screenshot' && base.orderItems && base.orderItems.length > 0) {
+    return {
+      ...base,
+      contextTag: 'Заказ',
+      ingredientsBreakdown: [],
+      questions: [],
+      elapsedMs,
+    };
+  }
+
+  return sanitizeInitialDishPhotoResult(raw, elapsedMs);
+}
+
+/** Собирает нормализованный результат первичного анализа фото блюда из сырого JSON модели */
 export function sanitizeInitialDishPhotoResult(
   raw: Record<string, unknown>,
   elapsedMs?: number,
@@ -1663,6 +1930,7 @@ export function sanitizeInitialDishPhotoResult(
 
   return {
     ...base,
+    contextTag: resolvePhotoContextTag('dish_photo', ingredientsBreakdown, hydration.isPureWater),
     components: ingredientsBreakdown.map((it) => it.name),
     ingredientsBreakdown,
     questions,
@@ -1808,7 +2076,11 @@ const BREAKDOWN_ITEMS_SCHEMA = {
   },
 };
 
-/** Шаг 1 (Фото): предварительный состав + 2–4 уточняющих вопроса именно про блюдо (или разбор чека/заказа) */
+/**
+ * Единый умный анализ фото питания (v6.2.4):
+ * ИИ сам классифицирует кадр за один запрос — блюдо, напиток, таблица КБЖУ на этикетке,
+ * лицевая сторона упаковки/бренда или скриншот заказа/чека.
+ */
 export async function analyzeFoodPhotoInitial(
   photo: CompressedPhoto,
   compositionHint?: string,
@@ -1817,8 +2089,8 @@ export async function analyzeFoodPhotoInitial(
   const startedAt = performance.now();
   const hint = compositionHint?.trim();
   const promptText = hint
-    ? `${TWO_STEP_PHOTO_PROMPT}\n\nПодсказка пользователя: «${hint.slice(0, 320)}».`
-    : TWO_STEP_PHOTO_PROMPT;
+    ? `${UNIFIED_PHOTO_PROMPT}\n\nПодсказка пользователя: «${hint.slice(0, 320)}».`
+    : UNIFIED_PHOTO_PROMPT;
 
   const raw = await callGeminiWithSchemaFallback(
     [
@@ -1835,7 +2107,10 @@ export async function analyzeFoodPhotoInitial(
       properties: {
         isEdible: { type: 'BOOLEAN' },
         rejectionReason: { type: 'STRING' },
-        inputKind: { type: 'STRING', enum: ['dish_photo', 'order_screenshot'] },
+        inputKind: {
+          type: 'STRING',
+          enum: ['dish_photo', 'order_screenshot', 'label_table', 'front_pack'],
+        },
         merchantName: { type: 'STRING' },
         dishName: { type: 'STRING' },
         components: { type: 'ARRAY', items: { type: 'STRING' } },
@@ -1855,6 +2130,18 @@ export async function analyzeFoodPhotoInitial(
           enum: ['water', 'hydrating_100', 'moderate_80', 'alcohol_0', 'none'],
         },
         hydrationMl: { type: 'INTEGER' },
+        labelProductName: { type: 'STRING' },
+        labelBrand: { type: 'STRING' },
+        labelUnit: { type: 'STRING', enum: ['g', 'ml'] },
+        kcalPer100: { type: 'NUMBER' },
+        proteinPer100: { type: 'NUMBER' },
+        fatPer100: { type: 'NUMBER' },
+        carbsPer100: { type: 'NUMBER' },
+        packageAmount: { type: 'INTEGER' },
+        servingAmount: { type: 'INTEGER' },
+        packageAmountEstimated: { type: 'BOOLEAN' },
+        ingredientsText: { type: 'STRING' },
+        compositionSummary: { type: 'STRING' },
         orderItems: {
           type: 'ARRAY',
           items: {
@@ -1879,7 +2166,6 @@ export async function analyzeFoodPhotoInitial(
         'rejectionReason',
         'inputKind',
         'dishName',
-        'components',
         'grams',
         'kcal',
         'protein',
@@ -1889,50 +2175,44 @@ export async function analyzeFoodPhotoInitial(
       ],
     },
     {
-      temperature: 0.15,
+      temperature: 0.12,
       timeoutMs: 22000,
       maxOutputTokens: 1500,
-      mediaResolution: 'MEDIA_RESOLUTION_MEDIUM',
+      mediaResolution: 'MEDIA_RESOLUTION_HIGH',
       signal,
     },
   );
 
   const elapsedMs = Math.round(performance.now() - startedAt);
-  const base = sanitizePhotoResult(raw);
-  if (!base.isEdible) {
-    return {
-      ...base,
-      ingredientsBreakdown: [],
-      questions: [],
-      elapsedMs,
-    };
-  }
+  const parsed = sanitizeUnifiedPhotoResult(raw, elapsedMs);
 
-  if (base.inputKind === 'order_screenshot' && base.orderItems && base.orderItems.length > 0) {
-    let orderItems = base.orderItems;
-    if (base.confidence !== 'high' && base.merchantName) {
-      orderItems = await refineBrandedOrderWithSearch(base.merchantName, orderItems);
-    }
+  if (
+    parsed.isEdible &&
+    parsed.inputKind === 'order_screenshot' &&
+    parsed.orderItems &&
+    parsed.orderItems.length > 0 &&
+    parsed.confidence !== 'high' &&
+    parsed.merchantName
+  ) {
+    const orderItems = await refineBrandedOrderWithSearch(parsed.merchantName, parsed.orderItems);
     const sumGrams = orderItems.reduce((s, it) => s + it.grams * it.qty, 0);
     const sumKcal = orderItems.reduce((s, it) => s + it.kcal * it.qty, 0);
     const sumP = orderItems.reduce((s, it) => s + it.protein * it.qty, 0);
     const sumF = orderItems.reduce((s, it) => s + it.fat * it.qty, 0);
     const sumC = orderItems.reduce((s, it) => s + it.carbs * it.qty, 0);
     return {
-      ...base,
+      ...parsed,
       orderItems,
       grams: Math.max(10, sumGrams),
       kcal: sumKcal,
       protein: sumP,
       fat: sumF,
       carbs: sumC,
-      ingredientsBreakdown: [],
-      questions: [],
       elapsedMs: Math.round(performance.now() - startedAt),
     };
   }
 
-  return sanitizeInitialDishPhotoResult(raw, elapsedMs);
+  return parsed;
 }
 
 /** Нормализует результат первичного текстового анализа блюда/напитка (включая 0 ккал напитки) */

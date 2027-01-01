@@ -8,14 +8,19 @@ import type {
 } from '../types/app';
 import { analyzeAthleticBackground, checkExerciseJointSafety } from './athleticBackgroundEngine';
 import { FITNESS_GOAL_META } from './autoNorms';
-import { type CompressedPhoto, SYSTEM_GEMINI_MODEL } from './foodVision';
+import {
+  buildGeminiEndpoint,
+  type CompressedPhoto,
+  getConfiguredProxyBaseUrls,
+  SYSTEM_GEMINI_MODEL,
+} from './foodVision';
 import {
   buildOfflineProgram,
   isExerciseCompatibleWithInventory,
   suggestLoadLabelFromInventory,
 } from './programBuilder';
 
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${SYSTEM_GEMINI_MODEL}:generateContent`;
+const GEMINI_ENDPOINT = buildGeminiEndpoint(SYSTEM_GEMINI_MODEL, getConfiguredProxyBaseUrls()[0]);
 
 export interface EquipmentPhotoResult {
   isEquipment: boolean;
